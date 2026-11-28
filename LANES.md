@@ -28,6 +28,17 @@ strict checkout negatives, raw clones inside the same scalar and the actual
 Brickwright workflow. Existing canonical checkout/duplicate-ref tests are
 included. Hosted qualification is pending; local probes are not hosted CI.
 
+Review correction before adoption: the first scalar-only candidate could
+misclassify a block-looking line inside a valid multiline quoted YAML value.
+The revised census fails closed on unsupported multiline quoted YAML scalars,
+recognizing quoted node starts in block and flow contexts, quoted keys,
+anchors/tags and escapes. Ordinary apostrophes and shell quotes in plain
+values remain data. Fourteen negative and twelve positive YAML fixtures were
+independently parsed with PyYAML 6.0.3; all retain a real checkout. Nine focused
+tests now pass, including the exact service-worker reproduction and prior pin,
+duplicate-ref, raw-clone and invoked-script controls. Canonical hosted checks
+and consumer whole-workflow verification remain required before adoption.
+
 ## CARDIAC Lab — REVIEW CANDIDATE, 2026-11-26
 
 Default-branch claim publication is pending review. Automatic approval review refused direct default-branch pushes; implementation remains isolated on the feature branch until approval.
