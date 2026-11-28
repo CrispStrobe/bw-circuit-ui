@@ -1,3 +1,44 @@
+## Workflow checkout census scalar classification — SOURCE CANDIDATE, 2026-11-28
+
+Owner: Brickwright CrispBASIC integration lane, requested by CrispStrobe.
+Branch: `fix/ci-checkout-scalar-census-20261128`.
+Base: `659431ce46a7b6d4ae472182b069ec301aee0df3`.
+Scope: `scripts/ci-workflow-inputs.mjs`, its existing
+`scripts/ci-sibling-pins.test.mjs` controls, and this lane record.
+
+Brickwright's exact candidate `8918704a62ba0a5534ed12ec334456c73933a82d`
+exposes a false checkout classification: a JavaScript `repository:` property
+inside a workflow `run: |` heredoc is script data. Distinguish YAML block
+scalar bodies from mapping fields while retaining original source lines,
+strict external checkout SHA validation, unsupported-syntax refusals,
+duplicate-ref controls and raw-clone checks inside executable scripts.
+
+Qualify literal/folded scalars, modifiers, inline sequence keys, dedented real
+checkouts and negative mutations, then run canonical hosted checks before
+normal PR landing. Consumer adoption copies the qualified standalone tool
+byte-for-byte and records its exact producer commit in the consumer lane.
+This tooling repair does not move runtime package or CI sibling pins.
+
+Implementation candidate: checkout field discovery now uses a scalar-aware
+line view; full-SHA admission, duplicate-ref handling, raw-clone inspection and
+transitive script inspection remain unchanged. The original scanner reproduces
+the service-worker metadata failure. Seven focused in-memory tests pass after
+the repair, including eighteen literal/folded/header/modifier combinations,
+strict checkout negatives, raw clones inside the same scalar and the actual
+Brickwright workflow. Existing canonical checkout/duplicate-ref tests are
+included. Hosted qualification is pending; local probes are not hosted CI.
+
+Review correction before adoption: the first scalar-only candidate could
+misclassify a block-looking line inside a valid multiline quoted YAML value.
+The revised census fails closed on unsupported multiline quoted YAML scalars,
+recognizing quoted node starts in block and flow contexts, quoted keys,
+anchors/tags and escapes. Ordinary apostrophes and shell quotes in plain
+values remain data. Seventeen negative and fourteen positive YAML fixtures were
+independently parsed with PyYAML 6.0.3; all retain a real checkout. Nine focused
+tests now pass, including the exact service-worker reproduction and prior pin,
+duplicate-ref, raw-clone and invoked-script controls. Canonical hosted checks
+and consumer whole-workflow verification remain required before adoption.
+
 ## CARDIAC Lab — REVIEW CANDIDATE, 2026-11-26
 
 Default-branch claim publication is pending review. Automatic approval review refused direct default-branch pushes; implementation remains isolated on the feature branch until approval.

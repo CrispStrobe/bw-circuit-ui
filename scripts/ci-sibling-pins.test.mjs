@@ -154,3 +154,209 @@ test('the separate corpus authority is immutable too', () => {
     assert.throws(() => assertCorpusPin(bad), /sb3-creator corpus must use a full reviewed SHA/);
   }
 });
+
+function scalarCheckoutFixture(indicator, ref = 'a'.repeat(40), inline = false) {
+    return [
+        'steps:',
+        ...(inline ? ['  - run: ' + indicator] : ['  - name: Record exact inputs', '    run: ' + indicator]),
+        "      node --input-type=module <<'NODE'",
+        '      const record = {',
+        '        repository: process.env.GITHUB_REPOSITORY,',
+        '        ref: process.env.GITHUB_REF,',
+        '      };',
+        '      NODE',
+        '  - uses: actions/checkout@full',
+        '    with:',
+        '      repository: Acme/pinned',
+        ...(ref === null ? [] : ['      ref: ' + ref]),
+        ''
+    ].join('\n');
+}
+
+test('checkout census distinguishes literal and folded script data from mapping fields', () => {
+    for (const indicator of ['|', '>', '|-', '>+', '|2', '>2-', '|-2', '>+2', '| # script']) {
+        for (const inline of [false, true]) {
+            const source = scalarCheckoutFixture(indicator, 'a'.repeat(40), inline);
+            assert.deepEqual(assertCheckoutPins(new Map([['script.yml', source]])), [{
+                file: 'script.yml', line: inline ? 11 : 12,
+                repository: 'Acme/pinned', ref: 'a'.repeat(40)
+            }], indicator + (inline ? ' inline' : ' named'));
+        }
+    }
+});
+
+test('script scalar boundaries cannot hide unpinned or duplicate checkout refs', () => {
+    for (const ref of [null, 'main', 'abc1234', '${{ steps.unreviewed.outputs.sha }}']) {
+        const source = scalarCheckoutFixture('|', ref);
+        assert.throws(() => assertCheckoutPins(new Map([['script.yml', source]])),
+            /Acme\/pinned: expected a full/);
+    }
+    const source = scalarCheckoutFixture('|');
+    assert.throws(() => assertCheckoutPins(new Map([['script.yml',
+        source + '      ref: ' + 'b'.repeat(40) + '\n']])), /duplicate checkout ref/);
+    // A script can contain checkout-looking text; it cannot lend a uses field
+    // to a real repository field on another action.
+    const lookalike = "steps:\n  - run: |\n      uses: actions/checkout@full\n" +
+        "      repository: Script/data\n      ref: main\n" +
+        "  - uses: Acme/other@full\n    with:\n      repository: Acme/real\n";
+    assert.throws(() => assertCheckoutPins(new Map([['lookalike.yml', lookalike]])),
+        /repository field outside a recognized checkout/);
+    const inline = 'steps:\n  - uses: actions/checkout@full\n    with: {repository: Acme/inline, ref: main}\n';
+    assert.throws(() => assertCheckoutPins(new Map([['inline.yml', inline]])), /unsupported repository syntax/);
+});
+
+test('raw clone checks still inspect executable scalar bodies', () => {
+    for (const indicator of ['|', '>']) {
+        const source = scalarCheckoutFixture(indicator).replace('      NODE\n',
+            '      NODE\n      git clone https://example.invalid/raw.git\n');
+        assert.equal(assertCheckoutPins(new Map([['script.yml', source]])).length, 1);
+        assert.throws(() => assertNoRawClones(new Map([['script.yml', source]])), /unreviewed raw clone/);
+    }
+});
+
+test('multiline quoted YAML cannot forge a block header and hide a real checkout', () => {
+    // These are valid YAML quoted scalars, independently checked with PyYAML.
+    // The quoted content may start at column zero; indentation alone cannot
+    // tell it apart from a block scalar header.
+    const cases = [
+    {
+        "id": "double",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: \"quoted text\nfake: |\n        ending\"\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "single",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: 'quoted text\nfake: |\n        ending'\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "escaped-double",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: \"quoted \\\"word\\\" text\nfake: |\n        ending\"\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "doubled-single",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: 'it''s quoted text\nfake: |\n        ending'\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "anchor",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: &description \"quoted text\nfake: |\n        ending\"\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "tag",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: !!str \"quoted text\nfake: |\n        ending\"\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "verbatim-tag",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - name: !<tag:yaml.org,2002:str> \"quoted text\nfake: |\n        ending\"\n        uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-map",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: \"quoted text\nfake: |\n      ending\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-map-quoted-key",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {\"LABEL\": \"quoted text\nfake: |\n      ending\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-map-multiline",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {\n      LABEL: \"quoted text\nfake: |\n      ending\"\n    }\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-map-properties",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: &description !<tag:yaml.org,2002:str> \"quoted text\nfake: |\n      ending\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-map-property-newline",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: &description\n      \"quoted text\nfake: |\n      ending\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "flow-sequence",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label: [\"quoted text\nfake: |\n          ending\"]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "block-sequence-flow",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label:\n          - [\"quoted text\nfake: |\n            ending\"]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "compact-sequences",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        labels:\n          - - \"quoted text\nfake: |\n              ending\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "explicit-flow-key",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {? \"quoted text\n}\nfake: |\n      ending\": value}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "explicit-flow-sequence-key",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label: [? \"quoted text\n]\nfake: |\n          ending\": value]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    }
+];
+    for (const {id, source} of cases) {
+        assert.throws(() => assertCheckoutPins(new Map([[id + '.yml', source]])),
+            /unsupported multiline quoted YAML scalar/, id);
+    }
+});
+
+test('plain shell quotes and closed YAML quotes preserve real checkout discovery', () => {
+    const cases = [
+    {
+        "id": "plain-apostrophe",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    name: don't reinterpret \"quotes\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "single-quoted",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    name: 'it''s a quoted label'\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "double-quoted",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    name: \"an escaped \\\"quoted\\\" label\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "anchored-quote",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    name: &label \"a quoted label\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-map",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: \"an escaped \\\"quoted\\\" label\", OTHER: 'it''s quoted'}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-map-multiline",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {\n      LABEL: \"quoted\",\n      OTHER: 'it''s quoted'\n    }\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-map-plain-quotes",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: don't, COMMAND: echo \"hello\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-map-plain-continuation",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: don't\n      stop \"thinking\", OTHER: \"quoted\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-map-comment",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {LABEL: don't # } a comment does not close the flow\n      , OTHER: \"quoted\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-array",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label: [\"first\",\n          'it''s quoted', don't]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "flow-nested",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label:\n          - [\"first\", {second: \"quoted\"}]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "plain-shell",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: printf '\"quoted\"'\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "explicit-flow-key-closed",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {? \"LABEL\": \"quoted value\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "compact-sequences-closed",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        labels:\n          - - \"quoted value\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    }
+];
+    for (const {id, source} of cases) {
+        const sites = assertCheckoutPins(new Map([[id + '.yml', source]]));
+        assert.equal(sites.length, 1, id);
+        assert.equal(sites[0].repository, 'Acme/real', id);
+        assert.equal(sites[0].ref, 'a'.repeat(40), id);
+    }
+});
