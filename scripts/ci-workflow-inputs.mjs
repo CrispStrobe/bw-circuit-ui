@@ -53,8 +53,12 @@ function checkoutMappingLines(source, file) {
         let at = space(line, 0);
         if (!flowDepth) {
             if (line[at] === '#') return;
-            if (/^[-?]\s/.test(line.slice(at))) at = space(line, at + 1);
-            at = properties(line, at, number);
+            let before;
+            do {
+                before = at;
+                while (/^[-?]\s/.test(line.slice(at))) at = space(line, at + 1);
+                at = properties(line, at, number);
+            } while (at !== before);
             if (line[at] !== '[' && line[at] !== '{') {
                 if (line[at] === '"' || line[at] === "'") {
                     at = space(line, quotedEnd(line, at, number));
@@ -83,7 +87,8 @@ function checkoutMappingLines(source, file) {
                     !(ch === ':' && /\s/.test(line[at + 1] || ' '))) continue;
                 plainFlow = false;
             }
-            if (/\s/.test(ch) || ch === ',' || ch === ':') continue;
+            if (/\s/.test(ch) || ch === ',' || ch === ':' ||
+                (ch === '?' && /\s/.test(line[at + 1] || ' '))) continue;
             if (ch === '#') return;
             if (ch === ']' || ch === '}') { flowDepth--; continue; }
             const beforeProperties = at;

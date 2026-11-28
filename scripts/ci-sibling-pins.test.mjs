@@ -274,6 +274,18 @@ test('multiline quoted YAML cannot forge a block header and hide a real checkout
     {
         "id": "block-sequence-flow",
         "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label:\n          - [\"quoted text\nfake: |\n            ending\"]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "compact-sequences",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        labels:\n          - - \"quoted text\nfake: |\n              ending\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "explicit-flow-key",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {? \"quoted text\n}\nfake: |\n      ending\": value}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
+    },
+    {
+        "id": "explicit-flow-sequence-key",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        label: [? \"quoted text\n]\nfake: |\n          ending\": value]\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: main\n"
     }
 ];
     for (const {id, source} of cases) {
@@ -331,6 +343,14 @@ test('plain shell quotes and closed YAML quotes preserve real checkout discovery
     {
         "id": "plain-shell",
         "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: printf '\"quoted\"'\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "explicit-flow-key-closed",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    env: {? \"LABEL\": \"quoted value\"}\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+        "id": "compact-sequences-closed",
+        "source": "name: scanner regression\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        labels:\n          - - \"quoted value\"\n    steps:\n      - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n        with:\n          repository: Acme/real\n          ref: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
     }
 ];
     for (const {id, source} of cases) {

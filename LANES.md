@@ -33,7 +33,7 @@ misclassify a block-looking line inside a valid multiline quoted YAML value.
 The revised census fails closed on unsupported multiline quoted YAML scalars,
 recognizing quoted node starts in block and flow contexts, quoted keys,
 anchors/tags and escapes. Ordinary apostrophes and shell quotes in plain
-values remain data. Fourteen negative and twelve positive YAML fixtures were
+values remain data. Seventeen negative and fourteen positive YAML fixtures were
 independently parsed with PyYAML 6.0.3; all retain a real checkout. Nine focused
 tests now pass, including the exact service-worker reproduction and prior pin,
 duplicate-ref, raw-clone and invoked-script controls. Canonical hosted checks
