@@ -154,3 +154,62 @@ test('the separate corpus authority is immutable too', () => {
     assert.throws(() => assertCorpusPin(bad), /sb3-creator corpus must use a full reviewed SHA/);
   }
 });
+
+function scalarCheckoutFixture(indicator, ref = 'a'.repeat(40), inline = false) {
+    return [
+        'steps:',
+        ...(inline ? ['  - run: ' + indicator] : ['  - name: Record exact inputs', '    run: ' + indicator]),
+        "      node --input-type=module <<'NODE'",
+        '      const record = {',
+        '        repository: process.env.GITHUB_REPOSITORY,',
+        '        ref: process.env.GITHUB_REF,',
+        '      };',
+        '      NODE',
+        '  - uses: actions/checkout@full',
+        '    with:',
+        '      repository: Acme/pinned',
+        ...(ref === null ? [] : ['      ref: ' + ref]),
+        ''
+    ].join('\n');
+}
+
+test('checkout census distinguishes literal and folded script data from mapping fields', () => {
+    for (const indicator of ['|', '>', '|-', '>+', '|2', '>2-', '|-2', '>+2', '| # script']) {
+        for (const inline of [false, true]) {
+            const source = scalarCheckoutFixture(indicator, 'a'.repeat(40), inline);
+            assert.deepEqual(assertCheckoutPins(new Map([['script.yml', source]])), [{
+                file: 'script.yml', line: inline ? 11 : 12,
+                repository: 'Acme/pinned', ref: 'a'.repeat(40)
+            }], indicator + (inline ? ' inline' : ' named'));
+        }
+    }
+});
+
+test('script scalar boundaries cannot hide unpinned or duplicate checkout refs', () => {
+    for (const ref of [null, 'main', 'abc1234', '${{ steps.unreviewed.outputs.sha }}']) {
+        const source = scalarCheckoutFixture('|', ref);
+        assert.throws(() => assertCheckoutPins(new Map([['script.yml', source]])),
+            /Acme\/pinned: expected a full/);
+    }
+    const source = scalarCheckoutFixture('|');
+    assert.throws(() => assertCheckoutPins(new Map([['script.yml',
+        source + '      ref: ' + 'b'.repeat(40) + '\n']])), /duplicate checkout ref/);
+    // A script can contain checkout-looking text; it cannot lend a uses field
+    // to a real repository field on another action.
+    const lookalike = "steps:\n  - run: |\n      uses: actions/checkout@full\n" +
+        "      repository: Script/data\n      ref: main\n" +
+        "  - uses: Acme/other@full\n    with:\n      repository: Acme/real\n";
+    assert.throws(() => assertCheckoutPins(new Map([['lookalike.yml', lookalike]])),
+        /repository field outside a recognized checkout/);
+    const inline = 'steps:\n  - uses: actions/checkout@full\n    with: {repository: Acme/inline, ref: main}\n';
+    assert.throws(() => assertCheckoutPins(new Map([['inline.yml', inline]])), /unsupported repository syntax/);
+});
+
+test('raw clone checks still inspect executable scalar bodies', () => {
+    for (const indicator of ['|', '>']) {
+        const source = scalarCheckoutFixture(indicator).replace('      NODE\n',
+            '      NODE\n      git clone https://example.invalid/raw.git\n');
+        assert.equal(assertCheckoutPins(new Map([['script.yml', source]])).length, 1);
+        assert.throws(() => assertNoRawClones(new Map([['script.yml', source]])), /unreviewed raw clone/);
+    }
+});

@@ -1,4 +1,4 @@
-## Workflow checkout census scalar classification — CLAIMED, 2026-11-28
+## Workflow checkout census scalar classification — SOURCE CANDIDATE, 2026-11-28
 
 Owner: Brickwright CrispBASIC integration lane, requested by CrispStrobe.
 Branch: `fix/ci-checkout-scalar-census-20261128`.
@@ -18,6 +18,15 @@ checkouts and negative mutations, then run canonical hosted checks before
 normal PR landing. Consumer adoption copies the qualified standalone tool
 byte-for-byte and records its exact producer commit in the consumer lane.
 This tooling repair does not move runtime package or CI sibling pins.
+
+Implementation candidate: checkout field discovery now uses a scalar-aware
+line view; full-SHA admission, duplicate-ref handling, raw-clone inspection and
+transitive script inspection remain unchanged. The original scanner reproduces
+the service-worker metadata failure. Seven focused in-memory tests pass after
+the repair, including eighteen literal/folded/header/modifier combinations,
+strict checkout negatives, raw clones inside the same scalar and the actual
+Brickwright workflow. Existing canonical checkout/duplicate-ref tests are
+included. Hosted qualification is pending; local probes are not hosted CI.
 
 ## CARDIAC Lab — REVIEW CANDIDATE, 2026-11-26
 

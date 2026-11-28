@@ -12,12 +12,31 @@ export function workflowSources(root) {
         .map(file => [relative(root, file), readFileSync(file, 'utf8')]));
 }
 
+
+// Block scalars hold script or other literal data, not YAML mapping fields.
+// Preserve line positions while removing their bodies from the checkout view.
+// A sequence's inline mapping key starts after "- ", so another key in the
+// same step ends the scalar just as a following step does.
+function checkoutMappingLines(source) {
+    let scalarIndent = null;
+    return source.split('\n').map(line => {
+        const indent = line.search(/\S/);
+        if (scalarIndent !== null) {
+            if (indent < 0 || indent > scalarIndent) return '';
+            scalarIndent = null;
+        }
+        const scalar = line.match(/^(\s*)(-\s+)?[^#\s][^:]*:\s*[|>](?:[1-9][+-]?|[+-][1-9]?)?\s*(?:#.*)?$/);
+        if (scalar) scalarIndent = scalar[1].length + (scalar[2]?.length || 0);
+        return line;
+    });
+}
+
 // Deliberately require block-style external checkouts. A new syntax must be
 // taught to the census with a failing fixture, rather than silently omitted.
 export function checkoutSites(workflows) {
     const sites = [];
     for (const [file, source] of workflows) {
-        const lines = source.split('\n');
+        const lines = checkoutMappingLines(source);
         for (let i = 0; i < lines.length; i++) {
             if (/^\s*#/.test(lines[i]) || !/\brepository\s*:/.test(lines[i])) continue;
             const repository = lines[i].match(/^\s*repository:\s*(.*?)\s*(?:#.*)?$/)?.[1];
