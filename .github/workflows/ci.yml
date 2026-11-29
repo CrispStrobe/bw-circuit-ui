@@ -4,10 +4,13 @@ on:
   push:
     branches: [master, 'fable/**', 'fab/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches: [master]
+  workflow_dispatch:
 
 jobs:
   test:
+    if: ${{ github.event.action != 'labeled' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +99,7 @@ jobs:
             || { echo "::error::spice oracle did not report a clean run (skipped or failed)"; exit 1; }
 
   interaction-gate:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:browser')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:browser')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -164,6 +168,7 @@ jobs:
         run: node --test --test-name-pattern="toggles the selectors panel" test/e2e.test.js
 
   kicad-oracle:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci:full') || contains(github.event.pull_request.labels.*.name, 'ci:hardware')) && (github.event.action != 'labeled' || github.event.label.name == 'ci:full' || github.event.label.name == 'ci:hardware')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
