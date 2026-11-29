@@ -47,6 +47,17 @@ test('resolveSeatedParts: seated parts move to their holes, free parts untouched
   assert.equal(r2._seatTerminals, undefined);
 });
 
+test('the 8255 occupies forty distinct holes across a 0.6-inch package', async () => {
+  const { FOOTPRINTS, computeLeadMap, straddleRefRow } = await import('../src/model/footprints.js');
+  const { getSidecar } = await import('../src/model/parts-registry.js');
+  const fp = FOOTPRINTS.i8255;
+  const leadMap = computeLeadMap(fp, `${straddleRefRow(fp)}3`);
+  assert.deepEqual(Object.keys(leadMap), getSidecar('i8255').terminals.map(pin => pin.name));
+  assert.equal(new Set(Object.values(leadMap)).size, 40);
+  assert.equal(leadMap.pa3, 'f3');
+  assert.equal(leadMap.pa4, 'b6');
+});
+
 /**
  * A seated chip's aliases must land in their twin's HOLE.
  *

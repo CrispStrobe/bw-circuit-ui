@@ -209,5 +209,173 @@
     }
   ],
   "variants": null,
-  "_note": "Intel 8255A Programmable Peripheral Interface. DIP-40. Extractor reads csb (pin 6), a0 (pin 9), a1 (pin 8). Three 8-bit ports PA/PB/PC; port C is two independently-directioned nibbles. /RD pin 5, /WR pin 36, RESET pin 35 (active HIGH). Pinout audited against Intel 8255A datasheet."
+  "_note": "Intel 8255A Programmable Peripheral Interface. DIP-40. Extractor reads csb (pin 6), a0 (pin 9), a1 (pin 8). Three 8-bit ports PA/PB/PC; port C is two independently-directioned nibbles. /RD pin 5, /WR pin 36, RESET pin 35 (active HIGH). Pinout audited against Intel 8255A datasheet.",
+  "footprint": {
+    "refTerminal": "pa7",
+    "straddlesGutter": true,
+    "rowSpanPitches": 6,
+    "minCols": 20,
+    "leads": {
+      "pa3": {
+        "dRow": 5,
+        "dCol": 0
+      },
+      "pa2": {
+        "dRow": 5,
+        "dCol": 1
+      },
+      "pa1": {
+        "dRow": 5,
+        "dCol": 2
+      },
+      "pa0": {
+        "dRow": 5,
+        "dCol": 3
+      },
+      "rdb": {
+        "dRow": 5,
+        "dCol": 4
+      },
+      "csb": {
+        "dRow": 5,
+        "dCol": 5
+      },
+      "gnd": {
+        "dRow": 5,
+        "dCol": 6
+      },
+      "a1": {
+        "dRow": 5,
+        "dCol": 7
+      },
+      "a0": {
+        "dRow": 5,
+        "dCol": 8
+      },
+      "pc7": {
+        "dRow": 5,
+        "dCol": 9
+      },
+      "pc6": {
+        "dRow": 5,
+        "dCol": 10
+      },
+      "pc5": {
+        "dRow": 5,
+        "dCol": 11
+      },
+      "pc4": {
+        "dRow": 5,
+        "dCol": 12
+      },
+      "pc0": {
+        "dRow": 5,
+        "dCol": 13
+      },
+      "pc1": {
+        "dRow": 5,
+        "dCol": 14
+      },
+      "pc2": {
+        "dRow": 5,
+        "dCol": 15
+      },
+      "pc3": {
+        "dRow": 5,
+        "dCol": 16
+      },
+      "pb0": {
+        "dRow": 5,
+        "dCol": 17
+      },
+      "pb1": {
+        "dRow": 5,
+        "dCol": 18
+      },
+      "pb2": {
+        "dRow": 5,
+        "dCol": 19
+      },
+      "pb3": {
+        "dRow": 0,
+        "dCol": 19
+      },
+      "pb4": {
+        "dRow": 0,
+        "dCol": 18
+      },
+      "pb5": {
+        "dRow": 0,
+        "dCol": 17
+      },
+      "pb6": {
+        "dRow": 0,
+        "dCol": 16
+      },
+      "pb7": {
+        "dRow": 0,
+        "dCol": 15
+      },
+      "vcc": {
+        "dRow": 0,
+        "dCol": 14
+      },
+      "d7": {
+        "dRow": 0,
+        "dCol": 13
+      },
+      "d6": {
+        "dRow": 0,
+        "dCol": 12
+      },
+      "d5": {
+        "dRow": 0,
+        "dCol": 11
+      },
+      "d4": {
+        "dRow": 0,
+        "dCol": 10
+      },
+      "d3": {
+        "dRow": 0,
+        "dCol": 9
+      },
+      "d2": {
+        "dRow": 0,
+        "dCol": 8
+      },
+      "d1": {
+        "dRow": 0,
+        "dCol": 7
+      },
+      "d0": {
+        "dRow": 0,
+        "dCol": 6
+      },
+      "reset": {
+        "dRow": 0,
+        "dCol": 5
+      },
+      "wrb": {
+        "dRow": 0,
+        "dCol": 4
+      },
+      "pa4": {
+        "dRow": 0,
+        "dCol": 3
+      },
+      "pa5": {
+        "dRow": 0,
+        "dCol": 2
+      },
+      "pa6": {
+        "dRow": 0,
+        "dCol": 1
+      },
+      "pa7": {
+        "dRow": 0,
+        "dCol": 0
+      }
+    }
+  }
 }
