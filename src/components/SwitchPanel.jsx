@@ -21,19 +21,22 @@
 import React, {useCallback, useState} from 'react';
 
 /** One port's eight bits. Bit 7 is drawn leftmost, as a datasheet prints it. */
-function Port ({chip, port, bits, held, onToggle}) {
+function Port ({chip, port, bits, pinState, held, onToggle}) {
     const cells = [];
     for (let bit = bits - 1; bit >= 0; bit--) {
-        const closed = held.has(`${chip}.${port}.${bit}`);
+        const mask = 1 << bit;
+        const output = Boolean(pinState?.dir & mask);
+        const closed = pinState ? !output && !(pinState.pins & mask) : held.has(`${chip}.${port}.${bit}`);
         cells.push(
             <button
                 key={bit}
                 type="button"
                 className={`bw-switch ${closed ? 'is-closed' : ''}`}
+                disabled={output}
                 aria-pressed={closed}
-                aria-label={`${chip} port ${port.toUpperCase()} bit ${bit}, ${closed ? 'closed' : 'open'}`}
+                aria-label={`${chip} port ${port.toUpperCase()} bit ${bit}, ${output ? 'driven output' : closed ? 'closed' : 'open'}`}
                 data-testid={`bw-switch-${chip}-${port}-${bit}`}
-                onClick={() => onToggle(chip, port, bit, !closed)}
+                onClick={() => onToggle(chip, port, bit, !closed, Boolean(pinState))}
             >{bit}</button>
         );
     }
@@ -47,21 +50,21 @@ function Port ({chip, port, bits, held, onToggle}) {
 
 /**
  * @param {{inputs: Array<{chip: string, port: string, bits: number}>,
+ *          pinStates?: Array<{chip: string, port: string, dir: number, pins: number}>,
  *          setInputFn: (chip: string, port: string, bit: number, level: number) => boolean}} props
  */
-export function SwitchPanel ({inputs, setInputFn}) {
-    // Which switches are CLOSED. Held here rather than read back from the
-    // machine because a port's bits can be outputs — reading one back tells
-    // you what the PROGRAM drives, not what the person set, and the two
-    // disagree the moment a program writes to a port a switch sits on.
+export function SwitchPanel ({inputs, pinStates, setInputFn}) {
+    // Standalone consumers can still keep their switches locally. When the
+    // machine publishes pin state, input bits follow it across views and resets.
     const [held, setHeld] = useState(() => new Set());
 
-    const onToggle = useCallback((chip, port, bit, close) => {
+    const onToggle = useCallback((chip, port, bit, close, controlled) => {
         // The machine's answer decides, not ours. setInput returns false when
         // there is nothing to drive, and a control that moved anyway would be
         // lying about a machine that refused.
         if (typeof setInputFn !== 'function') return;
         if (setInputFn(chip, port, bit, close ? 0 : 1) === false) return;
+        if (controlled) return;
         setHeld((prev) => {
             const next = new Set(prev);
             const key = `${chip}.${port}.${bit}`;
@@ -83,6 +86,8 @@ export function SwitchPanel ({inputs, setInputFn}) {
                     chip={p.chip}
                     port={p.port}
                     bits={p.bits}
+                    pinState={pinStates?.find(state => state.chip === p.chip && state.port === p.port &&
+                        Number.isInteger(state.dir) && Number.isInteger(state.pins))}
                     held={held}
                     onToggle={onToggle}
                 />
