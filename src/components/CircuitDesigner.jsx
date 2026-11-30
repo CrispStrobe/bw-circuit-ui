@@ -115,7 +115,7 @@ function snapToGrid(v) {
  */
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, runToken, stopToken, onSimulationStart, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
@@ -143,6 +143,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
   // The active board: external (from host/emulator) or internal (from circuit model)
   const activeBoard = externalBoard || circuit.board;
+  const [mode, setMode] = useState(externalBoard ? 'simulate' : 'build');
 
   // Subscribe to board changes for automatic re-rendering
   const { renderState, refresh } = useBoard(activeBoard, performanceProbe);
@@ -154,11 +155,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // rendered LED still asked the idle internal board and read 0. One board,
   // one truth applies to READS as much as writes.
   const readLedBrightness = useCallback((id) => {
+    // When the clock is stopped, a rolling current window still contains
+    // samples from the previous run. Render the settled current in Build.
+    if (mode === 'build' && activeBoard.ledBrightnessNow) {
+      try { return activeBoard.ledBrightnessNow(id); } catch { return 0; }
+    }
     if (externalBoard && externalBoard.ledBrightness) {
       try { return externalBoard.ledBrightness(id); } catch { return 0; }
     }
     return ledBrightness(id);
-  }, [externalBoard, ledBrightness]);
+  }, [mode, activeBoard, externalBoard, ledBrightness]);
 
   // Seven-segment faces follow the ACTIVE board, same rule as every
   // other read. The face used to render HARDCODED segments — a running
@@ -265,7 +271,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     });
     setSelectedWire(null);
   }, []);
-  const [mode, setMode] = useState(externalBoard ? 'simulate' : 'build');
   const lastRunToken = useRef(0);
   const lastStopToken = useRef(0);
   useEffect(() => {
@@ -1676,6 +1681,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               setRightOpen(true);
               // SIM runs the authored MCU program as well as the circuit.
               if (onSimulationStart) onSimulationStart();
+            } else if (mode === 'simulate') {
+              onSimulationStop?.();
             }
           }}
           powered={powered}
