@@ -86,7 +86,8 @@ export function SwitchPanel ({inputs, pinStates, setInputFn}) {
                     chip={p.chip}
                     port={p.port}
                     bits={p.bits}
-                    pinState={pinStates?.find(state => state.chip === p.chip && state.port === p.port)}
+                    pinState={pinStates?.find(state => state.chip === p.chip && state.port === p.port &&
+                        Number.isInteger(state.dir) && Number.isInteger(state.pins))}
                     held={held}
                     onToggle={onToggle}
                 />
