@@ -59,6 +59,28 @@ describe('load precedence: model-level behavior', () => {
     assert.match(effect.slice(boot), /const result = handleBuildMachine\(circuit, true\);\s*onWiredBootReady\(circuitData, circuit\.board, result\);/);
   });
 
+  it('notifies the host only for a successful manual file replacement', () => {
+    const start = designerSource.indexOf('  const handleFileLoad = useCallback(');
+    const end = designerSource.indexOf('  // ── circuitData prop', start);
+    assert.ok(start >= 0 && end > start);
+    assert.doesNotMatch(circuitDataEffect(), /handleFileLoad|onCircuitFileLoaded/);
+    const calls = [];
+    const make = new Function('useCallback', 'handleLoad', 'onCircuitFileLoaded',
+      `${designerSource.slice(start, end)} return handleFileLoad;`);
+    const open = make(callback => callback, data => {
+      calls.push(data);
+      return data.valid;
+    }, () => calls.push('accepted'));
+    const bad = {valid: false};
+    const good = {valid: true};
+    assert.equal(open(bad), false);
+    assert.deepEqual(calls, [bad]);
+    assert.equal(open(good), true);
+    assert.deepEqual(calls, [bad, good, 'accepted']);
+    assert.equal((designerSource.match(/handleFileLoad\(JSON\.parse\(String\(reader\.result\)\)\)/g) || []).length, 2);
+    assert.equal((designerSource.match(/onImport=\{handleFileLoad\}/g) || []).length, 2);
+  });
+
   it('circuitData load replaces existing parts (example beats autosave)', () => {
     resetIds();
     const c = new Circuit(5.0);

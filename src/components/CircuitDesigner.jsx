@@ -115,7 +115,7 @@ function snapToGrid(v) {
  */
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, circuitData, runToken, stopToken, onSimulationStart, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, runToken, stopToken, onSimulationStart, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
@@ -1219,6 +1219,13 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     return true;
   }, [circuit]);
 
+  // The host can retire pending work only after a manual replacement succeeds.
+  const handleFileLoad = useCallback(data => {
+    const loaded = handleLoad(data);
+    if (loaded) onCircuitFileLoaded?.();
+    return loaded;
+  }, [handleLoad, onCircuitFileLoaded]);
+
   // ── circuitData prop: load an example or saved circuit declaratively ──
   // When circuitData changes to a non-null value, load it. The previous
   // state is pushed to history first, so Ctrl+Z recovers unsaved work.
@@ -1338,7 +1345,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         input.onchange = () => {
           const f = input.files?.[0]; if (!f) return;
           const reader = new FileReader();
-          reader.onload = () => { try { handleLoad(JSON.parse(String(reader.result))); } catch {} };
+          reader.onload = () => { try { handleFileLoad(JSON.parse(String(reader.result))); } catch {} };
           reader.readAsText(f);
         };
         input.click();
@@ -1350,7 +1357,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     };
     window.addEventListener('bw-circuit-file', handler);
     return () => window.removeEventListener('bw-circuit-file', handler);
-  }, [handleSave, handleLoad]);
+  }, [handleSave, handleFileLoad]);
 
   // All keyboard shortcuts are handled by BoardCanvas (single focus scope).
   const handleUndo = useCallback(() => undo(), [undo]);
@@ -1794,7 +1801,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onSelectAll={handleSelectAll}
           onSaveCircuit={handleSave}
           onClearCircuit={handleClear}
-          onImport={handleLoad}
+          onImport={handleFileLoad}
           onLoadCircuit={() => {
             const input = document.createElement('input');
             input.type = 'file';
@@ -1803,7 +1810,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               const f = input.files && input.files[0];
               if (!f) return;
               const reader = new FileReader();
-              reader.onload = () => { try { handleLoad(JSON.parse(String(reader.result))); } catch { /* bad file */ } };
+              reader.onload = () => { try { handleFileLoad(JSON.parse(String(reader.result))); } catch { /* bad file */ } };
               reader.readAsText(f);
             };
             input.click();
@@ -1871,7 +1878,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
             padding: 8, border: '1px solid #64748b', borderRadius: 6,
             background: '#0f172a', boxShadow: '0 12px 36px rgba(0,0,0,.5)'}}>
             <FileMenu circuit={circuit} lang={lang}
-              onLoad={handleLoad} onSave={handleSave} onImport={handleLoad}
+              onLoad={handleFileLoad} onSave={handleSave} onImport={handleFileLoad}
               onClear={handleClear} fileAction={fileAction}
               onFileActionDone={() => {}}
               onReport={setHostTransferReport}
