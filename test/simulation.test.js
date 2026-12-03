@@ -7,7 +7,7 @@ import './_setup.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getEngine } from '../src/engine.js';
-import { demoPinScriptApplies, armBoardForRun, classifyRunPins, greenFlagArmsOwnBoard, designerClockPlan, createDesignerLiveClock, designerDemoPhase } from '../src/model/simulation.js';
+import { demoPinScriptApplies, armBoardForRun, classifyRunPins, isNonGpioLead, greenFlagArmsOwnBoard, designerClockPlan, createDesignerLiveClock, designerDemoPhase } from '../src/model/simulation.js';
 import { Circuit } from '../src/model/circuit.js';
 import { readFileSync } from 'node:fs';
 
@@ -429,6 +429,25 @@ describe('armBoardForRun: the clear of a run', () => {
     assert.deepEqual(out.inputPins, ['P3.2']);
     assert.deepEqual(out.analogPins, ['P1.1']);
     assert.deepEqual(calls, [['P1.0', 'quasi', true], ['P2.7', 'quasi', true], ['P3.2', 'quasi', true], ['P1.1', 'input', false]]);
+  });
+
+  // A seated bench declares every package lead. Arming VCC/GND/RST/XTAL like
+  // port pins put a pin source on the supply nets and made the engine list
+  // RST, XTAL1 and XTAL2 as driven outputs (seated STC12 01-blink).
+  it('never arms or blinks supply, ground, reset, crystal or debug leads', () => {
+    const calls = [];
+    const out = armBoardForRun({
+      board: { reset() {} },
+      parts: [
+        { id: 'MCU', kind: 'mcu', terminals: ['P1.0', 'RST', 'XTAL2', 'XTAL1', 'GND', 'P4.7', 'VCC'] },
+        { id: 'UNO', kind: 'arduino_uno', terminals: ['d13', 'gnd', 'gnd2', '5v', '3v3', 'vin', 'reset', 'aref'] },
+      ],
+      wires: [], setPin: (pin, mode, high) => calls.push([pin, mode, high]),
+    });
+    assert.deepEqual(out.outputPins, ['P1.0', 'P4.7'], 'P4.7 is a port pin; RST, XTAL and supplies are not');
+    assert.deepEqual(calls.map(c => c[0]), ['P1.0', 'P4.7']);
+    assert.ok(isNonGpioLead('gnd_3') && isNonGpioLead('vbus') && isNonGpioLead('swdio') && isNonGpioLead('Reset'));
+    assert.ok(!isNonGpioLead('P0.0') && !isNonGpioLead('gp15') && !isNonGpioLead('d13') && !isNonGpioLead('a0'));
   });
 
   it('is a CLEAR: a program write before it is lost, one after it is kept — so it must run first', () => {

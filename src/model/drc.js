@@ -98,24 +98,36 @@ export function runDrc(circuit, board) {
   const parts = circuit.parts;
   const wires = circuit.wires;
 
-  // Build net membership for quick lookup
+  // Build net membership for quick lookup. The circuit's resolvedNets is the
+  // union of drawn wires, breadboard strips and hole jumpers — the nets the
+  // engine solves. The fallback below assigns each terminal the id of the
+  // LAST wire or strip that mentions it, with no union: a part seated on a
+  // breadboard and a diode wired to its leads landed on different ids, so
+  // pc25-relay-isolator's own flyback diode was not seen across the coil.
   const terminalToNet = new Map();
-  for (const w of wires) {
-    for (const side of ['from', 'to']) {
-      const e = wireEndpoint(w, side);
-      if (e && e.part) terminalToNet.set(`${e.part}:${e.terminal}`, w.netId);
+  if (Array.isArray(circuit.resolvedNets)) {
+    for (const net of circuit.resolvedNets) {
+      for (const t of net.terminals) terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
     }
   }
-  // Also from breadboard nets if available
-  for (const [boardId, bb] of circuit.breadboards?.entries() || []) {
-    try {
-      const { nets } = bb.deriveNets(boardId);
-      for (const net of nets) {
-        for (const t of net.terminals) {
-          terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
-        }
+  if (!terminalToNet.size) {
+    for (const w of wires) {
+      for (const side of ['from', 'to']) {
+        const e = wireEndpoint(w, side);
+        if (e && e.part) terminalToNet.set(`${e.part}:${e.terminal}`, w.netId);
       }
-    } catch { /* incomplete board */ }
+    }
+    // Also from breadboard nets if available
+    for (const [boardId, bb] of circuit.breadboards?.entries() || []) {
+      try {
+        const { nets } = bb.deriveNets(boardId);
+        for (const net of nets) {
+          for (const t of net.terminals) {
+            terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
+          }
+        }
+      } catch { /* incomplete board */ }
+    }
   }
 
   const netMembers = new Map();
@@ -401,7 +413,19 @@ export function runDrc(circuit, board) {
       return membersB.some(mb => mb.part === p.id && mb.terminal === otherTerm);
     });
 
-    if (!hasFlyback) {
+    // An L293D output carries its own clamp pair (output→VCC, GND→output), and
+    // the engine solves them for h_bridge unless params.clampDiodes is false
+    // (the bare L298-style output). A load on such an output is protected; the
+    // note above always said so, but nothing here excluded it, so every motor
+    // on the starter-kit bridge was told to add a diode.
+    const clampedDriverOutput = m => {
+      const p = partById(m.part);
+      if (!p || !/^out\d$/.test(m.terminal)) return false;
+      return p.kind === 'l293d' || (p.kind === 'h_bridge' && p.params?.clampDiodes !== false);
+    };
+    const clampedByDriver = membersA.some(clampedDriverOutput) || membersB.some(clampedDriverOutput);
+
+    if (!hasFlyback && !clampedByDriver) {
       // Check if there's a transistor driving it (the transistor is what gets killed)
       const hasDriver = membersA.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind)) ||
                         membersB.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind));
@@ -577,11 +601,14 @@ export function runDrc(circuit, board) {
   {
     const mcu = parts.find(p => p.kind === 'mcu');
     if (mcu && mcu.terminals.includes('VCC')) {
-      const touched = (term) => wires.some(w =>
-        ['from', 'to'].some(side => {
-          const e = wireEndpoint(w, side);
-          return e && e.part === mcu.id && e.terminal === term;
-        }));
+      // Connected = the lead's NET reaches anything else. On a seated bench the
+      // supply leads sit in breadboard strips and reach the rails through hole
+      // jumpers, with no drawn wire ending on the MCU; counting only drawn
+      // wires told every correctly powered seated bench it was unpowered.
+      const touched = (term) => {
+        const net = netOf(mcu.id, term);
+        return !!net && partsOnNet(net).some(m => m.part !== mcu.id);
+      };
       const missing = ['VCC', 'GND'].filter(t => !touched(t));
       if (missing.length > 0) {
         warnings.push({

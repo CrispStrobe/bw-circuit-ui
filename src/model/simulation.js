@@ -127,6 +127,21 @@ export function demoPinScriptApplies({ hasMcu, stc }) {
 
 /** The MCU-surface part kinds whose pins the designer arms at the start of a run. */
 export const RUN_MCU_KINDS = ['mcu', 'arduino_uno', 'arduino_nano', 'arduino_mega', 'pi_pico', 'pybadge'];
+
+/**
+ * Package leads that are not GPIO: supply, ground, reset, crystal, bus-control
+ * and debug pins. A seated bench declares every lead of the package (the STC12
+ * has VCC, GND, RST, XTAL1 and XTAL2 among its 40), and arming them like port
+ * pins put a quasi-high pin source on the supply and ground nets, made the
+ * engine list RST/XTAL1/XTAL2 as "output pin is driving", and let the no-
+ * program demo blink pull the VCC lead low. They are never armed or blinked.
+ */
+const NON_GPIO_LEAD = /^(vcc|avcc|vdd|vss|gnd(_?\d+)?|agnd|swd_gnd|5v|3v3|3v3_en|vin|vbus|vsys|aref|adc_vref|ioref|rst|reset\d*|run|xtal\d|ea|ale|psen|swclk|swdio)$/i;
+
+/** @param {string} terminal @returns {boolean} true when the lead is a supply/control pin, not GPIO */
+export function isNonGpioLead(terminal) {
+  return NON_GPIO_LEAD.test(String(terminal));
+}
 // esp32_4848s040 intentionally stays outside this legacy 8051-style arming.
 
 /**
@@ -176,6 +191,7 @@ export function classifyRunPins({ parts, wires }) {
   const analogPins = [];
   if (mcu) {
     for (const pin of mcu.terminals || []) {
+      if (isNonGpioLead(pin)) continue;
       const connectedKinds = new Set();
       for (const w of wires || []) {
         const f = wireEndpoint(w, 'from');
