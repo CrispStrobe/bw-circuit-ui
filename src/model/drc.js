@@ -98,24 +98,36 @@ export function runDrc(circuit, board) {
   const parts = circuit.parts;
   const wires = circuit.wires;
 
-  // Build net membership for quick lookup
+  // Build net membership for quick lookup. The circuit's resolvedNets is the
+  // union of drawn wires, breadboard strips and hole jumpers — the nets the
+  // engine solves. The fallback below assigns each terminal the id of the
+  // LAST wire or strip that mentions it, with no union: a part seated on a
+  // breadboard and a diode wired to its leads landed on different ids, so
+  // pc25-relay-isolator's own flyback diode was not seen across the coil.
   const terminalToNet = new Map();
-  for (const w of wires) {
-    for (const side of ['from', 'to']) {
-      const e = wireEndpoint(w, side);
-      if (e && e.part) terminalToNet.set(`${e.part}:${e.terminal}`, w.netId);
+  if (Array.isArray(circuit.resolvedNets)) {
+    for (const net of circuit.resolvedNets) {
+      for (const t of net.terminals) terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
     }
   }
-  // Also from breadboard nets if available
-  for (const [boardId, bb] of circuit.breadboards?.entries() || []) {
-    try {
-      const { nets } = bb.deriveNets(boardId);
-      for (const net of nets) {
-        for (const t of net.terminals) {
-          terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
-        }
+  if (!terminalToNet.size) {
+    for (const w of wires) {
+      for (const side of ['from', 'to']) {
+        const e = wireEndpoint(w, side);
+        if (e && e.part) terminalToNet.set(`${e.part}:${e.terminal}`, w.netId);
       }
-    } catch { /* incomplete board */ }
+    }
+    // Also from breadboard nets if available
+    for (const [boardId, bb] of circuit.breadboards?.entries() || []) {
+      try {
+        const { nets } = bb.deriveNets(boardId);
+        for (const net of nets) {
+          for (const t of net.terminals) {
+            terminalToNet.set(`${t.part}:${t.terminal}`, net.id);
+          }
+        }
+      } catch { /* incomplete board */ }
+    }
   }
 
   const netMembers = new Map();
@@ -593,16 +605,10 @@ export function runDrc(circuit, board) {
       // supply leads sit in breadboard strips and reach the rails through hole
       // jumpers, with no drawn wire ending on the MCU; counting only drawn
       // wires told every correctly powered seated bench it was unpowered.
-      // resolvedNets is the circuit's union of wires, strips and jumpers.
-      const resolved = Array.isArray(circuit.resolvedNets) ? circuit.resolvedNets : null;
-      const touched = (term) => (resolved
-        ? resolved.some(n => n.terminals.some(t => t.part === mcu.id && t.terminal === term)
-          && n.terminals.some(t => t.part !== mcu.id))
-        : false) || wires.some(w =>
-        ['from', 'to'].some(side => {
-          const e = wireEndpoint(w, side);
-          return e && e.part === mcu.id && e.terminal === term;
-        }));
+      const touched = (term) => {
+        const net = netOf(mcu.id, term);
+        return !!net && partsOnNet(net).some(m => m.part !== mcu.id);
+      };
       const missing = ['VCC', 'GND'].filter(t => !touched(t));
       if (missing.length > 0) {
         warnings.push({

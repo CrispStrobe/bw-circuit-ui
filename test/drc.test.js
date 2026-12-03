@@ -887,3 +887,37 @@ describe('DRC: MCU power pins on a seated bench', () => {
     assert.deepEqual(notes[0].args.missing, ['GND']);
   });
 });
+
+// DRC's own net map gave each terminal the id of the last wire or strip that
+// mentioned it, with no union. pc25-relay-isolator seats the relay on the top
+// strips and its flyback diode on the bottom strips, joined by drawn wires:
+// the diode landed on other net ids and the rule asked for a diode it had.
+describe('DRC: nets are the circuit\'s resolved union (seated + wired)', () => {
+  const bench = (withDiodeWires) => Circuit.fromJSON({
+    vcc: 5,
+    parts: [
+      { id: 'bb1', kind: 'breadboard', params: {}, x: 470, y: 330, rotation: 0 },
+      { id: 'VCC', kind: 'vcc', params: {}, x: 58, y: 115 },
+      { id: 'GND', kind: 'gnd', params: {}, x: 134, y: 115 },
+      { id: 'relay1', kind: 'relay', params: { coilR: 200 }, seat: { boardId: 'bb1', leadMap: { coil_a: 'a3', coil_b: 'a4', no: 'a6', com: 'a7', nc: 'a8' } } },
+      { id: 'flyback', kind: 'diode', params: {}, seat: { boardId: 'bb1', leadMap: { anode: 'f4', cathode: 'f3' } } },
+    ],
+    wires: [
+      { from: 'VCC', fromTerminal: 'vcc', to: 'relay1', toTerminal: 'coil_a' },
+      { from: 'relay1', fromTerminal: 'coil_b', to: 'GND', toTerminal: 'gnd' },
+      ...(withDiodeWires ? [
+        { from: 'flyback', fromTerminal: 'anode', to: 'relay1', toTerminal: 'coil_b' },
+        { from: 'flyback', fromTerminal: 'cathode', to: 'relay1', toTerminal: 'coil_a' },
+      ] : []),
+    ],
+  });
+  const flyback = c => { c.setPower(true); return findRule(runDrc(c, c.board), 'missing-flyback'); };
+
+  it('sees a seated flyback diode wired across a seated coil', () => {
+    assert.equal(flyback(bench(true)).length, 0);
+  });
+
+  it('control: the same coil without the diode wires still warns', () => {
+    assert.equal(flyback(bench(false)).length, 1);
+  });
+});

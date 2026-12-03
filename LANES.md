@@ -11,10 +11,15 @@ Own: `classifyRunPins` lead filter (`isNonGpioLead`) in
    armed or blinked.
 2. `mcu-power-pins` counted drawn wires only, so a seated chip powered through
    strips and hole jumpers was told its VCC/GND were not wired. It now reads
-   `circuit.resolvedNets`.
+   the lead's net (see 4).
 3. `missing-flyback` documented the L293D exemption but never applied it; a
    load on an `h_bridge`/`l293d` output with clamp diodes is now protected
    (`h_bridge` with `clampDiodes: false` still warns, as the engine models it).
+4. `runDrc` built its own net map (last wire or strip wins, no union), so a
+   seated part and a component wired to it landed on different nets
+   (pc25-relay-isolator's own flyback diode went unseen). It now reads
+   `circuit.resolvedNets`, the union the engine solves; the old map remains
+   the fallback for callers without it.
 Companion: bw-board `fix/idle-quasi-pins-not-driving` (the engine warning).
 
 ## Workflow checkout census scalar classification — SOURCE CANDIDATE, 2026-11-28
