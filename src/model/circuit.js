@@ -18,7 +18,7 @@ import { resolveKind, resolveTerminal, ALIAS_PARAM_DEFAULTS } from './terminal-a
 import { wireEndpoint } from './wire-endpoints.js';
 import { sidecarTerminals } from './parts-registry.js';
 import { computeLeadMap, rotateFootprint, FOOTPRINTS as BB_FOOTPRINTS_FOR_ROTATE } from './footprints.js';
-import { getSidecar } from './parts-registry.js';
+import { getMcuSidecar, getSidecar } from './parts-registry.js';
 import { applyMeterLoads } from './meter-load.js';
 import { withImportedSingletonNets } from './import-singleton-nets.js';
 import { breadboardFootprintForPart, carrierForPart } from './carriers.js';
@@ -1773,7 +1773,8 @@ export function terminalsForKind(kind, params) {
       // not only the declared ones - you wire to a real DIP-40, and the
       // declarations light up the pins the program drives. Falls back to
       // the declared list when no sidecar is registered (node tools).
-      const sc = getSidecar('mcu');
+      const sc = ['atmega328p', 'esp8266'].includes(String(params?.device).toLowerCase())
+        ? getMcuSidecar(params.device) : getSidecar('mcu');
       const declared = Array.isArray(params?.pins) ? params.pins : ['P1.0'];
       if (sc && sc.terminals && sc.terminals.length > 2) {
         const names = sc.terminals.map(t => t.name);

@@ -62,3 +62,42 @@ test('derived build round-trips through save/load still conducting', () => {
   const led = r.parts.find(p => p.kind === 'led');
   assert.ok(r.board.ledBrightness(led.id) > 0.10, 'restored derived board conducts');
 });
+
+for (const [device, pins, supply, seated] of [
+  ['atmega328p', ['D13', 'D12', 'D11'], 5, true],
+  ['esp8266', ['GP2', 'GP4', 'GP5'], 3.3, false],
+]) {
+  test(`${device} connects named GPIOs through the correct supply and survives save and load`, () => {
+    const circuit = new Circuit(device === 'esp8266' ? 5 : 3.3);
+    buildSeatedFromDeclarations(circuit, { device, pins: pins.map((where, index) =>
+      ({ name: `led${index + 1}`, where, direction: 'output' })) });
+    const restored = Circuit.fromJSON(JSON.parse(JSON.stringify(circuit.toJSON())));
+    for (const candidate of [circuit, restored]) {
+      assert.equal(candidate.netlistError, null);
+      assert.equal(candidate.board.getVcc(), supply);
+      const devicePart = candidate.parts.find(part => part.kind === 'mcu');
+      assert.equal(devicePart.params.device, device);
+      assert.equal(Boolean(devicePart.seat), seated);
+      assert.ok(!devicePart.terminals.includes('Pundefined.undefined'));
+      const leds = candidate.parts.filter(part => part.kind === 'led');
+      assert.equal(leds.length, pins.length);
+      assert.ok(leds.every(part => part.seat));
+      if (seated) {
+        assert.equal(Object.keys(devicePart.seat.leadMap).length, 28);
+        assert.equal(devicePart.seat.leadMap.d13, 'e10');
+        for (const power of ['vcc', 'avcc', 'gnd', 'gnd2']) {
+          const net = candidate.resolvedNets.find(net => net.terminals.some(end =>
+            end.part === devicePart.id && end.terminal === power));
+          assert.ok(net?.terminals.some(end => end.terminal === (/^gnd/.test(power) ? 'neg' : 'pos')), power);
+        }
+      }
+      for (let index = 0; index < pins.length; index++) {
+        for (let pin = 0; pin < pins.length; pin++) candidate.board.setPin(pins[pin], 'pushpull', index === pin);
+        const lit = leds.map(part => Math.abs(candidate.board.branchCurrent(part.id, 'anode')) > 0.001);
+        assert.deepEqual(lit, pins.map((_, pin) => pin === index));
+      }
+      for (const pin of pins) candidate.board.setPin(pin, 'pushpull', false);
+      assert.ok(leds.every(part => Math.abs(candidate.board.branchCurrent(part.id, 'anode')) < 0.00005));
+    }
+  });
+}
