@@ -1,3 +1,22 @@
+## Circuit Check false positives on seated benches — DONE CANDIDATE, 2026-12-03
+
+Owner: Circuit Check review requested by CrispStrobe. Branch:
+`fix/circuit-check-seated-false-positives`. Base: `652b7bf`.
+Own: `classifyRunPins` lead filter (`isNonGpioLead`) in
+`src/model/simulation.js`; Rules 3 and 8 in `src/model/drc.js`; their tests in
+`test/simulation.test.js` and `test/drc.test.js`.
+1. The run arming set VCC, GND, RST, XTAL1/XTAL2 (and Arduino/Pico supply and
+   reset leads) quasi-high like port pins; the no-program demo blink then
+   pulled the VCC lead low ("short circuit" danger). Non-GPIO leads are never
+   armed or blinked.
+2. `mcu-power-pins` counted drawn wires only, so a seated chip powered through
+   strips and hole jumpers was told its VCC/GND were not wired. It now reads
+   `circuit.resolvedNets`.
+3. `missing-flyback` documented the L293D exemption but never applied it; a
+   load on an `h_bridge`/`l293d` output with clamp diodes is now protected
+   (`h_bridge` with `clampDiodes: false` still warns, as the engine models it).
+Companion: bw-board `fix/idle-quasi-pins-not-driving` (the engine warning).
+
 ## Workflow checkout census scalar classification — SOURCE CANDIDATE, 2026-11-28
 
 Owner: Brickwright CrispBASIC integration lane, requested by CrispStrobe.

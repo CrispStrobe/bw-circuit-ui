@@ -401,7 +401,19 @@ export function runDrc(circuit, board) {
       return membersB.some(mb => mb.part === p.id && mb.terminal === otherTerm);
     });
 
-    if (!hasFlyback) {
+    // An L293D output carries its own clamp pair (output→VCC, GND→output), and
+    // the engine solves them for h_bridge unless params.clampDiodes is false
+    // (the bare L298-style output). A load on such an output is protected; the
+    // note above always said so, but nothing here excluded it, so every motor
+    // on the starter-kit bridge was told to add a diode.
+    const clampedDriverOutput = m => {
+      const p = partById(m.part);
+      if (!p || !/^out\d$/.test(m.terminal)) return false;
+      return p.kind === 'l293d' || (p.kind === 'h_bridge' && p.params?.clampDiodes !== false);
+    };
+    const clampedByDriver = membersA.some(clampedDriverOutput) || membersB.some(clampedDriverOutput);
+
+    if (!hasFlyback && !clampedByDriver) {
       // Check if there's a transistor driving it (the transistor is what gets killed)
       const hasDriver = membersA.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind)) ||
                         membersB.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind));
@@ -577,7 +589,16 @@ export function runDrc(circuit, board) {
   {
     const mcu = parts.find(p => p.kind === 'mcu');
     if (mcu && mcu.terminals.includes('VCC')) {
-      const touched = (term) => wires.some(w =>
+      // Connected = the lead's NET reaches anything else. On a seated bench the
+      // supply leads sit in breadboard strips and reach the rails through hole
+      // jumpers, with no drawn wire ending on the MCU; counting only drawn
+      // wires told every correctly powered seated bench it was unpowered.
+      // resolvedNets is the circuit's union of wires, strips and jumpers.
+      const resolved = Array.isArray(circuit.resolvedNets) ? circuit.resolvedNets : null;
+      const touched = (term) => (resolved
+        ? resolved.some(n => n.terminals.some(t => t.part === mcu.id && t.terminal === term)
+          && n.terminals.some(t => t.part !== mcu.id))
+        : false) || wires.some(w =>
         ['from', 'to'].some(side => {
           const e = wireEndpoint(w, side);
           return e && e.part === mcu.id && e.terminal === term;

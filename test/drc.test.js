@@ -150,6 +150,26 @@ describe('DRC: missing-flyback', () => {
     const hits = findRule(w, 'missing-flyback');
     assert.equal(hits.length, 0, 'relay with flyback should not trigger');
   });
+
+  // The L293D's own output clamps protect the motor's switched node: the
+  // starter-kit zoetrope bench was told to add a diode it does not need.
+  const bridgeMotor = (kind, params = {}) => {
+    const c = setup();
+    const bridge = c.addPart(kind, params, 0, 0);
+    const motor = c.addPart('dc_motor', {}, 0, 0);
+    c.addWire(bridge.id, 'out1', motor.id, motor.terminals[0]);
+    c.addWire(bridge.id, 'out2', motor.id, motor.terminals[1]);
+    return findRule(runDrc(c, c.board), 'missing-flyback');
+  };
+
+  it('no warning: motor on an L293D (h_bridge) output — it has clamp diodes', () => {
+    assert.equal(bridgeMotor('h_bridge').length, 0);
+    assert.equal(bridgeMotor('l293d').length, 0);
+  });
+
+  it('warns: motor on a bridge declared without clamp diodes (L298-style)', () => {
+    assert.equal(bridgeMotor('h_bridge', { clampDiodes: false }).length, 1);
+  });
 });
 
 // ── Rule 4: Floating input ──────────────────────────────────────
@@ -826,4 +846,44 @@ describe('DRC: inert board rails', () => {
         assert.deepEqual(findRule(runDrc(c, c.board), 'board-rail-not-simulated'), [],
             'an unused rail pin is not a defect');
     });
+});
+
+// A seated MCU's supply leads sit in breadboard strips and reach the rails
+// through hole jumpers; no drawn wire ends on the chip. The power-pin note used
+// to count drawn wires only and told every correctly powered seated bench
+// (68 of sb3-creator's STC12 benches) "The chip's VCC and GND pins are not wired".
+describe('DRC: MCU power pins on a seated bench', () => {
+  const seated = (holeWires) => ({
+    vcc: 5,
+    parts: [
+      { id: 'bb1', kind: 'breadboard', params: {}, x: 470, y: 330, rotation: 0 },
+      { id: 'VCC', kind: 'vcc', params: {}, x: 58, y: 115 },
+      { id: 'GND', kind: 'gnd', params: {}, x: 134, y: 115 },
+      { id: 'MCU', kind: 'mcu', params: {}, x: 64, y: 349,
+        seat: { boardId: 'bb1', leadMap: { 'P1.0': 'f3', 'P1.1': 'f4', GND: 'f22', VCC: 'e3', 'P0.0': 'e4' } } },
+    ],
+    wires: [
+      { from: 'VCC', fromTerminal: 'vcc', to: { board: 'bb1', hole: 't+2' } },
+      { from: 'GND', fromTerminal: 'gnd', to: { board: 'bb1', hole: 'b-2' } },
+    ],
+    holeWires,
+  });
+  const powerNote = c => runDrc(c, c.board).filter(w => w.rule === 'mcu-power-pins');
+
+  it('no note when VCC and GND reach the rails through hole jumpers', () => {
+    const c = Circuit.fromJSON(seated([
+      { boardId: 'bb1', a: 'a3', b: 't+3' }, { boardId: 'bb1', a: 'g22', b: 'b-22' },
+    ]));
+    c.setPower(true);
+    assert.ok(c.parts.find(p => p.id === 'MCU').terminals.includes('VCC'), 'the seat declares the supply leads');
+    assert.deepEqual(powerNote(c), []);
+  });
+
+  it('still notes the lead that is genuinely left open', () => {
+    const c = Circuit.fromJSON(seated([{ boardId: 'bb1', a: 'a3', b: 't+3' }]));
+    c.setPower(true);
+    const notes = powerNote(c);
+    assert.equal(notes.length, 1);
+    assert.deepEqual(notes[0].args.missing, ['GND']);
+  });
 });
