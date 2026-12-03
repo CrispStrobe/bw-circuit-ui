@@ -401,7 +401,7 @@ export function runDrc(circuit, board) {
   // or a choke whose current rings into that capacitor (the LC oscillator,
   // the reflex and preamp radios' collector chokes), not a spike.
   const INDUCTIVE_KINDS = new Set(['relay', 'relay_dpdt', 'dc_motor', 'gearmotor', 'vibration_motor', 'inductor']);
-  const SERIES_KINDS = new Set(['inductor', 'resistor', 'dc_motor', 'gearmotor', 'vibration_motor']);
+  const SERIES_KINDS = new Set(['inductor', 'resistor', 'vibration_motor', 'dc_motor', 'gearmotor']);
   const DRIVER_KINDS = new Set(['npn', 'pnp', 'nmos', 'pmos', 'nmos_power', 'pmos_power', 'tip120',
     'darlington_driver', 'dual_gate_mosfet', 'optocoupler', 'phototransistor']);
   const SWITCH_KINDS = new Set(['switch', 'button', 'slide_switch', 'reed_switch', 'tilt_switch', 'tilt_switch_v2',
