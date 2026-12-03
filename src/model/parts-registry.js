@@ -27,6 +27,8 @@
  * @property {*} variants
  */
 
+import { atmega328pDip } from './atmega328p-dip.js';
+
 /** @type {Map<string, PartSidecar>} */
 const _cache = new Map();
 
@@ -73,6 +75,25 @@ export function resolveArtSlug(kind) {
 export function getSidecar(kind) {
   return _cache.get(kind) || _cache.get(SLUG_ALIASES[kind]) || null;
 }
+
+/** The generic MCU kind also carries a selected device identity. */
+export function getMcuSidecar(device) {
+  const key = String(device || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (key === 'atmega328p') return getSidecar(key) || atmega328pDip;
+  // The simulator exposes the ESP8266 GPIOs through a pin interface.
+  // It is not the STC PDIP-40 fallback or a particular product's breakout.
+  if (key === 'esp8266') return getSidecar(key) || esp8266Interface;
+  return getSidecar(key) || getSidecar('mcu');
+}
+
+const esp8266Interface = {
+  kind: 'esp8266',
+  w: 100,
+  h: 38,
+  dip: { label: 'ESP8266', subtitle: 'GPIO interface' },
+  terminals: ['VCC', 'gp0', 'gp1', 'gp2', 'gp3', 'gp4', 'GND', 'gp5', 'gp12', 'gp13', 'gp14', 'gp15']
+    .map((name, pin) => ({ name, x: 15 + pin % 6 * 14, y: pin < 6 ? 0 : 38 })),
+};
 
 /**
  * Get terminal names from the sidecar.

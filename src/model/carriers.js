@@ -9,6 +9,7 @@
  */
 
 import { getSidecar } from './parts-registry.js';
+import { atmega328pFootprint } from './atmega328p-dip.js';
 
 export const CARRIERS = Object.freeze({
   'soic8-dip8': Object.freeze({
@@ -90,6 +91,11 @@ export function carrierFootprintForPart(part) {
 /** Bare THT sidecar footprint, or an explicit carrier footprint. */
 export function breadboardFootprintForPart(part, bareFootprints) {
   if (!part) return null;
+  if (part.kind === 'mcu') {
+    const device = String(part.params?.device || '').toLowerCase();
+    if (device === 'atmega328p') return atmega328pFootprint;
+    if (device === 'esp8266') return null;
+  }
   // `footprintKind` is the kind a seated part's package was taken from when a
   // load aliased the part to a kind without one (battery -> vsource): the
   // alias names the physics, the package is still the battery's. See

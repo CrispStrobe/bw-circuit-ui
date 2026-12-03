@@ -27,7 +27,7 @@ import {partEditingAllowed} from '../interaction/edit-policy.js';
 import { FOOTPRINTS, partBounds } from '../interaction/hittest.js';
 import { snapGhost, seatSnapHole, BB_PITCH, bbHoleOrigin, nearestHole, bbFootprint } from '../interaction/breadboard-snap.js';
 import { resolveSeatedParts, holeWorldPos, seatedFaceRotation } from '../interaction/seat-geometry.js';
-import { getSidecar, sidecarCenterOffsets } from '../model/parts-registry.js';
+import { getMcuSidecar, getSidecar, sidecarCenterOffsets } from '../model/parts-registry.js';
 import { moduleLabelLayout, moduleTerminalLayout } from '../model/module-layout.js';
 import { ART_FACE_KINDS, artFaceLayout, artSidecarFor, artPinOffsets, seatedArtClean } from '../model/part-art.js';
 import { partArtUrl, loadPartArt, onPartArtLoaded } from './part-art-loader.js';
@@ -154,6 +154,7 @@ function mcuChipInfo(device) {
   if (/atmega168/.test(d)) return { label: 'ATmega168P', pkg: 'DIP-28' };
   if (/atmega2560/.test(d)) return { label: 'ATmega2560', pkg: 'TQFP-100' };
   if (/atmega328/.test(d)) return { label: 'ATmega328P', pkg: 'DIP-28' };
+  if (d === 'esp8266') return { label: 'ESP8266', pkg: 'GPIO interface', rail: 3.3 };
   if (/arduino.?mega/.test(d)) return { label: 'Arduino Mega', pkg: 'Board' };
   if (/arduino.?nano/.test(d)) return { label: 'Arduino Nano', pkg: 'Board' };
   if (/arduino.?uno/.test(d)) return { label: 'Arduino Uno', pkg: 'Board' };
@@ -289,7 +290,9 @@ function terminalOffsetsForPart(part) {
       // Sidecar geometry (datasheet DIP-40) scaled to the canvas: every
       // physical pin sits where the package puts it. Fallback: the old
       // declared-pins-only single-column layout.
-      const sc = typeof getSidecar === 'function' ? getSidecar('mcu') : null;
+      const device = String(part.params?.device || '').toLowerCase();
+      const sc = device === 'atmega328p' || device === 'esp8266'
+        ? getMcuSidecar(device) : getSidecar('mcu');
       if (sc && sc.terminals && sc.terminals.length > 2) {
         // The source sidecar uses a generous 200×260 art coordinate space;
         // the physical DIP package on this canvas is the compact 80×111
@@ -770,8 +773,7 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         // DIP body drawn from the device-specific sidecar when available,
         // falling back to the generic 'mcu' (STC12) sidecar.
         const chipInfo = mcuChipInfo(part.params?.device);
-        const deviceKey = (part.params?.device || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const sc = (deviceKey && getSidecar(deviceKey)) || (typeof getSidecar === 'function' ? getSidecar('mcu') : null);
+        const sc = getMcuSidecar(part.params?.device);
         if (sc && sc.terminals && sc.terminals.length > 2) {
           const positions = dipTerminalPositions(sc);
           const px = (t) => positions[t.name]?.dx || 0;
@@ -800,10 +802,10 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
                 </g>
               )}
               {/* Notch at left end — pin-1-bottom convention */}
-              <path d={`M ${-bodyW / 2} -5 A 5 5 0 0 1 ${-bodyW / 2} 5`}
-                fill="#2c3e50" stroke={selStroke || '#555'} strokeWidth={1} />
+              {chipInfo.pkg !== 'GPIO interface' && <path d={`M ${-bodyW / 2} -5 A 5 5 0 0 1 ${-bodyW / 2} 5`}
+                fill="#2c3e50" stroke={selStroke || '#555'} strokeWidth={1} />}
               {/* Pin 1 dot — bottom-left */}
-              <circle cx={-bodyW / 2 + 10} cy={bodyH / 2 - 8} r={2.5} fill="#555" />
+              {chipInfo.pkg !== 'GPIO interface' && <circle cx={-bodyW / 2 + 10} cy={bodyH / 2 - 8} r={2.5} fill="#555" />}
               <text x={0} y={isMicrobit ? -10 : -5} textAnchor="middle" fill="#bbb"
                 fontSize={isMicrobit ? 6 : 10}
                 fontFamily="monospace" fontWeight="bold"
@@ -812,12 +814,13 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
                 fontFamily="monospace">{chipInfo.pkg}</text>}
               {sc.terminals.map(t => {
                 const isVCC = /^(VCC|AVCC|VDD)$/i.test(t.name);
-                const isGND = /^(GND|VSS)$/i.test(t.name);
+                const isGND = /^(GND\d*|VSS)$/i.test(t.name);
                 const legColor = isVCC ? '#c0392b' : isGND ? '#2c2c2c' : '#b0b8c0';
                 const padColor = isVCC ? '#e74c3c' : isGND ? '#444' : '#d8dee4';
                 return (
                 <g key={t.name}>
-                  {(isVCC || isGND) && <title>{isVCC ? 'VCC — connect to +5 V rail' : 'GND — connect to ground rail'}</title>}
+                  {(isVCC || isGND) && <title>{isVCC ?
+                    `VCC — connect to +${chipInfo.rail || 5} V rail` : 'GND — connect to ground rail'}</title>}
                   <line x1={px(t)} y1={py(t) < 0 ? -bodyH / 2 : bodyH / 2} x2={px(t)} y2={py(t)}
                     stroke={legColor} strokeWidth={3} />
                   <rect x={px(t) - 5} y={py(t) - 2.5} width={10} height={5}
@@ -5716,9 +5719,9 @@ export function BoardCanvas({
             // Small checkmark badge at the MCU body's top-right corner.
             // The old 84×16 pill covered pins on crowded benches; this is
             // 14px and stays inside the body outline.
-            const sc = typeof getSidecar === 'function'
-              ? (getSidecar((q.params?.device || '').toLowerCase().replace(/[^a-z0-9]/g, '')) || getSidecar(q.kind))
-              : null;
+            const deviceKey = String(q.params?.device || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const sc = q.kind === 'mcu' ? getMcuSidecar(deviceKey)
+              : (getSidecar(deviceKey) || getSidecar(q.kind));
             const pps = sc?.terminals ? Math.ceil(sc.terminals.length / 2) : 10;
             const bw = (pps - 1) * DIP_PIN_PITCH + 20;
             const bh = q.kind === 'mcu' ? 52 : DIP_ROW_OFFSET * 2 + 10;

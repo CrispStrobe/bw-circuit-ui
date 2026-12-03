@@ -22,6 +22,7 @@
 import { FOOTPRINTS, computeLeadMap, straddleRefRow } from './footprints.js';
 import { wirableKind } from './declared-part-kind.js';
 import { ESP32_S040_GPIO, isEsp32S040Device } from './esp32-s040-face.js';
+import { atmega328pFootprint } from './atmega328p-dip.js';
 
 /**
  * The MakeCode boards: device id → the board part a program for it seats.
@@ -72,6 +73,8 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
 
   // Device-specific board support
   const device = String(stc.device || '').toLowerCase();
+  const bareAvr = device === 'atmega328p';
+  const esp8266 = device === 'esp8266';
   const makeCode = makeCodeBoardFor(device);
   const isS040 = isEsp32S040Device(device);
   const controllerKind = makeCode ? makeCode.kind
@@ -86,11 +89,15 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
   // (lowercase `where`) but powers like a chip (vcc/gnd pads, no rail).
   const isBareChip = controllerKind === 'stm32f030';
   const controllerPin = pin => makeCode ? makeCodePad(pin)
-    : isBoard ? String(pin.where || pin.pin || pin.name || '').toLowerCase()
+    : isBoard || bareAvr || esp8266 ? String(pin.where || pin.pin || pin.name || '').toLowerCase()
     : `P${pin.port}.${pin.bit}`;
   const powerPin = makeCode ? makeCode.power
-    : controllerKind === 'pi_pico' ? 'vbus' : controllerKind === 'pybadge' ? '3v3' : isBareChip ? 'vcc' : isBoard ? '5v' : 'VCC';
-  const groundPin = isBareChip ? 'gnd' : isBoard ? 'gnd' : 'GND';
+    : controllerKind === 'pi_pico' ? 'vbus' : controllerKind === 'pybadge' ? '3v3' :
+      isBareChip || bareAvr ? 'vcc' : isBoard ? '5v' : 'VCC';
+  const groundPin = isBoard || bareAvr ? 'gnd' : 'GND';
+  const benchVolts = controllerKind === 'stm32f030' || isS040 || esp8266 || makeCode ? 3.3 : 5;
+  // The sources and the GPIO driver share the inferred bench's voltage.
+  circuit.vcc = benchVolts;
 
   if (isS040 && pins.length === 0) {
     circuit.addPart(controllerKind, {}, 470, 240);
@@ -100,7 +107,7 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
 
   // ── Place and seat the breadboard + controller ───────────────────
   const bb = circuit.addPart('breadboard', {}, 470, 330);
-  const fp = FOOTPRINTS[controllerKind];
+  const fp = bareAvr ? atmega328pFootprint : esp8266 ? null : FOOTPRINTS[controllerKind];
   const canSeat = fp && fp.straddlesGutter;
 
   const mcu = circuit.addPart(controllerKind,
@@ -125,7 +132,6 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
   // A MakeCode board brings its own supply: its 3V pad feeds the rails, so
   // there is no battery to add (5 V into that pad would be the wrong way round).
   if (!makeCode) {
-    const benchVolts = controllerKind === 'stm32f030' || isS040 ? 3.3 : 5;
     const bat = circuit.addPart('vsource', { variant: '9v', volts: benchVolts }, 120, 150);
     circuit.addTapWire(bat.id, 'pos', bb.id, 't+2', '#e74c3c');
     circuit.addTapWire(bat.id, 'neg', bb.id, 't-2', '#2c3e50');
@@ -155,21 +161,17 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
     // MCU power pins are in the breadboard strips — jumper from their
     // columns to the power rails.
     const leadMap = mcu.seat.leadMap;
-    const vccHole = leadMap[powerPin];
-    const gndHole = leadMap[groundPin];
-    if (vccHole) {
-      const vccCol = parseInt(vccHole.slice(1));
-      const vccRow = vccHole[0];
-      const freeRow = vccRow <= 'e' ? 'a' : 'g';
-      const railPrefix = vccRow <= 'e' ? 't' : 'b';
-      circuit.addHoleWire(bb.id, `${freeRow}${vccCol}`, `${railPrefix}+${vccCol}`, '#e74c3c');
-    }
-    if (gndHole) {
-      const gndCol = parseInt(gndHole.slice(1));
-      const gndRow = gndHole[0];
-      const freeRow = gndRow <= 'e' ? 'a' : 'g';
-      const railPrefix = gndRow <= 'e' ? 't' : 'b';
-      circuit.addHoleWire(bb.id, `${freeRow}${gndCol}`, `${railPrefix}-${gndCol}`, '#2c3e50');
+    const supplies = bareAvr ? [['vcc', '+'], ['avcc', '+'], ['gnd', '-'], ['gnd2', '-']] :
+      [[powerPin, '+'], [groundPin, '-']];
+    for (const [terminal, polarity] of supplies) {
+      const hole = leadMap[terminal];
+      if (!hole) continue;
+      const row = hole[0];
+      const col = Number(hole.slice(1));
+      const freeRow = row <= 'e' ? 'a' : 'g';
+      const rail = row <= 'e' ? 't' : 'b';
+      circuit.addHoleWire(bb.id, `${freeRow}${col}`, `${rail}${polarity}${col}`,
+        polarity === '+' ? '#e74c3c' : '#2c3e50');
     }
     // Cross-rail jumpers so both halves have power.
     // Use columns away from the VCC/GND jumpers to avoid occupancy conflicts.
@@ -183,6 +185,8 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
 
   notes.push(isS040
     ? 'ESP32-4848S040: rear H1 remains floating; a 5 V supply powers the board and a separate 3.3 V supply powers the signal rails, with shared ground. Check optional relay/audio assembly on GPIO40/2/1.'
+    : esp8266
+    ? 'ESP8266 GPIO interface: a 3.3 V supply powers the signal rails. The LED and resistor are seated on the breadboard.'
     : makeCode
     ? `${makeCode.label}: the board powers the breadboard — its ${powerPin.toUpperCase()} pad (3.3 V) to the + rails, GND to the − rails.`
     : seated
@@ -332,8 +336,8 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
       } else {
         circuit.addTapWire(mcu.id, pinName, bb.id, `a${col + 5}`, '#f1c40f');
       }
-      notes.push(makeCode
-        ? `${pin.name}: wired active-low from the 3.3 V rail into ${pinName.toUpperCase()}; writing 0 lights it.`
+      notes.push(makeCode || bareAvr || esp8266
+        ? `${pin.name}: wired active-low from the ${benchVolts} V rail into ${pinName.toUpperCase()}; writing 0 lights it.`
         : `${pin.name}: wired active-low — the pin SINKS current (20 mA) far better than it sources (~230 µA); writing 0 lights it.`);
     } else {
       const r = circuit.addPart('resistor', { ohms: 1000 }, 0, 0);
@@ -346,7 +350,7 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
         circuit.addTapWire(mcu.id, pinName, bb.id, `a${col}`, '#f1c40f');
       }
       circuit.addHoleWire(bb.id, `a${col + 5}`, `t-${col + 5}`, '#2c3e50');
-      notes.push(makeCode
+      notes.push(makeCode || bareAvr || esp8266
         ? `${pin.name}: ${pinName.toUpperCase()} drives the LED through 1k to the − rail; writing 1 lights it.`
         : `${pin.name}: wired active-high — a quasi pin sources only ~230 µA, so this LED will be DIM unless the pin is push-pull. That is the lesson.`);
     }

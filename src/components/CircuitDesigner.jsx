@@ -1321,8 +1321,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       const mcuKinds = new Set(['mcu', 'stc_mcu', 'arduino_nano', 'arduino_uno', 'pi_pico', 'pybadge', 'attiny85', 'attiny88', 'attiny88_qfn32', 'attiny13', 'attiny2313']);
       const bb = circuit.parts.find(p => p.kind === 'breadboard');
       const unseatMcu = circuit.parts.find(p => mcuKinds.has(p.kind) && !p.seat);
-      if (bb && unseatMcu && BB_FOOTPRINTS[unseatMcu.kind]) {
-        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(BB_FOOTPRINTS[unseatMcu.kind], 'e1'));
+      const footprint = breadboardFootprintForPart(unseatMcu, BB_FOOTPRINTS);
+      if (bb && unseatMcu && footprint) {
+        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, 'e1'));
       }
     } catch { /* seating failed — leave as-is */ }
     if (circuitData.bootWiredExample && onWiredBootReady) {
