@@ -389,60 +389,110 @@ export function runDrc(circuit, board) {
   }
 
   // ── Rule 3: Missing flyback diode ─────────────────────────────────
-  // Note: l293d has built-in flyback diodes (the D suffix), so it's excluded
+  // A coil's current cannot stop at once; something must give it a path when
+  // its switch opens. That path counts wherever it is:
+  //  - a diode across the coil, or across the SERIES CHAIN the coil sits in
+  //    (a motor drawn with its winding inductance as a separate inductor, a
+  //    coil with its series resistor: pc26-motor-clamp's diode spans both);
+  //  - an L293D or clamped h_bridge output (the driver's own diodes).
+  // A bare `inductor` is a load only when something switches its current:
+  // filters and RL steps driven by a source (pc52, pc89) are not, and a
+  // switched coil that shares its switched node with a capacitor is a tank
+  // or a choke whose current rings into that capacitor (the LC oscillator,
+  // the reflex and preamp radios' collector chokes), not a spike.
   const INDUCTIVE_KINDS = new Set(['relay', 'relay_dpdt', 'dc_motor', 'gearmotor', 'vibration_motor', 'inductor']);
+  const SERIES_KINDS = new Set(['inductor', 'resistor', 'vibration_motor', 'dc_motor', 'gearmotor']);
+  const DRIVER_KINDS = new Set(['npn', 'pnp', 'nmos', 'pmos', 'nmos_power', 'pmos_power', 'tip120',
+    'darlington_driver', 'dual_gate_mosfet', 'optocoupler', 'phototransistor']);
+  const SWITCH_KINDS = new Set(['switch', 'button', 'slide_switch', 'reed_switch', 'tilt_switch', 'tilt_switch_v2',
+    'dip_switch', 'dip_switch_spst', 'dip_switch_dpst', 'relay', 'relay_dpdt']);
+  const MCU_KINDS = new Set(['mcu', 'stc_mcu', 'stc15_mcu', 'arduino_uno', 'arduino_nano', 'arduino_mega', 'pi_pico',
+    'pybadge', 'circuit_playground_express', 'esp32_4848s040', 'attiny85', 'attiny88', 'attiny13', 'attiny2313',
+    'stm32f030', 'at89c2051']);
+  const COIL_TERMS = { relay: ['coil_a', 'coil_b'], relay_dpdt: ['coil_a', 'coil_b'] };
+  const clampedDriverOutput = m => {
+    const p = partById(m.part);
+    if (!p || !/^out\d$/.test(m.terminal)) return false;
+    return p.kind === 'l293d' || (p.kind === 'h_bridge' && p.params?.clampDiodes !== false);
+  };
+  // Walk outward from `netId` across series elements: a net holding exactly
+  // this chain's terminal and one terminal of a two-terminal series part.
+  const chainEnd = (netId, fromPart, chain) => {
+    let net = netId;
+    let from = fromPart;
+    for (let hop = 0; hop < 4; hop++) {
+      const members = partsOnNet(net);
+      if (members.length !== 2) break;
+      const other = members.find(m => m.part !== from);
+      const p = other && partById(other.part);
+      if (!p || !SERIES_KINDS.has(p.kind) || chain.has(p.id) || (p.terminals?.length ?? 0) !== 2) break;
+      const across = netOf(p.id, p.terminals.find(t => t !== other.terminal));
+      if (!across || across === net) break;
+      chain.add(p.id);
+      from = p.id;
+      net = across;
+    }
+    return net;
+  };
+  const diodeAcross = (netA, netB) => partsOnNet(netA).some(ma => {
+    const p = partById(ma.part);
+    if (!p || p.kind !== 'diode') return false;
+    const otherTerm = ma.terminal === 'anode' ? 'cathode' : 'anode';
+    return partsOnNet(netB).some(mb => mb.part === p.id && mb.terminal === otherTerm);
+  });
+  const isDriver = m => DRIVER_KINDS.has(partById(m.part)?.kind);
+  const isSwitching = m => {
+    const k = partById(m.part)?.kind;
+    if (DRIVER_KINDS.has(k) || MCU_KINDS.has(k)) return true;
+    // A relay's coil is a load; only its contacts switch.
+    if (k === 'relay' || k === 'relay_dpdt') return !COIL_TERMS[k].includes(m.terminal);
+    return SWITCH_KINDS.has(k);
+  };
+  const isCap = m => ['capacitor', 'polarized_cap', 'tuning_cap', 'varicap'].includes(partById(m.part)?.kind);
+
   for (const part of parts) {
     if (!INDUCTIVE_KINDS.has(part.kind)) continue;
 
-    // Check if there's a diode across the inductive load's terminals
-    const termA = part.terminals[0];
-    const termB = part.terminals[1] || part.terminals[0];
+    const [termA, termB] = COIL_TERMS[part.kind] ?? [part.terminals[0], part.terminals[1] || part.terminals[0]];
     const netA = netOf(part.id, termA);
     const netB = netOf(part.id, termB);
     if (!netA || !netB) continue;
 
-    const membersA = partsOnNet(netA);
-    const membersB = partsOnNet(netB);
+    const chain = new Set([part.id]);
+    const endA = chainEnd(netA, part.id, chain);
+    const endB = chainEnd(netB, part.id, chain);
+    const ends = [...new Set([netA, netB, endA, endB])];
+    const members = ends.flatMap(partsOnNet);
 
-    // Look for a diode with cathode on one net and anode on the other
-    const hasFlyback = membersA.some(ma => {
-      const p = partById(ma.part);
-      if (!p || p.kind !== 'diode') return false;
-      // Diode anode on netA, cathode should be on netB (or vice versa)
-      const otherTerm = ma.terminal === 'anode' ? 'cathode' : 'anode';
-      return membersB.some(mb => mb.part === p.id && mb.terminal === otherTerm);
-    });
+    const hasFlyback = diodeAcross(netA, netB) || diodeAcross(endA, endB);
+    const clampedByDriver = members.some(clampedDriverOutput);
+    if (hasFlyback || clampedByDriver) continue;
 
-    // An L293D output carries its own clamp pair (output→VCC, GND→output), and
-    // the engine solves them for h_bridge unless params.clampDiodes is false
-    // (the bare L298-style output). A load on such an output is protected; the
-    // note above always said so, but nothing here excluded it, so every motor
-    // on the starter-kit bridge was told to add a diode.
-    const clampedDriverOutput = m => {
-      const p = partById(m.part);
-      if (!p || !/^out\d$/.test(m.terminal)) return false;
-      return p.kind === 'l293d' || (p.kind === 'h_bridge' && p.params?.clampDiodes !== false);
-    };
-    const clampedByDriver = membersA.some(clampedDriverOutput) || membersB.some(clampedDriverOutput);
-
-    if (!hasFlyback && !clampedByDriver) {
-      // Check if there's a transistor driving it (the transistor is what gets killed)
-      const hasDriver = membersA.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind)) ||
-                        membersB.some(m => ['npn', 'pnp', 'nmos', 'pmos'].includes(partById(m.part)?.kind));
-
-      warnings.push({
-        severity: hasDriver ? 'danger' : 'warning',
-        rule: 'missing-flyback',
-        partId: part.id,
-        explanation: `This ${part.kind} is an inductive load. When it switches off, the collapsing ` +
-          `magnetic field produces a voltage spike (back-EMF) that can destroy ` +
-          `${hasDriver ? 'the driving transistor' : 'the driving circuit'}. ` +
-          `A flyback diode across the coil clamps this spike safely.`,
-        fix: 'Add a diode across the load, cathode toward VCC (reverse-biased during normal operation).',
-        fixPart: 'diode',
-        msg: 'missing-flyback', args: { kind: part.kind, driver: hasDriver },
-      });
+    if (part.kind === 'inductor') {
+      // A supply net is stiff: a transistor whose collector also sits on the
+      // rail (lab-rf-preamp-radio's second stage) does not interrupt this coil.
+      const onSupply = n => partsOnNet(n).some(m => supplyRole(m) !== null
+        || ['vsource', 'battery', 'battery_9v', 'battery_aa', 'battery_coin'].includes(partById(m.part)?.kind));
+      const switchedEnds = [endA, endB].filter(n => !onSupply(n) && partsOnNet(n).some(isSwitching));
+      if (!switchedEnds.length) continue;
+      if (switchedEnds.every(n => partsOnNet(n).some(isCap))) continue;
     }
+
+    // Check if there's a transistor driving it (the transistor is what gets killed)
+    const hasDriver = members.some(isDriver);
+
+    warnings.push({
+      severity: hasDriver ? 'danger' : 'warning',
+      rule: 'missing-flyback',
+      partId: part.id,
+      explanation: `This ${part.kind} is an inductive load. When it switches off, the collapsing ` +
+        `magnetic field produces a voltage spike (back-EMF) that can destroy ` +
+        `${hasDriver ? 'the driving transistor' : 'the driving circuit'}. ` +
+        `A flyback diode across the coil clamps this spike safely.`,
+      fix: 'Add a diode across the load, cathode toward VCC (reverse-biased during normal operation).',
+      fixPart: 'diode',
+      msg: 'missing-flyback', args: { kind: part.kind, driver: hasDriver },
+    });
   }
 
   // ── Rule 4: Floating input ────────────────────────────────────────
