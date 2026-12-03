@@ -170,6 +170,79 @@ describe('DRC: missing-flyback', () => {
   it('warns: motor on a bridge declared without clamp diodes (L298-style)', () => {
     assert.equal(bridgeMotor('h_bridge', { clampDiodes: false }).length, 1);
   });
+
+  // pc26-motor-clamp: a switch, the motor's winding inductance drawn as its
+  // own inductor in series with the motor, and ONE diode across the pair.
+  const switchedMotorChain = (withDiode) => {
+    const c = setup();
+    const src = c.addPart('vsource', { volts: 9 }, 0, 0);
+    const gnd = c.addPart('gnd', {}, 0, 0);
+    const sw = c.addPart('switch', {}, 0, 0);
+    const l1 = c.addPart('inductor', { henrys: 0.001 }, 0, 0);
+    const motor = c.addPart('dc_motor', {}, 0, 0);
+    c.addWire(src.id, 'pos', sw.id, 'a');
+    c.addWire(sw.id, 'b', l1.id, 'a');
+    c.addWire(l1.id, 'b', motor.id, 'a');
+    c.addWire(motor.id, 'b', gnd.id, 'gnd');
+    c.addWire(src.id, 'neg', gnd.id, 'gnd');
+    if (withDiode) {
+      const d1 = c.addPart('diode', { vf: 0.7 }, 0, 0);
+      c.addWire(d1.id, 'cathode', l1.id, 'a');
+      c.addWire(d1.id, 'anode', gnd.id, 'gnd');
+    }
+    c.setPower(true);
+    return findRule(runDrc(c, c.board), 'missing-flyback');
+  };
+
+  it('no warning: one diode across a motor and its series winding inductor', () => {
+    assert.deepEqual(switchedMotorChain(true), []);
+  });
+
+  it('warns for both coils when that diode is missing', () => {
+    assert.equal(switchedMotorChain(false).length, 2);
+  });
+
+  // An inductor is a load only when something switches its current.
+  const sourcedInductor = ({ switched = false, tank = false } = {}) => {
+    const c = setup();
+    const src = c.addPart('vsource', { volts: 9 }, 0, 0);
+    const gnd = c.addPart('gnd', {}, 0, 0);
+    const l = c.addPart('inductor', { henrys: 0.01 }, 0, 0);
+    const r = c.addPart('resistor', { ohms: 100 }, 0, 0);
+    c.addWire(src.id, 'neg', gnd.id, 'gnd');
+    c.addWire(src.id, 'pos', l.id, 'a');
+    if (switched) {
+      const q = c.addPart('npn', {}, 0, 0);
+      c.addWire(l.id, 'b', q.id, 'collector');
+      c.addWire(q.id, 'emitter', gnd.id, 'gnd');
+      c.addWire(r.id, 'a', src.id, 'pos');
+      c.addWire(r.id, 'b', q.id, 'base');
+      if (tank) {
+        const cap = c.addPart('capacitor', { farads: 1e-7 }, 0, 0);
+        c.addWire(cap.id, 'a', q.id, 'collector');
+        c.addWire(cap.id, 'b', gnd.id, 'gnd');
+      }
+    } else {
+      c.addWire(l.id, 'b', r.id, 'a');
+      c.addWire(r.id, 'b', gnd.id, 'gnd');
+    }
+    c.setPower(true);
+    return findRule(runDrc(c, c.board), 'missing-flyback');
+  };
+
+  it('no warning: an inductor in a source-driven filter or RL step (pc52, pc89)', () => {
+    assert.deepEqual(sourcedInductor(), []);
+  });
+
+  it('danger: an inductor switched by a transistor with nothing to take its current', () => {
+    const hits = sourcedInductor({ switched: true });
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].severity, 'danger');
+  });
+
+  it('no warning: a switched coil whose switched node carries a capacitor (an LC tank, a choke)', () => {
+    assert.deepEqual(sourcedInductor({ switched: true, tank: true }), []);
+  });
 });
 
 // ── Rule 4: Floating input ──────────────────────────────────────

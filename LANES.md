@@ -1,3 +1,26 @@
+## Flyback rule: series chains and coils nothing switches — DONE CANDIDATE, 2026-12-03
+
+Owner: Circuit Check review requested by CrispStrobe. Branch:
+`fix/circuit-check-remaining`. Base: `b330e9a`.
+Own: Rule 3 (`missing-flyback`) in `src/model/drc.js` and its tests in
+`test/drc.test.js`.
+- A diode across the SERIES CHAIN a coil sits in counts (a motor drawn with its
+  winding inductance as a separate inductor: pc26-motor-clamp's one diode spans
+  both and both were flagged).
+- A bare `inductor` is a load only when something switches its current (a
+  transistor, a switch, an MCU pin, a relay contact on its chain's ends): an RL
+  filter or step driven by a source (pc52, pc89) is not. A switched coil whose
+  switched node carries a capacitor is a tank or choke (lab-lc-oscillator, the
+  reflex and preamp radios), not a spike. An end on a supply net never counts
+  as switched (lab-rf-preamp-radio's choke shares the +9 V rail with another
+  stage's collector).
+- Relay coils are read from `coil_a`/`coil_b` explicitly; a TIP120 or other
+  driver kind on the coil's chain makes the finding `danger`, as an NPN did.
+Measured over every Brickwright bench: missing-flyback 30 -> 22 findings, all
+of them the deliberate 33-inductive-no-flyback lesson (11 bench files x
+motor + inductor) and none new. lab-bicolor-polarity's real fault (its diode
+sat across the button, not the coil) is fixed in sb3-creator.
+
 ## Circuit Check false positives on seated benches — DONE CANDIDATE, 2026-12-03
 
 Owner: Circuit Check review requested by CrispStrobe. Branch:
