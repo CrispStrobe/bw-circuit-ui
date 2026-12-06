@@ -71,7 +71,7 @@ import { CubeScanAccumulator } from '../model/cube-scan.js';
 import { DebugStatus } from './DebugStatus.jsx';
 import { VdpScreen } from './VdpScreen.jsx';
 import { Circuit } from '../model/circuit.js';
-import { extractMachine, machineBootDetail } from '../model/machine-extract.js';
+import { canBootZ80SwitchMirror, extractMachine, machineBootDetail } from '../model/machine-extract.js';
 import { OrientationInput } from './OrientationInput.jsx';
 import { SerialConsole } from './SerialConsole.jsx';
 import { ArchitectureFace } from './ArchitectureFace.jsx';
@@ -329,9 +329,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // warningsOpen state removed — warnings now live in the toolbar chip (BoardCanvas)
   const hasMcuPins = !!(projectData?.pins?.length > 0);
   const [machineResult, setMachineResult] = useState(null); // extractMachine result
+  const activeExtraction = useRef(null);
   const machineHelp = useRef(null);
   const mediaRequest = useRef(0);
   const [loaderNote, setLoaderNote] = useState(null); // Machine Loader feedback line
+  const replaceMachineResult = useCallback(result => {
+    activeExtraction.current = result;
+    mediaRequest.current += 1;
+    setMachineResult(result);
+    setLoaderNote(null);
+  }, []);
 
   // Detect retro CPU on the board for the Build Machine action
   const hasCp1 = parts.some(p => p.kind === 'kosmos-cp1');
@@ -379,9 +386,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     };
 
     const result = extractMachine(flatCircuit, extractors);
-    setMachineResult(result);
-    mediaRequest.current += 1;
-    setLoaderNote(null);
+    replaceMachineResult(result);
 
     // On success, notify the host so it can boot the machine. The two
     // extractors shape their bus differently — 6502 memory-maps its
@@ -393,7 +398,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       }));
     }
     return result;
-  }, [circuit]);
+  }, [circuit, replaceMachineResult]);
 
   // Breadboard model (persistent across renders)
   const [bbRev, setBbRev] = useState(0);
@@ -1171,6 +1176,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       console.error('circuit load rejected:', e);
       return false; // a bad file must never take the designer down
     }
+    replaceMachineResult(null);
     // File-menu and canvas loads also use this handler directly.
     // Establish file authority before publishing any model change: a host
     // can echo the derived device/pins back during that publication, and
@@ -1222,7 +1228,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // count (SOS opened half off-screen, self-taken screenshot).
     setFitToken(t => t + 1);
     return true;
-  }, [circuit]);
+  }, [circuit, replaceMachineResult]);
 
   // The host can retire pending work only after a manual replacement succeeds.
   const handleFileLoad = useCallback(data => {
@@ -1241,9 +1247,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   useEffect(() => {
     if (!circuitData || circuitData === prevCircuitDataRef.current) return;
     prevCircuitDataRef.current = circuitData;
-    mediaRequest.current += 1;
-    setMachineResult(null);
-    setLoaderNote(null);
     // The example gallery's circuit files predate the breadboard world:
     // flat wire records, abstract vcc/gnd symbols, an mcu with no pin list.
     // When such a file arrives WITH declared pins, the declarations carry
@@ -1289,6 +1292,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         const { notes } = buildSeatedFromDeclarations(circuit, projectData);
         circuit._syncNetlist();
         circuit._saveHistory();
+        replaceMachineResult(null);
         setSelectedParts(new Set());
         setSelectedWire(null);
         setMode('build');
@@ -1330,7 +1334,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       const result = handleBuildMachine(circuit, true);
       onWiredBootReady(circuitData, circuit.board, result);
     }
-  }, [circuitData, handleLoad, projectData, circuit, handleBuildMachine, onWiredBootReady]);
+  }, [circuitData, handleLoad, projectData, circuit, handleBuildMachine, onWiredBootReady, replaceMachineResult]);
 
   // ── Main-menu File/ integration ─────────────────────────────────
   // The host's menu bar dispatches 'bw-circuit-file' CustomEvents with
@@ -2118,8 +2122,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                 // build: IN A,(0); OUT (0),A; JR -6. Boots on the EXTRACTED
                 // machine so it reads the DIP and drives the LEDs the bench
                 // actually wires.
-                { id: 'mirror', label: 'Switch Mirror', rom: 'z80-mirror.bin', slot: 'rom',
-                  hint: 'Mirrors the DIP switches onto the LEDs through the 244/374 pair — flip a switch, watch the LED' },
+                ...(canBootZ80SwitchMirror(machineResult) ?
+                  [{ id: 'mirror', label: 'Switch Mirror', rom: 'z80-mirror.bin', slot: 'rom',
+                    hint: 'Mirrors the DIP switches onto the LEDs through the 244/374 pair — flip a switch, watch the LED' }] : []),
               ] : kind === 'i8086' ? [
                 // An 8086 ROM image sits at the TOP of the 1M space (reset
                 // vector at FFFF0h is INSIDE it), so these load high, not at 0
@@ -2157,11 +2162,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               const loadAddrFor = (bytes) => kind === 'i8086' ? (0x100000 - bytes.length) : undefined;
               const dispatchLoad = (slotId, bytes, profile, name) => {
                 window.dispatchEvent(new CustomEvent('bw-machine-media-load', {
-                  detail: { slotId, bytes, kind, profile, name, romAt: loadAddrFor(bytes) },
+                  detail: { slotId, bytes, kind, profile, name, romAt: loadAddrFor(bytes),
+                    ...(kind === 'z80' && slotId === 'rom' && !profile ? {wiredZ80Board: circuit.board} : {}) },
                 }));
               };
               const hex = (n) => n === undefined ? '' : ` @ ${n.toString(16).toUpperCase()}h`;
               const loadPreset = async (p, fromLibrary = false) => {
+                if (activeExtraction.current !== machineResult) {
+                  if (fromLibrary) throw new Error('The circuit changed. Build the machine again to choose firmware.');
+                  return;
+                }
                 const request = ++mediaRequest.current;
                 try {
                   setLoaderNote(`fetching ${p.rom}…`);
@@ -2186,6 +2196,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                 }
               };
               const loadFile = async (file) => {
+                if (activeExtraction.current !== machineResult) return;
                 const request = ++mediaRequest.current;
                 try {
                   const bytes = new Uint8Array(await file.arrayBuffer());

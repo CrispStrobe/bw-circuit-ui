@@ -27,7 +27,7 @@ const circuitDataEffect = () => {
   // e3d3078 ("Boot 6502 examples on the wired bench") made the effect also
   // start a wired example's machine once the file is on the bench, so its
   // dependency list grew handleBuildMachine and onWiredBootReady.
-  const effect = /const prevCircuitDataRef = useRef\(null\);[\s\S]*?useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[circuitData, handleLoad, projectData, circuit, handleBuildMachine, onWiredBootReady\]\);/.exec(designerSource);
+  const effect = /const prevCircuitDataRef = useRef\(null\);[\s\S]*?useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[circuitData, handleLoad, projectData, circuit, handleBuildMachine, onWiredBootReady, replaceMachineResult\]\);/.exec(designerSource);
   assert.ok(effect, 'the circuitData load effect remains identifiable');
   return effect[1];
 };
@@ -165,13 +165,13 @@ describe('actual Designer load preserves supply voltage',()=>{
   const signature='const handleLoad = useCallback((data, { fileAuthority = true } = {}) => {';
   const start=designerSource.indexOf(signature);
   const body=designerSource.slice(start+signature.length,
-    designerSource.indexOf('\n  }, [circuit]);',start));
+    designerSource.indexOf('\n  }, [circuit, replaceMachineResult]);',start));
   const fixture=()=>{
     const c=new Circuit(5),v=c.addPart('vcc',{},0,0),g=c.addPart('gnd',{},0,100),r=c.addPart('resistor',{ohms:1000},0,50);
     c.addWire(v.id,'vcc',r.id,'a');c.addWire(r.id,'b',g.id,'gnd');return {c,r};
   };
-  const loader=(c,source=body)=>new Function('Circuit','circuit','setAnnotations','setSelectedParts','setSelectedWire','setMode','setFitToken','fileLoadedRef','localStorage','autosaveRecord','carriesFileNets','fileNetsRef',
-    'return (data, { fileAuthority = true } = {}) => {'+source+'};')(Circuit,c,()=>{},()=>{},()=>{},()=>{},()=>{},{current:false},{setItem(){}},autosaveRecord,carriesFileNets,{current:false});
+  const loader=(c,source=body)=>new Function('Circuit','circuit','setAnnotations','setSelectedParts','setSelectedWire','setMode','setFitToken','fileLoadedRef','localStorage','autosaveRecord','carriesFileNets','fileNetsRef','replaceMachineResult',
+    'return (data, { fileAuthority = true } = {}) => {'+source+'};')(Circuit,c,()=>{},()=>{},()=>{},()=>{},()=>{},{current:false},{setItem(){}},autosaveRecord,carriesFileNets,{current:false},()=>{});
   const check=(c,r,volts)=>{
     assert.equal(c.vcc,volts);assert.equal(c.board.vcc,volts);
     assert.ok(Math.abs(c.board.branchCurrent(r.id,'a')+volts/1000)<1e-9);
@@ -196,7 +196,7 @@ describe('actual Designer load preserves supply voltage',()=>{
 });
 
 describe('direct file load keeps authority through host declaration feedback', () => {
-  const body = /const handleLoad = useCallback\(\(data, \{ fileAuthority = true \} = \{\}\) => \{([\s\S]*?)\n  \}, \[circuit\]\);/.exec(designerSource)?.[1];
+  const body = /const handleLoad = useCallback\(\(data, \{ fileAuthority = true \} = \{\}\) => \{([\s\S]*?)\n  \}, \[circuit, replaceMachineResult\]\);/.exec(designerSource)?.[1];
   const inferBody = /useEffect\(\(\) => \{\n    const pins = projectData\?\.pins;([\s\S]*?)\n  \}, \[projectData, loadInferred\]\);/.exec(designerSource)?.[1];
   const noop = () => {};
   const fixture = (values = new Map()) => {
@@ -204,9 +204,10 @@ describe('direct file load keeps authority through host declaration feedback', (
     const fileNetsRef = {current:false};
     const localStorage = {setItem:(key,value)=>values.set(key,value),
       getItem:key=>values.get(key) || null, removeItem:key=>values.delete(key)};
+    const replacements = [];
     const load = new Function('Circuit','circuit','setAnnotations','setSelectedParts','setSelectedWire',
-      'setMode','setFitToken','fileLoadedRef','localStorage','console','autosaveRecord','carriesFileNets','fileNetsRef', 'return (data, { fileAuthority = true } = {}) => {' + body + '};')(
-      Circuit,circuit,noop,noop,noop,noop,noop,fileLoadedRef,localStorage,{error:noop},autosaveRecord,carriesFileNets,fileNetsRef);
+      'setMode','setFitToken','fileLoadedRef','localStorage','console','autosaveRecord','carriesFileNets','fileNetsRef','replaceMachineResult', 'return (data, { fileAuthority = true } = {}) => {' + body + '};')(
+      Circuit,circuit,noop,noop,noop,noop,noop,fileLoadedRef,localStorage,{error:noop},autosaveRecord,carriesFileNets,fileNetsRef,result => replacements.push(result));
     const data = {vcc:3.3,parts:[{id:'panel-a',kind:'esp32_4848s040',params:{},x:320,y:260}],
       wires:[{id:'h1-ground',from:{part:'panel-a',terminal:'gpio1'},to:{part:'panel-a',terminal:'gnd'}}]};
     const inferState = {projectData:null,makeCodeBoardFor,isEsp32S040Device,
@@ -228,14 +229,22 @@ describe('direct file load keeps authority through host declaration feedback', (
       const args = {circuitData,prevCircuitDataRef:{current:null},projectData:{pins:[]},
         circuit,handleLoad:load,isLegacyFlatWire,buildSeatedFromDeclarations,BB_FOOTPRINTS,computeLeadMap,
         setSelectedParts:noop,setSelectedWire:noop,setMode:noop,setAnnotations:noop,
-        mediaRequest:{current:0},setMachineResult:noop,setLoaderNote:noop,
+        replaceMachineResult:result => replacements.push(result),
         handleBuildMachine:(scene, clear) => { boots.push(['build', scene, clear]); return 'built'; },
         onWiredBootReady,
         ReactDOM:{unstable_batchedUpdates:fn=>fn()}};
       new Function(...Object.keys(args),circuitDataEffect())(...Object.values(args));
     };
-    return {circuit,fileLoadedRef,values,localStorage,load,data,infer,autosave,declarativeLoad,boots};
+    return {circuit,fileLoadedRef,values,localStorage,load,data,infer,autosave,declarativeLoad,boots,replacements};
   };
+
+  it('retires the machine loader only after accepting replacement circuit data', () => {
+    const {load, data, replacements} = fixture();
+    assert.equal(load(null), false);
+    assert.deepEqual(replacements, []);
+    assert.equal(load(data), true);
+    assert.deepEqual(replacements, [null]);
+  });
 
   it('preserves the exact imported S040 owner and H1 wire when the host echoes derived declarations', () => {
     assert.ok(body && inferBody, 'execute both actual Designer bodies');
