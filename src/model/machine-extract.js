@@ -86,3 +86,12 @@ export function machineBootDetail(result, {clearLoadedMedia = false, runLoadedMe
   if (runLoadedMedia && result.kind === 'eater6502') detail.runLoadedMedia = true;
   return detail;
 }
+
+/** Switch Mirror fits in six bytes at reset and reads and writes port zero. */
+export function canBootZ80SwitchMirror(result) {
+  if (!result?.ok || result.kind !== 'z80') return false;
+  const {regions = [], ports = []} = result;
+  return regions.some(region => region.kind === 'rom' && region.start === 0 && region.end >= 5) &&
+    ports.some(port => port.kind === 'buffer' && port.at === 0) &&
+    ports.some(port => port.kind === 'latch' && port.at === 0);
+}

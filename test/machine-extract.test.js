@@ -9,13 +9,33 @@
 import './_setup.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractMachine } from '../src/model/machine-extract.js';
+import { canBootZ80SwitchMirror, extractMachine } from '../src/model/machine-extract.js';
 
 // Import extractors from sibling bw-board checkout
 const { extract6502Machine } = await import('bw-board/m6502-extract.js');
 const { extractZ80Machine } = await import('bw-board/z80-extract.js');
 
 const extractors = { extract6502Machine, extractZ80Machine };
+
+const switchMirrorMachine = {
+  ok: true, kind: 'z80',
+  regions: [{kind: 'rom', start: 0, end: 0x7fff}],
+  ports: [{kind: 'latch', at: 0}, {kind: 'buffer', at: 0}],
+};
+
+for (const [label, patch, expected] of [
+  ['both directions at port zero', {}, true],
+  ['a serial-only Z80', {ports: [{kind: 'acia6850', at: 0x80}]}, false],
+  ['no read buffer', {ports: [{kind: 'latch', at: 0}]}, false],
+  ['input decoded at another port', {ports: [{kind: 'latch', at: 0}, {kind: 'buffer', at: 1}]}, false],
+  ['a ROM too short to hold the loop', {regions: [{kind: 'rom', start: 0, end: 4}]}, false],
+  ['ROM away from the reset address', {regions: [{kind: 'rom', start: 0x100, end: 0x7fff}]}, false],
+  ['refused extraction', {ok: false}, false]
+]) {
+  it(`Switch Mirror availability with ${label}`, () => {
+    assert.equal(canBootZ80SwitchMirror({...switchMirrorMachine, ...patch}), expected);
+  });
+}
 
 /** The canonical Eater6502 decode (from bw-board test fixture). */
 function eaterCircuit() {

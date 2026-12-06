@@ -13,6 +13,57 @@ import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const componentPath = path.join(here, '../src/components/MediaPanel.jsx');
+const designerSource = readFileSync(path.join(here, '../src/components/CircuitDesigner.jsx'), 'utf8');
+
+function machineLoader (kind, fetch) {
+  const start = designerSource.indexOf('const loadAddrFor =');
+  const end = designerSource.indexOf('const loadFile =', start);
+  assert.ok(start >= 0 && end > start);
+  const machineResult = {};
+  const activeExtraction = {current: machineResult};
+  const mediaRequest = {current: 0};
+  const circuit = {board: {}};
+  const events = [];
+  const window = {dispatchEvent: event => events.push(event)};
+  const evaluate = new Function('kind', 'machineResult', 'activeExtraction', 'mediaRequest', 'circuit',
+    'window', 'document', 'fetch', 'setLoaderNote', designerSource.slice(start, end) + '\nreturn {loadPreset, dispatchLoad};');
+  const loader = evaluate(kind, machineResult, activeExtraction, mediaRequest, circuit, window,
+    {baseURI: 'https://brickwright.test/'}, fetch, () => {});
+  return {...loader, circuit, events, activeExtraction, mediaRequest};
+}
+
+test('Switch Mirror dispatches its ROM for the same Z80 circuit and keeps CP/M board-independent', async () => {
+  const rom = Uint8Array.of(0xdb, 0, 0xd3, 0, 0x18, 0xfa);
+  const loader = machineLoader('z80', async url => {
+    assert.equal(url, 'https://brickwright.test/static/roms/z80-mirror.bin');
+    return {ok: true, arrayBuffer: async () => rom.buffer};
+  });
+  await loader.loadPreset({rom: 'z80-mirror.bin', slot: 'rom'});
+  assert.equal(loader.events[0].type, 'bw-machine-media-load');
+  const detail = loader.events[0].detail;
+  assert.deepEqual(detail.bytes, rom);
+  assert.equal(detail.wiredZ80Board, loader.circuit.board);
+  loader.dispatchLoad('com', rom, 'cpm', 'bbcbasic.com');
+  assert.equal(Object.hasOwn(loader.events[1].detail, 'wiredZ80Board'), false);
+});
+
+test('a stale library action cannot fetch firmware for the new circuit', async () => {
+  const loader = machineLoader('z80', () => assert.fail('stale preset fetched'));
+  loader.activeExtraction.current = null;
+  await assert.rejects(loader.loadPreset({rom: 'z80-mirror.bin', slot: 'rom'}, true), /circuit changed/i);
+  assert.deepEqual(loader.events, []);
+});
+
+test('a preset fetch resolving after replacement does not dispatch its ROM', async () => {
+  let respond;
+  const loader = machineLoader('z80', () => new Promise(resolve => { respond = resolve; }));
+  const pending = loader.loadPreset({rom: 'z80-mirror.bin', slot: 'rom'});
+  loader.activeExtraction.current = null;
+  loader.mediaRequest.current += 1;
+  respond({ok: true, arrayBuffer: async () => Uint8Array.of(0).buffer});
+  await pending;
+  assert.deepEqual(loader.events, []);
+});
 
 describe('MediaPanel', () => {
   test('component file exists', () => {
