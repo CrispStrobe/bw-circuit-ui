@@ -661,7 +661,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       setRightOpen(true);
       simPausedRef.current = false;
       setSimPaused(false);
-      simClock.current?.wake();
+      if (simClock.current?.restartAfterError()) setSimClockError(null);
+      else simClock.current?.wake();
     };
     const onStopAll = () => {
       simClock.current?.pause();
