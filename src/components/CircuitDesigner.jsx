@@ -678,15 +678,19 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   }, []);
 
   useEffect(() => {
-    if (mode !== 'simulate') return; // only produce audio while simulating
+    if (mode !== 'simulate') return;
     const buzzers = parts.filter(p => TONE_KINDS.has(p.kind));
+    if (simPaused && !externalBoard) {
+      for (const bz of buzzers) stopBuzzer(bz.id);
+      return;
+    }
     for (const bz of buzzers) {
       try {
         const tone = readBuzzerTone(bz.id);
         updateBuzzerAudio(bz.id, tone);
       } catch {}
     }
-  }, [rev, parts, readBuzzerTone, renderState, mode]);
+  }, [rev, parts, readBuzzerTone, renderState, simPaused, externalBoard, mode]);
 
   useEffect(() => {
     if (mode !== 'simulate') stopAllBuzzers();
