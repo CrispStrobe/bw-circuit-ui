@@ -278,13 +278,14 @@ export function createDesignerLiveClock({ getTime, advanceToLive, isPaused,
   getSpeed = () => 1, schedule = setTimeout, cancel = clearTimeout,
   limitTarget = (_now, target) => target, onBeforeAdvance = () => {},
   onProgress = () => {}, onStepping = () => {}, onError = () => {} }) {
-  let timer = null, stopped = false, target = null, manual = false, stepping = false;
+  let status = 'active';
+  let timer = null, target = null, manual = false, stepping = false;
   const clear = () => { if (timer !== null) cancel(timer); timer = null; };
   const finishStep = () => { if (stepping) { stepping = false; onStepping(false); } };
-  const queue = delay => { if (!stopped && timer === null) timer = schedule(pump, delay); };
+  const queue = delay => { if (status === 'active' && timer === null) timer = schedule(pump, delay); };
   function pump() {
     timer = null;
-    if (stopped) return;
+    if (status !== 'active') return;
     try {
       if (target === null) {
         if (isPaused()) return;
@@ -314,7 +315,7 @@ export function createDesignerLiveClock({ getTime, advanceToLive, isPaused,
         if (!isPaused()) queue(50);
       } else queue(0);
     } catch (error) {
-      stopped = true; target = null; clear(); finishStep(); onError(error);
+      status = 'failed'; target = null; clear(); finishStep(); onError(error);
     }
   }
   return {
@@ -322,12 +323,12 @@ export function createDesignerLiveClock({ getTime, advanceToLive, isPaused,
     wake() { clear(); queue(0); },
     pause() { clear(); target = null; manual = false; finishStep(); },
     step() {
-      if (stopped || !isPaused() || stepping) return false;
+      if (status !== 'active' || !isPaused() || stepping) return false;
       target = getTime() + 50_000_000n; manual = true; stepping = true;
       onStepping(true); clear(); queue(0); return true;
     },
     requestAdvance(deltaNs) {
-      if (stopped) return false;
+      if (status !== 'active') return false;
       if (typeof deltaNs !== 'bigint' || deltaNs <= 0n) throw new Error('positive live delta required');
       // A control write is already applied by its caller. Let the outstanding
       // single step process it, without changing that step's promised horizon.
@@ -336,6 +337,13 @@ export function createDesignerLiveClock({ getTime, advanceToLive, isPaused,
       if (target === null || requested > target) target = requested;
       manual ||= isPaused(); clear(); queue(0); return true;
     },
-    stop() { stopped = true; clear(); target = null; },
+    // The owner re-arms the board before restarting from a failed history.
+    restartAfterError() {
+      if (status !== 'failed') return false;
+      status = 'active';
+      queue(0);
+      return true;
+    },
+    stop() { status = 'disposed'; clear(); target = null; },
   };
 }

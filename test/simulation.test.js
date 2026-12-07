@@ -42,6 +42,7 @@ function clockHarness(options = {}) {
   return {driver,pending,requests,errors,busy,
     get time(){return time;},
     setPaused(value){paused=value;},setSpeed(value){speed=value;},
+    resetTime(){time=0n;},
     tick(){
       assert.equal(pending.size,1,'exactly one queued timer, never parallel chains');
       const [id,event]=pending.entries().next().value;pending.delete(id);event.fn();
@@ -270,6 +271,47 @@ describe('actual model proxy and designer clock command wiring',()=>{
     const handler=callback('requestControlSettling',['externalBoard','simClock','MS']);
     handler(null,clock,1_000_000n);handler({},clock,1_000_000n);
     assert.deepEqual(requests,[1_000_000n],'external emulator clock is not advanced');
+  });
+
+  it('the actual green flag restarts a failed local clock after resetting the board', () => {
+    const source = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
+    const begin = source.indexOf('const onGreenFlag = () => {');
+    const end = source.indexOf('const onStopAll = () => {', begin);
+    assert.ok(begin >= 0 && end > begin);
+
+    const options = {};
+    const h = clockHarness(options);
+    h.driver.start();
+    h.tick();
+    options.failure = new Error('transient solve stopped');
+    h.tick();
+    assert.deepEqual(h.errors, [options.failure]);
+    assert.equal(h.time, 10_000_000n);
+    assert.equal(h.pending.size, 0);
+    h.setPaused(true);
+    h.driver.wake();
+    assert.equal(h.pending.size, 0, 'ordinary resume cannot advance failed history');
+
+    const board = {reset() { h.resetTime(); }};
+    const liveRef = {current: {board, parts: [], wires: [], setPin() {}, mode: 'simulate'}};
+    const messages = [];
+    options.failure = null;
+    const run = Function(
+      'liveRef', 'simClock', 'greenFlagArmsOwnBoard', 'armBoardForRun', 'runArmedRef', 'setMode',
+      'setRightOpen', 'simPausedRef', 'setSimPaused', 'setSimClockError',
+      source.slice(begin, end) + 'return onGreenFlag;'
+    )(liveRef, {current: h.driver}, greenFlagArmsOwnBoard, armBoardForRun, {}, () => {},
+      () => {}, {current: true}, h.setPaused, value => messages.push(value));
+    run();
+
+    assert.equal(h.time, 0n, 'the board is reset before any new advance');
+    assert.equal(h.pending.size, 1, 'the green flag queues a fresh clock tick');
+    assert.deepEqual(messages, [null], 'the old error is cleared');
+    h.tick();
+    assert.equal(h.time, 10_000_000n);
+    assert.equal(h.requests.at(-1).target, 50_000_000n, 'the new run starts without the failed target');
+    h.driver.stop();
+    assert.equal(h.driver.restartAfterError(), false, 'a retired clock cannot be restarted');
   });
 
   it('the designer cancels before reset/stop and routes every automatic/control tick cooperatively',()=>{
