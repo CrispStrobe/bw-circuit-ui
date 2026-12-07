@@ -9,6 +9,7 @@
 import './_setup.js';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Circuit, resetIds } from '../src/model/circuit.js';
 import { setSharedAudioContext, updateBuzzerAudio, stopAllBuzzers } from '../src/audio/buzzer-audio.js';
 
@@ -151,4 +152,34 @@ describe('tone level scales the oscillator gain', () => {
     assert.equal(gainOf(), 0);
     stopAllBuzzers();
   });
+});
+
+it('the designer silences a paused local circuit and restores audio on resume', () => {
+  const designer = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
+  const begin = designer.lastIndexOf('  useEffect(() => {', designer.indexOf('updateBuzzerAudio(bz.id, tone)'));
+  const end = designer.indexOf('  useEffect(() => {', begin + 1);
+  assert.ok(begin >= 0 && end > begin, 'find the production circuit-audio effect');
+  const run = new Function('useEffect', 'parts', 'TONE_KINDS', 'readBuzzerTone',
+    'updateBuzzerAudio', 'stopBuzzer', 'rev', 'renderState', 'mode', 'simPaused', 'externalBoard',
+    designer.slice(begin, end));
+  const parts = [{kind: 'earphone', id: 'receiver'}, {kind: 'capacitor', id: 'bypass'}];
+  const tone = {hz: 1435, on: true};
+  const calls = [];
+  const play = (paused, externalBoard, mode = 'simulate') => run(
+    (effect, dependencies) => {
+      assert.ok(dependencies.includes(paused), 'the effect is run again when Pause changes');
+      effect();
+    }, parts, new Set(['earphone']), () => tone,
+    (id, value) => calls.push(['play', id, value]), id => calls.push(['stop', id]),
+    0, null, mode, paused, externalBoard
+  );
+
+  play(false, null);
+  play(true, null);
+  play(false, null);
+  play(true, {});
+  play(false, null, 'build');
+  assert.deepEqual(calls, [
+    ['play', 'receiver', tone], ['stop', 'receiver'], ['play', 'receiver', tone], ['play', 'receiver', tone]
+  ]);
 });
