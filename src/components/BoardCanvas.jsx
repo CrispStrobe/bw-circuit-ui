@@ -41,7 +41,7 @@ import { BreadboardView } from './BreadboardView.jsx';
 import { ledDisplayLevel } from './led-perception.js';
 import { DrcOverlay } from './DrcOverlay.jsx';
 import { useTouch } from '../hooks/useTouch.js';
-import { WokwiLed, WokwiResistor, WokwiBuzzer, WokwiPushbutton, WokwiPotentiometer, WokwiSevenSegment, WokwiLcd1602, WokwiIrReceiver, WokwiArduinoUno, WokwiArduinoNano, WokwiArduinoMega } from '../wokwi-wrappers/index.js';
+import { WokwiLed, WokwiResistor, WokwiBuzzer, WokwiPushbutton, WokwiPotentiometer, WokwiSevenSegment, WokwiLcd1602, WokwiLcd2004, WokwiIrReceiver, WokwiArduinoUno, WokwiArduinoNano, WokwiArduinoMega } from '../wokwi-wrappers/index.js';
 import { partLabel, effectiveRailVolts, netIsHighlighted, railFraction } from '../model/format.js';
 import TransferReport from './TransferReport.jsx';
 import { CIRCUIT_EXPORTS, runExport } from '../model/exporters/registry.js';
@@ -3475,11 +3475,10 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
       case 'char_lcd':
       case 'hd44780':
       case 'char_lcd_i2c': {
-        // Wokwi LCD1602 screenOnly dimensions (mm → px):
-        // panelWidth = 16 cols × 3.5125 mm ≈ 56.2mm ≈ 212px
-        // panelHeight = 2 rows × 5.75mm ≈ 11.5mm ≈ 43px
-        const lcdElW = 16 * 3.5125 * 3.78;
-        const lcdElH = 2 * 5.75 * 3.78;
+        const is20x4 = part.params?.cols === 20 && part.params?.rows === 4;
+        const LcdScreen = is20x4 ? WokwiLcd2004 : WokwiLcd1602;
+        const lcdElW = (is20x4 ? 20 : 16) * 3.5125 * 3.78;
+        const lcdElH = (is20x4 ? 4 : 2) * 5.75 * 3.78;
         const lcdSeated = part.seat && part._seatTerminals;
         let lcdLeft = x - 60, lcdTop = y - 25, lcdScale;
         if (lcdSeated) {
@@ -3528,7 +3527,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
               const bl = !ds || ds.backlight === undefined ? true
                 : typeof ds.backlight === 'number' ? ds.backlight > 0.1
                 : !!ds.backlight;
-              const screen = <WokwiLcd1602 text={rows ? rows.join('\n') : ''}
+              const screen = <LcdScreen text={rows ? rows.join('\n') : ''}
                 color={`rgba(16,24,16,${c.toFixed(3)})`}
                 backlight={bl}
                 pins="none" screenOnly={true} />;
@@ -3550,7 +3549,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
                   {screen}
                   <div style={{ textAlign: 'center', color: '#a7f3d0', fontSize: 7,
                     fontFamily: 'monospace', opacity: 0.85, marginTop: 1 }}>
-                    LCD1602 · I²C {(part.params && part.params.address) ? `0x${Number(part.params.address).toString(16)}` : '0x27'}
+                    {is20x4 ? 'LCD2004' : 'LCD1602'} · I²C {(part.params && part.params.address) ? `0x${Number(part.params.address).toString(16)}` : '0x27'}
                   </div>
                 </div>
               );
