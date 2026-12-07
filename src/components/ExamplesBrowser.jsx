@@ -58,7 +58,9 @@ const EB_DE = {
   'Category': 'Kategorie', 'Type': 'Typ', 'Lvl': 'Stufe',
   'Example info': 'Beispiel-Info', 'Info for {title}': 'Info zu {title}',
   'Show information for the loaded example': 'Informationen zum geladenen Beispiel anzeigen',
-  'Load an example to see information': 'Lade ein Beispiel, um Informationen zu sehen',
+  'Browse the examples, or narrow the list with search and filters. Open a card to see its available chips. The info button on each card opens its lesson.':
+    'Durchsuche die Beispiele oder grenze die Liste mit Filtern ein. Öffne eine Karte, um ihre verfügbaren Chips zu sehen. Die Info-Taste auf jeder Karte öffnet die Anleitung.',
+  'Language': 'Sprache',
   'Search {n} examples\u2026': '{n} Beispiele durchsuchen\u2026', 'Clear search': 'Suche leeren',
   'No examples match these filters.': 'Keine Beispiele passen zu diesen Filtern.',
   'level {n}': 'Stufe {n}', 'Open \u201c{title}\u201d?': '\u201e{title}\u201c öffnen?', 'Chip': 'Chip',
@@ -260,19 +262,20 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
         <span style={{fontSize: 13, fontWeight: 700, minWidth: 0, flex: 1, whiteSpace: 'nowrap'}}>
           {ebt('Examples', lang)} <span style={{color: palette.muted, fontSize: 10, fontWeight: 400}}>({filtered.length}/{examples.length})</span>
         </span>
-        <button type="button" onClick={() => setShowInfo(v => !v)} disabled={!lastLoaded}
+        <button type="button" onClick={() => setShowInfo(v => !v)} aria-expanded={showInfo}
           aria-label={lastLoaded ? ebt('Info for {title}', lang, {title: lastLoaded.title?.[lang] || lastLoaded.title?.en || lastLoaded.id}) : ebt('Example info', lang)}
-          title={lastLoaded ? ebt('Show information for the loaded example', lang) : ebt('Load an example to see information', lang)}
+          title={lastLoaded ? ebt('Show information for the loaded example', lang) : ebt('Example info', lang)}
           style={{width: 18, height: 18, flexShrink: 0, padding: 0, borderRadius: '50%', border: `1px solid ${palette.buttonBorder}`,
-            background: lastLoaded ? palette.button : 'transparent', color: palette.text,
-            cursor: lastLoaded ? 'pointer' : 'default', fontWeight: 700, fontSize: 12}}>i</button>
+            background: palette.button, color: palette.text, cursor: 'pointer', fontWeight: 700, fontSize: 12}}>i</button>
       </div>
-      {showInfo && lastLoaded && (
+      {showInfo && (
         <div data-example-info style={{marginBottom: 8, padding: 6, borderRadius: 4,
           border: `1px solid ${palette.border}`, color: palette.text, fontSize: 11, lineHeight: 1.4}}>
-          <strong>{lastLoaded.title?.[lang] || lastLoaded.title?.en || lastLoaded.id}</strong>
-          {lastLoaded.desc ? <div>{lastLoaded.desc?.[lang] || lastLoaded.desc?.en || String(lastLoaded.desc)}</div> : null}
-          <div style={{color: palette.muted}}>{lastLoaded.category}{lastLoaded.level ? ` · ${ebt('level {n}', lang, {n: lastLoaded.level})}` : ''}</div>
+          {lastLoaded ? <>
+            <strong>{lastLoaded.title?.[lang] || lastLoaded.title?.en || lastLoaded.id}</strong>
+            {lastLoaded.desc ? <div>{lastLoaded.desc?.[lang] || lastLoaded.desc?.en || String(lastLoaded.desc)}</div> : null}
+            <div style={{color: palette.muted}}>{lastLoaded.category}{lastLoaded.level ? ` · ${ebt('level {n}', lang, {n: lastLoaded.level})}` : ''}</div>
+          </> : ebt('Browse the examples, or narrow the list with search and filters. Open a card to see its available chips. The info button on each card opens its lesson.', lang)}
         </div>
       )}
 
@@ -356,7 +359,7 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                 disabledReason={''}
                 onClick={() => {
                   // Open the confirm dialog with device chooser.
-                  const devices = isCardiacExample(ex) ? [] : ex.devices || [];
+                  const devices = isCardiacExample(ex) ? [] : (ex.devices || []).filter(d => !ex.transformRefused?.[d]);
                   // Default device: current project chip if compatible, else
                   // saved choice (only if still in the example's device list),
                   // else the authoring chip.
@@ -365,12 +368,13 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                   // device — current-chip-first loaded a generated LED bench
                   // where the retro console's matrices belonged. Plain
                   // programs keep current-chip-first.
+                  const authored = devices.includes(ex.authored) ? ex.authored : devices[0];
                   const defaultDev = isCardiacExample(ex) ? undefined : ex.kind === 'full'
-                    ? (ex.authored || devices[0] || undefined)
+                    ? authored
                     : devices.includes(currentDevice) ? currentDevice
                     : (saved && devices.includes(saved)) ? saved
-                    : (ex.authored || devices[0] || undefined);
-                  setPendingLoad({ example: ex, device: defaultDev });
+                    : authored;
+                  setPendingLoad({example: ex, device: defaultDev, variant: ex.variants?.[0]?.id});
                 }}
               />
             );
@@ -383,23 +387,19 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
 
       {/* ── Confirm dialog with device chooser ─────────────────── */}
       {pendingLoad && (() => {
-        const { example: pEx, device: pDev } = pendingLoad;
+        const {example: pEx, device: pDev, variant} = pendingLoad;
         const pTitle = pEx.title?.[lang] || pEx.title?.en || pEx.id;
         const pDevices = isCardiacExample(pEx) ? [] : pEx.devices || [];
-        const hasDevices = pDevices.length > 1;
         const handleOk = () => {
-          if (onLoadExample) {
-            // Read the select's CURRENT DOM value to avoid stale-closure issues
-            // when external tools (Playwright) change the select between renders.
-            const selEl = typeof document !== 'undefined'
-              ? document.querySelector('[data-device-chooser-select]') : null;
-            const d = (selEl?.value) || pendingLoad.device || pDevices[0];
+          if (onLoadExample && (!pDevices.length || pDev && !pEx.transformRefused?.[pDev])) {
+            const d = pDev;
             // Picking the AUTHORED device means the authored pairing —
             // no opts, so the host loads the curated circuit instead of a
             // generated bench (a single-entry list used to silently
             // retarget the self-test to Mega: 'Simulated ATmega, not STC').
             const opts = !isCardiacExample(pEx) && d && d !== pEx.authored ? { device: d, bench: pEx.benches?.[d] } : undefined;
-            onLoadExample(pEx, opts);
+            if (d) saveDeviceChoice(pEx.id, d);
+            onLoadExample(pEx, variant ? {...opts, variant} : opts);
             setLastLoaded(pEx);
             setShowInfo(false);
           }
@@ -418,18 +418,26 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
               background: palette.panel, border: `1px solid ${palette.border}`,
               borderRadius: 8, padding: '16px 20px', minWidth: 260, maxWidth: 360,
               boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-            }} onClick={e => e.stopPropagation()}>
+            }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={ebt('Open “{title}”?', lang, {title: pTitle})}>
               <div style={{ color: palette.heading, fontSize: 14, fontWeight: 700, marginBottom: 12 }}>
                 {ebt('Open \u201c{title}\u201d?', lang, {title: pTitle})}
               </div>
-              {hasDevices && (
+              {pDevices.length === 1 && !pEx.transformRefused?.[pDevices[0]] && (
+                <div data-example-authored-device style={{marginBottom: 12, color: palette.text, fontSize: 12}}>
+                  {ebt('Chip', lang)} · {DEVICE_LABELS[pDevices[0]] || pDevices[0]}
+                </div>
+              )}
+              {(pDevices.length > 1 || pDevices.length === 1 && pEx.transformRefused?.[pDevices[0]]) && (
                 <div style={{ marginBottom: 12 }}>
                   <label style={{ color: palette.muted, fontSize: 11, display: 'block', marginBottom: 4 }}>
                     {ebt('Chip', lang)}
                   </label>
-                  <select data-device-chooser-select
+                  <select data-device-chooser-select aria-label={ebt('Chip', lang)}
                     value={pDev || ''}
-                    onChange={e => setPendingLoad(prev => ({ ...prev, device: e.target.value }))}
+                    onChange={event => {
+                      const device = event.target.value;
+                      setPendingLoad(prev => ({...prev, device}));
+                    }}
                     style={{
                       width: '100%', padding: '4px 8px', fontSize: 12,
                       background: palette.input, color: palette.text,
@@ -451,6 +459,20 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                   </select>
                 </div>
               )}
+              {pEx.variants?.length > 0 && (
+                <label style={{display: 'block', marginBottom: 12, color: palette.muted, fontSize: 11}}>
+                  {ebt('Language', lang)}
+                  <select data-example-variant-select value={variant}
+                    onChange={event => {
+                      const variant = event.target.value;
+                      setPendingLoad(prev => ({...prev, variant}));
+                    }}
+                    style={{display: 'block', width: '100%', marginTop: 4, padding: '4px 8px', fontSize: 12,
+                      background: palette.input, color: palette.text, border: `1px solid ${palette.buttonBorder}`, borderRadius: 4}}>
+                    {pEx.variants.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" onClick={handleCancel} autoFocus
                   style={{
@@ -458,7 +480,7 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                     background: palette.button, color: palette.text,
                     border: `1px solid ${palette.buttonBorder}`,
                   }}>{ebt('Cancel', lang)}</button>
-                <button type="button" onClick={handleOk}
+                <button type="button" onClick={handleOk} disabled={pDevices.length > 0 && !pDev}
                   style={{
                     padding: '5px 14px', fontSize: 12, borderRadius: 4, cursor: 'pointer',
                     background: palette.accent, color: '#fff', border: 'none',
@@ -591,6 +613,10 @@ function ExampleCard({ example, lang, onClick, palette, disabled, disabledReason
   const loadIntro = () => {
     if (introData && introData !== 'loading') { setIntroOpen(!introOpen); return; }
     setIntroOpen(true);
+    if (example.variants && example.desc) {
+      setIntroData(parseIntro(example.desc[lang] || example.desc.en));
+      return;
+    }
     setIntroData('loading');
     const suffix = lang === 'de' ? '.de.md' : '.md';
     const dir = example.id;
