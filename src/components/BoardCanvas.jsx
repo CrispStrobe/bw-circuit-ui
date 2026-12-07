@@ -154,6 +154,7 @@ function mcuChipInfo(device) {
   if (/atmega168/.test(d)) return { label: 'ATmega168P', pkg: 'DIP-28' };
   if (/atmega2560/.test(d)) return { label: 'ATmega2560', pkg: 'TQFP-100' };
   if (/atmega328/.test(d)) return { label: 'ATmega328P', pkg: 'DIP-28' };
+  if (d === 'stm32g030') return { label: 'STM32G030', pkg: 'GPIO interface', rail: 3.3 };
   if (d === 'esp8266') return { label: 'ESP8266', pkg: 'GPIO interface', rail: 3.3 };
   if (/arduino.?mega/.test(d)) return { label: 'Arduino Mega', pkg: 'Board' };
   if (/arduino.?nano/.test(d)) return { label: 'Arduino Nano', pkg: 'Board' };
@@ -291,7 +292,7 @@ function terminalOffsetsForPart(part) {
       // physical pin sits where the package puts it. Fallback: the old
       // declared-pins-only single-column layout.
       const device = String(part.params?.device || '').toLowerCase();
-      const sc = device === 'atmega328p' || device === 'esp8266'
+      const sc = ['atmega328p', 'esp8266', 'stm32g030'].includes(device)
         ? getMcuSidecar(device) : getSidecar('mcu');
       if (sc && sc.terminals && sc.terminals.length > 2) {
         // The source sidecar uses a generous 200×260 art coordinate space;
@@ -2364,7 +2365,7 @@ const STC12_PIN_INFO = {
  */
 function pinInfoForPart(part, pin) {
   const normalized = String(pin).toUpperCase();
-  if (part.kind === 'mcu') return STC12_PIN_INFO[normalized] || '';
+  if (part.kind === 'mcu' && part.params?.device !== 'stm32g030') return STC12_PIN_INFO[normalized] || '';
   if (/GND|VCC|5V|3V3|VIN|AREF|RESET|VBUS|VSYS|RUN|AGND|SWD/.test(normalized)) {
     return 'power/control';
   }

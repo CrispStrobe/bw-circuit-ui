@@ -83,6 +83,7 @@ export function getMcuSidecar(device) {
   // The simulator exposes the ESP8266 GPIOs through a pin interface.
   // It is not the STC PDIP-40 fallback or a particular product's breakout.
   if (key === 'esp8266') return getSidecar(key) || esp8266Interface;
+  if (key === 'stm32g030') return getSidecar(key) || stm32g030Interface;
   return getSidecar(key) || getSidecar('mcu');
 }
 
@@ -93,6 +94,17 @@ const esp8266Interface = {
   dip: { label: 'ESP8266', subtitle: 'GPIO interface' },
   terminals: ['VCC', 'gp0', 'gp1', 'gp2', 'gp3', 'gp4', 'GND', 'gp5', 'gp12', 'gp13', 'gp14', 'gp15']
     .map((name, pin) => ({ name, x: 15 + pin % 6 * 14, y: pin < 6 ? 0 : 38 })),
+};
+
+// Logical pins exposed by the STM32G030 Circuit firmware benches.
+const stm32g030Interface = {
+  kind: 'stm32g030',
+  w: 122,
+  h: 38,
+  dip: { label: 'STM32G030', subtitle: 'GPIO interface' },
+  terminals: ['vcc', 'vcc2', 'pa0', 'pa1', 'pa2', 'pa3',
+    'gnd', 'pa4', 'pa5', 'pa6', 'pa7', 'pa9']
+    .map((name, pin) => ({ name, x: 16 + pin % 6 * 18, y: pin < 6 ? 0 : 38 })),
 };
 
 /**

@@ -49,6 +49,21 @@ describe('circuit.json fidelity: toJSON → fromJSON round-trip', () => {
     assert.equal(ledPart.params.color, 'green', 'LED color param must survive');
   });
 
+  it('keeps the STM32G030 logical interface and its GPIO wire names', () => {
+    const circuit = new Circuit(3.3);
+    const mcu = circuit.addPart('mcu', {device: 'stm32g030', pins: ['pa2']}, 100, 100);
+    const button = circuit.addPart('button', {}, 200, 100);
+    circuit.addWire(mcu.id, 'pa2', button.id, 'a');
+    assert.ok(mcu.terminals.includes('pa9'));
+    assert.ok(mcu.terminals.includes('vcc2'));
+
+    const saved = Circuit.fromJSON(circuit.toJSON());
+    const loaded = saved.parts.find(part => part.id === mcu.id);
+    assert.deepEqual(loaded.terminals, mcu.terminals);
+    assert.equal(loaded.params.device, 'stm32g030');
+    assert.equal(saved.wires[0].from.terminal, 'pa2');
+  });
+
   it('wires survive with from/to objects', () => {
     resetIds();
     const c = new Circuit(5.0);
