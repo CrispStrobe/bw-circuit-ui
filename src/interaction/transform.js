@@ -145,3 +145,9 @@ export function retainEqualPan(previous, next) {
     ? previous
     : next;
 }
+
+
+/** A loaded circuit gets a fresh fit. A camera moved by the user survives
+ * layout resizes and edits until they request Fit or load another circuit. */
+export const shouldFitBoardView = ({newCircuit, partsChanged, resized, manual}) =>
+  newCircuit || (!manual && (partsChanged || resized));

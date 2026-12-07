@@ -22,7 +22,7 @@ import { localizeDrcWarning, engineMessageDe } from '../i18n/drc-de.js';
 import { canvasNote } from '../i18n/canvas-notes-de.js';
 import { InteractionMachine } from '../interaction/machine.js';
 import { createHitTest } from '../interaction/hittest.js';
-import { classifyWheel, computeFitView, retainEqualPan } from '../interaction/transform.js';
+import { classifyWheel, computeFitView, retainEqualPan, shouldFitBoardView } from '../interaction/transform.js';
 import {partEditingAllowed} from '../interaction/edit-policy.js';
 import { FOOTPRINTS, partBounds } from '../interaction/hittest.js';
 import { snapGhost, seatSnapHole, BB_PITCH, bbHoleOrigin, nearestHole, bbFootprint } from '../interaction/breadboard-snap.js';
@@ -4195,6 +4195,15 @@ export function BoardCanvas({
     return !v;
   });
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const manualView = useRef(false);
+  const adjustZoom = useCallback(next => {
+    manualView.current = true;
+    setZoom(next);
+  }, []);
+  const adjustPan = useCallback(next => {
+    manualView.current = true;
+    setPan(next);
+  }, []);
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
   const panRef = useRef(pan); panRef.current = pan;
   const selectedPartId = selectedPart || (selectedParts && selectedParts.size === 1 ? [...selectedParts][0] : null);
@@ -4219,7 +4228,8 @@ export function BoardCanvas({
     const el = canvasContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
-      const w = el.clientWidth || CANVAS_W, h = el.clientHeight || CANVAS_H;
+      const {clientWidth: w, clientHeight: h} = el;
+      if (!w || !h) return; // Hidden by a workspace pane or editor tab.
       const previous = fitSizeRef.current;
       fitSizeRef.current = { w, h };
       if (previous.w !== w || previous.h !== h) {
@@ -4248,6 +4258,7 @@ export function BoardCanvas({
     });
     const v = computeFitView(boundsList, fitSizeRef.current);
     if (!v) return;
+    manualView.current = false;
     const cameraChanged = zoomRef.current !== v.zoom ||
       panRef.current.x !== v.pan.x || panRef.current.y !== v.pan.y;
     if (!cameraChanged) return;
@@ -4262,21 +4273,13 @@ export function BoardCanvas({
   }, [performanceProbe]);
   React.useEffect(() => {
     if (parts.length === 0) return;
-    // Re-fit on any of the three signals: a file load (fitToken), a
-    // structural change (part count), or the container being resized.
-    const changed = fitToken !== prevFitToken.current ||
-      parts.length !== prevPartCount.current ||
-      fitSize.w !== prevFitSize.current.w || fitSize.h !== prevFitSize.current.h;
-    if (!changed) return;
-    const tokenChanged = fitToken !== prevFitToken.current;
+    const newCircuit = fitToken !== prevFitToken.current;
+    const partsChanged = parts.length !== prevPartCount.current;
+    const resized = fitSize.w !== prevFitSize.current.w || fitSize.h !== prevFitSize.current.h;
     prevFitToken.current = fitToken;
     prevPartCount.current = parts.length;
     prevFitSize.current = fitSize;
-    // Bounding box from REAL part bounds. The old center±80 guess
-    // undershot a full breadboard by ~385px per side (the body is 930
-    // wide), so multi-board benches auto-fit with their left edges
-    // CLIPPED off-screen (owner's 6502 screenshots; confirmed in a
-    // self-taken screenshot the same day).
+    if (!shouldFitBoardView({newCircuit, partsChanged, resized, manual: manualView.current})) return;
     applyFit(parts, 'auto');
     // A LOAD's fit can race the loaded parts through React's commit
     // ordering — one session fit the stale 4-part starter and left SOS
@@ -4284,8 +4287,11 @@ export function BoardCanvas({
     // on the next frame reads the refs, so the LAST fit always sees the
     // settled parts and the measured container. Idempotent when the
     // first fit was already right.
-    if (tokenChanged && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => applyFit(partsRef.current, 'settled-retry'));
+    if (newCircuit && typeof requestAnimationFrame === 'function') {
+      const retry = requestAnimationFrame(() => {
+        if (!manualView.current) applyFit(partsRef.current, 'settled-retry');
+      });
+      return () => cancelAnimationFrame(retry);
     }
   }, [parts.length, fitToken, fitSize.w, fitSize.h]);
   const [panning, setPanning] = useState(false);
@@ -4670,7 +4676,7 @@ export function BoardCanvas({
     if (panning && panStart.current) {
       const dx = (e.clientX - panStart.current.x) / zoomRef.current;
       const dy = (e.clientY - panStart.current.y) / zoomRef.current;
-      setPan(pp => ({ x: pp.x - dx, y: pp.y - dy }));
+      adjustPan(pp => ({ x: pp.x - dx, y: pp.y - dy }));
       panStart.current = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -4725,8 +4731,8 @@ export function BoardCanvas({
     const canvas = canvasContainerRef.current;
     if (!canvas || next === previous) return;
     const anchor = 0.5 * (1 / previous - 1 / next);
-    setPan(p => ({x: p.x + canvas.clientWidth * anchor, y: p.y + canvas.clientHeight * anchor}));
-    setZoom(next);
+    adjustPan(p => ({x: p.x + canvas.clientWidth * anchor, y: p.y + canvas.clientHeight * anchor}));
+    adjustZoom(next);
   };
   const zoomPercent = Math.round(zoom * 100);
 
@@ -4740,14 +4746,14 @@ export function BoardCanvas({
       e.preventDefault();
       const g = classifyWheel(e);
       if (g.kind === 'pan') {
-        setPan(pp => ({ x: pp.x - g.dx / zoomRef.current, y: pp.y - g.dy / zoomRef.current }));
+        adjustPan(pp => ({ x: pp.x - g.dx / zoomRef.current, y: pp.y - g.dy / zoomRef.current }));
       } else {
         const r = el.getBoundingClientRect();
         const sx = e.clientX - r.left, sy = e.clientY - r.top;
-        setZoom(z => {
+        adjustZoom(z => {
           const nz = Math.max(0.3, Math.min(3, z * g.factor));
           const wx = sx / z + panRef.current.x, wy = sy / z + panRef.current.y;
-          setPan({ x: wx - sx / nz, y: wy - sy / nz });
+          adjustPan({ x: wx - sx / nz, y: wy - sy / nz });
           return nz;
         });
       }
@@ -4884,7 +4890,7 @@ export function BoardCanvas({
       const rect = container.getBoundingClientRect();
       const dx = (e.clientX - panStart.current.x) / zoom;
       const dy = (e.clientY - panStart.current.y) / zoom;
-      setPan(p => ({ x: p.x - dx, y: p.y - dy }));
+      adjustPan(p => ({ x: p.x - dx, y: p.y - dy }));
       panStart.current = { x: e.clientX, y: e.clientY };
       return;
     }
@@ -4942,11 +4948,11 @@ export function BoardCanvas({
     const newZoom = Math.max(0.3, Math.min(3, zoom * factor));
 
     // Zoom toward cursor position
-    setPan(p => ({
+    adjustPan(p => ({
       x: cx - (cx - p.x) * (zoom / newZoom),
       y: cy - (cy - p.y) * (zoom / newZoom),
     }));
-    setZoom(newZoom);
+    adjustZoom(newZoom);
   }, [zoom, screenToCanvas]);
 
   const handleMouseDown = useCallback((e) => {
@@ -5024,8 +5030,8 @@ export function BoardCanvas({
       onSelectWire(null);
     }
     if (e.key === '0') {
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
+      adjustZoom(1);
+      adjustPan({ x: 0, y: 0 });
     }
     // F → fit all parts in view (same framing as auto-fit and the Fit button)
     if (e.key === 'f' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
@@ -5118,10 +5124,10 @@ export function BoardCanvas({
       }
     }, [selectedParts, selectedWire, simulate]),
     onPinch: useCallback((scale) => {
-      setZoom(z => Math.max(0.3, Math.min(3, z * scale)));
+      adjustZoom(z => Math.max(0.3, Math.min(3, z * scale)));
     }, []),
     onPan: useCallback((dx, dy) => {
-      setPan(p => ({ x: p.x - dx / zoom, y: p.y - dy / zoom }));
+      adjustPan(p => ({ x: p.x - dx / zoom, y: p.y - dy / zoom }));
     }, [zoom]),
     // SINGLE TOUCH IS THE POINTER PATH'S, and must stay there: pointer events
     // fire for touch, so letting this hook see one finger too would run every
@@ -5136,7 +5142,7 @@ export function BoardCanvas({
     parts, selectedParts, selectedWire, onUndo, onRedo, onCopy, onPaste, onSelectAll,
     onDuplicatePart, onRotatePart, onFlipPart, onRemovePart, onRemoveWire, onSelectPart, onSelectWire,
     fit: () => applyFit(partsRef.current, 'menu'),
-    resetView: () => { setZoom(1); setPan({x: 0, y: 0}); },
+    resetView: () => { adjustZoom(1); adjustPan({x: 0, y: 0}); },
     simulate, voltageView, toggleVoltageView,
   });
   const fileCommands = [
