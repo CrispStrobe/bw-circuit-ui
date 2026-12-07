@@ -13,6 +13,7 @@
 
 import './_setup.js';
 import { describe, it, beforeEach } from 'node:test';
+import {shouldFitBoardView} from '../src/interaction/transform.js';
 import assert from 'node:assert/strict';
 import { Circuit, resetIds } from '../src/model/circuit.js';
 
@@ -392,4 +393,12 @@ describe('retainEqualPan — idempotent fit retries', () => {
     assert.equal(retainEqualPan(current, movedX), movedX);
     assert.equal(retainEqualPan(current, movedY), movedY);
   });
+});
+
+it('a manually positioned board keeps its camera across pane resizes', () => {
+  assert.equal(shouldFitBoardView({resized: true, manual: true}), false);
+  assert.equal(shouldFitBoardView({partsChanged: true, manual: true}), false);
+  assert.equal(shouldFitBoardView({resized: true, manual: false}), true);
+  assert.equal(shouldFitBoardView({partsChanged: true, manual: false}), true);
+  assert.equal(shouldFitBoardView({newCircuit: true, manual: true}), true);
 });
