@@ -17,6 +17,9 @@
  */
 
 import { moduleById, placedGeometry } from './catalogue.js';
+import { wireEndpoint } from '../wire-endpoints.js';
+
+const same = (e, t) => !!e && e.part === t.part && e.terminal === t.terminal;
 
 const node = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
 
@@ -135,7 +138,7 @@ export function plateToCircuitJson(original, engineNets, result) {
         // A net with no plate terminal at all (e.g. scope probe to signal
         // generator directly): keep it as the original wire.
         const first = net.terminals.find(u => u !== t && byId.has(u.part) && !['breadboard', 'vcc', 'gnd'].includes(byId.get(u.part).kind));
-        if (first && first !== t && !wires.some(w => w.from === first.part && w.fromTerminal === first.terminal && w.to === t.part && w.toTerminal === t.terminal)) {
+        if (first && first !== t && !wires.some(w => same(wireEndpoint(w, 'from'), first) && same(wireEndpoint(w, 'to'), t))) {
           wire(first, t);
           conventionJoins.push(`${t.part}.${t.terminal} (${kind}) → ${first.part}.${first.terminal}, off plate`);
         }

@@ -22,6 +22,7 @@ import { BreadboardModel } from './breadboard.js';
 import { getSidecar } from './parts-registry.js';
 import { layoutFloatingParts } from './board-geometry.js';
 import { footprintOf } from '../interaction/hittest.js';
+import { wireEndpoint } from './wire-endpoints.js';
 
 const COLORS = ['green', 'blue', 'yellow', 'orange', 'purple'];
 
@@ -209,12 +210,9 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
     // ({from: 'id', fromTerminal: 't'}) and the modern object form
     // ({from: {part, terminal}}) that later re-authors wrote. Reading
     // only the flat fields silently skipped every object-form wire —
-    // pico01-blink came out of the batch with ZERO jumpers.
-    const norm = (w, side) => {
-        const v = w[side];
-        if (v && typeof v === 'object') return { part: v.part, terminal: v.terminal };
-        return { part: v, terminal: w[side + 'Terminal'] };
-    };
+    // pico01-blink came out of the batch with ZERO jumpers. wireEndpoint reads
+    // both; a hole or a malformed end has no part, so it seats nothing.
+    const norm = (w, side) => wireEndpoint(w, side) ?? {};
     for (const w of c.wires) {
         const F = norm(w, 'from'); const T = norm(w, 'to');
         const A = seats.get(F.part); const B = seats.get(T.part);
@@ -281,9 +279,7 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
     const wiredPower = new Set();
     for (const w of keptWires) {
         for (const side of ['from', 'to']) {
-            const v = w[side];
-            const part = (v && typeof v === 'object') ? v.part : v;
-            const term = (v && typeof v === 'object') ? v.terminal : w[side + 'Terminal'];
+            const { part, terminal: term } = wireEndpoint(w, side) ?? {};
             if (part && term) wiredPower.add(`${part}:${String(term).toLowerCase()}`);
         }
     }
