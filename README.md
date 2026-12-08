@@ -25,6 +25,7 @@ embedding the library in another app requires the setup below.
 | I want to | Start here |
 | --- | --- |
 | Wire an example and trace its connections | [Circuit editor walkthrough](docs/WORKFLOWS.md#build-and-inspect-a-circuit) |
+| Build a computer from gates, rung by rung | The gallery's logic ladder (l0..l10) and computer ladder (c0..c17), in [`gallery/`](gallery/) |
 | Open a foreign schematic and check a conversion | [Import and export](docs/WORKFLOWS.md#import-inspect-and-export-a-design) |
 | Capture voltage, current, or a waveform from the terminal | [CLI quick start](docs/WORKFLOWS.md#command-line-instruments) and [instrument reference](docs/CLI-INSTRUMENTS.md) |
 | Run a source sweep or compare against a reference | [Source analysis](docs/SOURCE-ANALYSIS.md) and [receipt verification](docs/CLI-INSTRUMENTS.md#verify-a-saved-receipt-before-comparing-a-replay) |
