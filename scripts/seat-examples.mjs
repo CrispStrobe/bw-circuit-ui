@@ -331,6 +331,11 @@ function seatExample(id) {
             if (!isTop && !isBot) continue;
             if (devPower && t !== (isTop ? devPower.vcc : devPower.gnd)) continue;
             if (wiredPower.has(`${pid}:${t}`)) continue;
+            // A board the author already supplies through another pin (a Pico fed
+            // at 3V3 from a 3.3 V bench) gets no second feed: VBUS on that rail
+            // would tie the 5 V input to the 3.3 V supply.
+            const supplies = isTop ? POWER_TOP : POWER_BOT;
+            if (devPower && [...supplies].some(pin => wiredPower.has(`${pid}:${pin}`))) continue;
             const railRow = isTop ? 't+' : 'b-';
             const a = freeHole(bId, hole);
             if (!a) continue;
