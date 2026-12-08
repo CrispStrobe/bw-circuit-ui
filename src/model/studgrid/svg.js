@@ -183,11 +183,12 @@ const PLATE_OVERRIDES = {
     anchors: { coil_a: { x: -56, y: -56 }, coil_b: { x: -56, y: 56 }, com: { x: 56, y: -56 }, nc: { x: 56, y: 0 }, no: { x: 56, y: 56 } },
     label: { x: 0, y: 40 },
   },
+  // ONE resistor track, end stud to end stud, drawn wide enough to read as
+  // one piece around the wiper stud in its middle; the arrow is the wiper.
   potentiometer: {
     paths: [
-      'M -56 0 L -42 0 L -39 -5 L -33 5 L -27 -5 L -21 5 L -18 0 L -8 0',
-      'M 8 0 L 18 0 L 21 -5 L 27 5 L 33 -5 L 39 5 L 42 0 L 56 0',
-      'M 0 17 L 0 9 M -3.5 12.5 L 0 9 L 3.5 12.5',
+      'M -56 0 L -44 0 L -40 -9 L -32 9 L -24 -9 L -16 9 L -8 -9 L 0 9 L 8 -9 L 16 9 L 24 -9 L 32 9 L 40 -9 L 44 0 L 56 0',
+      'M 0 24 L 0 13 M -4 17 L 0 13 L 4 17',
     ],
     anchors: { a: { x: -56, y: 0 }, wiper: { x: 0, y: 0 }, b: { x: 56, y: 0 } },
   },
@@ -740,6 +741,21 @@ export function renderStudGridSvg(layout) {
       const colour = '#127a5b';
       out.push(`<g class="clip">${snap(pc.x, pc.y)}<circle cx="${px(pc.x)}" cy="${px(pc.y)}" r="4" fill="${colour}"/><text x="${px(pc.x) + 10}" y="${px(pc.y) - 9}" font-size="8" fill="${colour}">${esc(`${pc.part}.${pc.terminal}`)}</text></g>`);
     }
+  }
+  // Single snaps hide under what they hold up. A tag beside the stud, like
+  // the "1" printed on the real piece, says how many are stacked there.
+  const stacked = new Map();
+  for (const s of layout.spacers ?? []) {
+    const k = `${s.x},${s.y}`;
+    stacked.set(k, [...(stacked.get(k) ?? []), s.level]);
+  }
+  for (const [k, levels] of stacked) {
+    const [x, y] = k.split(',').map(Number);
+    const tx = px(x) - 12, ty = px(y) + 12, label = levels.length > 1 ? `1×${levels.length}` : '1';
+    const w = label.length > 1 ? 20 : 12;
+    out.push(`<g class="single-snap-tag" data-levels="${levels.join(' ')}"><title>${levels.length} single snap${levels.length > 1 ? 's' : ''} under this stud (level ${levels.join(', ')})</title>` +
+      `<rect x="${fmt(tx - w / 2)}" y="${fmt(ty - 6)}" width="${w}" height="12" rx="6" fill="#2f5fb3" stroke="#ffffff" stroke-width="1.2"/>` +
+      `<text x="${fmt(tx)}" y="${fmt(ty + 0.5)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">${label}</text></g>`);
   }
   if (bb) drawLeads(bb, out);
   out.push('</svg>');
