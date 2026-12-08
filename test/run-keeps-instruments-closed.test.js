@@ -32,3 +32,11 @@ test('current-flow dots move only in SIM mode', () => {
   assert.match(canvas, /\{flowing && nodeVoltages && \(\(\) => \{/);
   assert.match(canvas, /flowing=\{!!simulate\}/);
 });
+
+test('the Microtronic and the circuit run and halt together', () => {
+  const panel = readFileSync(new URL('../src/components/MicrotronicPanel.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /onHaltClock\?\.\(\)/, 'HALT on the panel reports the halt');
+  assert.match(src, /if \(detail\.halt\) \{[\s\S]{0,80}setMode\('build'\)/, 'a halt from the Controller returns to Build');
+  assert.match(src, /if \(nextMode === 'simulate'\) pressMicrotronics\('run'\);/, 'SIM presses RUN');
+  assert.match(src, /else if \(mode === 'simulate'\) pressMicrotronics\('halt'\);/, 'leaving SIM presses HALT');
+});
