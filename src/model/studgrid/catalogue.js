@@ -100,10 +100,12 @@ const THREE_LEAD = {
 
 /** Multi-terminal blocks with hand-placed studs. */
 const BLOCKS = {
+  // A square plate, 3 × 3: the coil's two studs down the left edge, the
+  // switch's common, rest (nc) and work (no) contacts down the right edge.
   relay: {
     code: 'K', cat: 'control',
-    snaps: [[0, 0, 'coil_a'], [0, 2, 'coil_b'], [1, 0, 'com'], [1, 1, 'nc'], [1, 2, 'no']],
-    body: [[0, 1]], squares: [],
+    snaps: [[0, 0, 'coil_a'], [0, 2, 'coil_b'], [2, 0, 'com'], [2, 1, 'nc'], [2, 2, 'no']],
+    body: [[1, 0], [0, 1], [1, 1], [1, 2]], squares: [],
   },
   rgb_led: {
     code: 'RGB', cat: 'light',
@@ -140,7 +142,8 @@ const BLOCKS = {
  * Supplies the kit actually has (ruling 2026-12-08, second round): battery
  * holders for 2×AA (3 V) and 3×AA (4.5 V), several in series for more
  * (two 3×AA = 9 V), and the wall plug for 5 V. No 9 V block, no single cell,
- * no USB box. Any other voltage runs on the nearest holder combination, and
+ * no USB box. Batteries come first: a 5 V circuit runs on 3×AA (4.5 V), and
+ * the wall plug only when asked for (`wallPlug`). Any other voltage runs on the nearest holder combination, and
  * the change is reported, never silent.
  */
 export const HOLDERS = Object.freeze([
@@ -163,16 +166,17 @@ const CHAINS = (() => {
 })();
 
 /**
- * The real supply for a wanted voltage: the wall plug for 5 V, otherwise the
- * holder chain nearest to it (a tie goes to the lower voltage, then to fewer
- * holders).
+ * The real supply for a wanted voltage: the holder chain nearest to it (a tie
+ * goes to the lower voltage, then to fewer holders); the wall plug for 5 V
+ * only when `wallPlug` is set.
  * @param {number} volts
+ * @param {{wallPlug?: boolean}} [opts]
  * @returns {{volts:number, requested:number, exact:boolean, name:string,
  *   packs: Array<{module:string, volts:number, name:string}>}}
  */
-export function supplyPlan(volts) {
+export function supplyPlan(volts, { wallPlug = false } = {}) {
   const v = Number(volts);
-  if (Math.abs(v - WALL_PLUG_VOLTS) < 1e-9) {
+  if (wallPlug && Math.abs(v - WALL_PLUG_VOLTS) < 1e-9) {
     return { volts: v, requested: v, exact: true, name: 'wall plug 5 V',
       packs: [{ module: 'wall_plug', volts: WALL_PLUG_VOLTS, name: 'wall plug 5 V' }] };
   }

@@ -201,14 +201,17 @@ test('supplies: kit holders (in series for more), the wall plug for 5 V, nearest
   const nine = run(9);
   assert.deepEqual([...nine.svg.matchAll(/data-pack="([^"]*)"/g)].map(m => m[1]), ['3×AA', '3×AA'], 'two 3×AA in series');
   assert.deepEqual(nine.changes, []);
-  const plug = run(5);
-  assert.equal(plug.pack, 'wall plug 5 V');
-  assert.deepEqual(plug.changes, []);
+  const five = run(5);
+  assert.equal(five.pack, '3×AA', 'batteries before the wall plug');
+  assert.deepEqual(five.changes, [{ part: 'b1', requested: 5, volts: 4.5, name: '3×AA' }]);
+  const plug = supplyPlan(5, { wallPlug: true });
+  assert.equal(plug.name, 'wall plug 5 V');
+  assert.ok(plug.exact);
   const odd = run(3.3);
   assert.equal(odd.pack, '2×AA');
   assert.deepEqual(odd.changes, [{ part: 'b1', requested: 3.3, volts: 3, name: '2×AA' }]);
   assert.ok(odd.svg.includes('circuit 3.3 V'), 'the holder says what the circuit asked for');
-  assert.ok(!/9 V block|USB/.test(nine.svg + plug.svg + odd.svg), 'no 9 V block, no USB box');
+  assert.ok(!/9 V block|USB/.test(nine.svg + five.svg + odd.svg), 'no 9 V block, no USB box');
   assert.equal(supplyPlan(1.5).name, '2×AA', 'no single-cell holder');
   assert.equal(supplyPlan(7.5).name, '3×AA + 2×AA');
 });
@@ -309,7 +312,7 @@ import { plateToCircuitJson, plateConductors } from '../src/model/studgrid/round
 
 test('the plate rebuilt from geometry alone simulates identically to the circuit', () => {
   const original = {
-    vcc: 5,
+    vcc: 4.5,
     parts: [
       { id: 'v1', kind: 'vcc', params: {}, terminals: ['vcc'], x: 0, y: 0, rotation: 0 },
       { id: 'g1', kind: 'gnd', params: {}, terminals: ['gnd'], x: 0, y: 0, rotation: 0 },
@@ -329,7 +332,7 @@ test('the plate rebuilt from geometry alone simulates identically to the circuit
   };
   const quiet = (fn) => { const { log, warn } = console; console.log = console.warn = () => {}; try { return fn(); } finally { console.log = log; console.warn = warn; } };
   const orig = quiet(() => Circuit.fromJSON(original));
-  const conv = convertToStudGrid(orig.parts, orig.resolvedNets, { vcc: 5 });
+  const conv = convertToStudGrid(orig.parts, orig.resolvedNets, { vcc: 4.5 });
   assert.equal(conv.ok, true, conv.reasons.join('; '));
 
   // The rebuild reads geometry: every conductor holds terminals of ONE net.
@@ -345,8 +348,8 @@ test('the plate rebuilt from geometry alone simulates identically to the circuit
   const reference = {
     ...original,
     parts: [...original.parts.filter(p => p.kind !== 'vcc'),
-      { id: 'supply_5', kind: 'vsource', params: { volts: 5, rInternal: 0 }, x: 0, y: 0, rotation: 0 }],
-    wires: [...original.wires.map(w => (w.from === 'v1' ? { ...w, from: 'supply_5', fromTerminal: 'pos' } : w)),
+      { id: 'supply_4v5', kind: 'vsource', params: { volts: 4.5, rInternal: 0 }, x: 0, y: 0, rotation: 0 }],
+    wires: [...original.wires.map(w => (w.from === 'v1' ? { ...w, from: 'supply_4v5', fromTerminal: 'pos' } : w)),
       { from: 'supply_5', fromTerminal: 'neg', to: 'g1', toTerminal: 'gnd' }],
   };
   for (const ns of [1_000_000n, 50_000_000n]) {

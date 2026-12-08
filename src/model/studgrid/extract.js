@@ -27,11 +27,12 @@ const key = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
  * @param {Array<{id: string, terminals: Array<{part: string, terminal: string}>}>} nets
  * @param {object} [opts]
  * @param {number} [opts.vcc]            circuit-level supply voltage
+ * @param {boolean} [opts.wallPlug]     5 V from the wall plug instead of 3×AA
  * @param {number} [opts.maxBridgeParts] off-plate parts allowed via breadboard bridge leads
  * @param {number} [opts.maxBridgeLeads] connected leads allowed across those bridges
  */
 export function extractStudNetlist(parts, nets, opts = {}) {
-  const { vcc = 5, maxBridgeParts = 3, maxBridgeLeads = 16 } = opts;
+  const { vcc = 5, maxBridgeParts = 3, maxBridgeLeads = 16, wallPlug = false } = opts;
 
   // ── net ids: union-find over resolved nets, so posts can merge them ──────
   const parent = [];
@@ -107,7 +108,7 @@ export function extractStudNetlist(parts, nets, opts = {}) {
     const params = p.params ?? {};
     // The circuit's own DC battery or source becomes the kit's holders too.
     if (SUPPLY_KINDS.has(p.kind) && Number.isFinite(Number(params.volts))) {
-      const plan = supplyPlan(params.volts);
+      const plan = supplyPlan(params.volts, { wallPlug });
       const packs = emitSupply(p.id, p.kind, p.label || p.declName || p.id, plan,
         netOf(p.id, 'pos'), netOf(p.id, 'neg'), params);
       if (packs.length > 1) chains[p.id] = packs;
@@ -128,7 +129,7 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   const own = modules.length;
   for (const [volts, net] of [...supplyNets].sort((a, b) => a[0] - b[0])) {
     const id = `supply_${String(volts).replace('.', 'v')}`;
-    const plan = supplyPlan(volts);
+    const plan = supplyPlan(volts, { wallPlug });
     const packs = emitSupply(id, 'battery', `${plan.volts} V`, plan, net, gndNet);
     supplies.push({ part: id, volts: plan.volts, requested: volts, name: plan.name, exact: plan.exact, packs });
     if (!plan.exact) voltageChanges.push({ part: id, requested: volts, volts: plan.volts, name: plan.name });

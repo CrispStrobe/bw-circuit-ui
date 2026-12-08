@@ -168,6 +168,21 @@ const PLATE_OVERRIDES = {
   pnp: { ...BJT('M 11 -7.35 L 4.43 -8.7 L 8.13 -13.42 Z'), anchors: { emitter: { x: 0, y: -56 }, base: { x: 56, y: 0 }, collector: { x: 0, y: 56 } } },
   nmos: { ...FET('M 12 8 L 5 5 L 5 11 Z'), anchors: { drain: { x: 0, y: -56 }, gate: { x: 56, y: 0 }, source: { x: 0, y: 56 } } },
   pmos: { ...FET('M 1 -8 L 8 -11 L 8 -5 Z'), anchors: { source: { x: 0, y: -56 }, gate: { x: 56, y: 0 }, drain: { x: 0, y: 56 } } },
+  // Coil between the left studs; on the right the blade from the common
+  // rests on the nc contact, with the no contact open below it. A dotted
+  // link shows the coil works the blade.
+  relay: {
+    paths: [
+      'M -56 -56 L -56 -20 M -56 20 L -56 56',
+      'M -66 -20 L -46 -20 L -46 20 L -66 20 Z M -66 20 L -46 -20',
+      'M 56 -56 L 30 -56 L 30 -30 L 46 -4',
+      'M 56 0 L 46 0 M 56 56 L 30 56 L 30 26 M 24 26 L 36 26',
+      'M -44 0 L -38 -1 M -32 -2 L -26 -3 M -20 -4 L -14 -5 M -8 -6 L -2 -7 M 4 -8 L 10 -9 M 16 -10 L 22 -11 M 28 -12 L 34 -13',
+    ],
+    circles: [{ cx: 30, cy: -30, r: 2.5, fill: true }],
+    anchors: { coil_a: { x: -56, y: -56 }, coil_b: { x: -56, y: 56 }, com: { x: 56, y: -56 }, nc: { x: 56, y: 0 }, no: { x: 56, y: 56 } },
+    label: { x: 0, y: 40 },
+  },
   potentiometer: {
     paths: [
       'M -56 0 L -42 0 L -39 -5 L -33 5 L -27 -5 L -21 5 L -18 0 L -8 0',

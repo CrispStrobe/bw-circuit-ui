@@ -134,7 +134,9 @@ function withBatteryForPosts(data, supplies, resolvedNets = [], voltageChanges =
       if (g) wires.push({ from: s.part, fromTerminal: 'neg', to: g.part, toTerminal: g.terminal });
     }
   }
-  return { ...data, parts, wires };
+  // Chips read the circuit's vcc as their rail: give them the plate's.
+  const rail = supplies.find(s => s.requested === Number(data.vcc ?? 5));
+  return { ...data, parts, wires, ...(rail ? { vcc: rail.volts } : {}) };
 }
 
 function transientDiffs(dataA, dataB, shared, label, diffs) {
