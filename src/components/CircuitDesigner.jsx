@@ -321,10 +321,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // Owner requirement: every fresh designer prioritizes bench space. A
   // debugger or lesson/bench context may explicitly demand Instruments;
   // simulation opens the column at the moment it is used.
-  const [rightOpen, setRightOpen] = useState(!!debuggerOn || !!benchOpen);
+  // Owner, 2026-12-08: loading an example HIDES the instruments; nothing
+  // opens them on its own except a debugger docked into the column (it lives
+  // there). Benches, trainers and retro CPUs no longer pull the column open;
+  // the ‹ toggle does, when the user wants it.
+  const [rightOpen, setRightOpen] = useState(!!debuggerOn);
+  const debuggerOnRef = useRef(!!debuggerOn);
+  debuggerOnRef.current = !!debuggerOn;
   useEffect(() => {
-    if (debuggerOn || benchOpen) setRightOpen(true);
-  }, [debuggerOn, benchOpen]);
+    if (debuggerOn) setRightOpen(true);
+  }, [debuggerOn]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
   });
@@ -362,21 +368,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const cardiacs = parts.filter(p => p.kind === CARDIAC_KIND);
   const trainerIds = [...(microtronicInstruments ? microtronics : []), ...kim1s, ...cardiacs].map(p => p.id).join('\0');
   useEffect(() => {
-    if (trainerIds) setRightOpen(true);
-  }, [trainerIds]);
-  useEffect(() => {
     // The six-column keypad needs the phone's instrument width. A palette
     // opened on desktop must not consume half that width after rotation.
     if (trainerIds && rightOpen && narrowScreen) setSelectorsOpen(false);
   }, [trainerIds, rightOpen, narrowScreen]);
   const hasRetroCpu = hasCp1 || parts.some(p => p.kind === 'w65c02' || p.kind === 'z80'
     || p.kind === 'i8086' || p.kind === '8086' || p.kind === 'i8088' || p.kind === '8088');
-  useEffect(() => {
-    // Machine-class examples need Build Machine and their program loader,
-    // both of which live in Instruments. This is a contextual exception to
-    // the owner default; an empty or ordinary Circuit Designer stays closed.
-    if (hasRetroCpu) setRightOpen(true);
-  }, [hasRetroCpu]);
 
   // Build Machine action: run the extractor, show result, boot on success.
   // Extractors come from the engine (injected via setEngine) or via the
@@ -1112,7 +1109,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       runArmedRef.current = {board: circuit.board, armed: classifyRunPins({parts, wires})};
     }
     setMode('simulate');
-    if (microtronicInstruments || !microtronics.length) setRightOpen(true);
     simPausedRef.current = false;
     setSimPaused(false);
     if (!externalBoard) simClock.current?.wake();
@@ -1346,6 +1342,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // The shared loader owns both precedence and persistence. Do not re-arm
     // a stale marker after a rejected file or a failed storage write.
     if (!loaded) return;
+    // A loaded example starts with the instruments hidden (owner, 2026-12-08),
+    // unless the debugger is docked into that column.
+    if (!debuggerOnRef.current) setRightOpen(false);
     // Auto-seat: if a breadboard and an unseated MCU-class part both exist,
     // seat the MCU onto the breadboard. Many legacy examples ship the MCU
     // floating off the breadboard; this is the leveraged fix rather than
