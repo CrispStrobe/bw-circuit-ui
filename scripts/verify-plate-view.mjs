@@ -56,6 +56,8 @@ try {
   check(after.state === 'ok', `the NPN switch converts to a verified plate (${after.state})`);
   check(has(after.text, 'QN') && has(after.text, 'SB'), 'the plate lists the new circuit\'s transistor and button');
   check(after.text !== before.text, 'the plate changed with the circuit (no stale projection)');
+  const engine = await page.locator('[data-studgrid-panel]').getAttribute('data-studgrid-engine');
+  check(engine === 'worker', `the conversion ran in a worker, off the main thread (${engine})`);
 } finally {
   await browser.close();
 }

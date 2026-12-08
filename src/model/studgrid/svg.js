@@ -30,7 +30,7 @@ const SNAP_R = 7.5;
 const CAT_FILL = {
   power: '#2b3038', passive: '#d9c79c', semi: '#3d6fb6', light: '#e0a526',
   sensor: '#4f9a5b', control: '#5960c4', sound: '#8a4fb8', motion: '#d0662a',
-  meter: '#1f8f8f', ic: '#262b33', wire: '#7d8ea3', spacer: '#c9d0d7',
+  meter: '#1f8f8f', ic: '#262b33', wire: '#7d8ea3', bridge: '#4d5d73', spacer: '#c9d0d7',
 };
 const RIM = '#f3f1ec';
 const DARK_INK = new Set(['passive', 'spacer']);
@@ -325,7 +325,7 @@ export function renderStudGridSvg(layout) {
     const mod = moduleById(pc.module);
     const g = placedGeometry(mod, pc.x, pc.y, pc.rot);
     const l = pc.level ?? 1;
-    const fill = CAT_FILL[mod.cat] ?? '#888';
+    const fill = mod.bridge ? CAT_FILL.bridge : (CAT_FILL[mod.cat] ?? '#888');
     const ink = DARK_INK.has(mod.cat) ? '#2a2f36' : '#ffffff';
     const pts = [...g.snaps, ...g.body].map(p => [px(p.x), px(p.y)]);
     const isBattery = pc.type === 'part' && ['battery', 'vsource', 'usb_supply'].includes(mod.kind);
@@ -344,6 +344,17 @@ export function renderStudGridSvg(layout) {
     if (pc.type === 'wire') {
       const ends = [...g.snaps].sort((a, b) => a.x - b.x || a.y - b.y);
       out.push(`<path class="trace" d="M${px(ends[0].x)} ${px(ends[0].y)} L${px(ends.at(-1).x)} ${px(ends.at(-1).y)}" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>`);
+      if (mod.bridge) {
+        // A bridge passes over the points between its ends: mark each with
+        // a small arch, so it is plain that nothing below connects there.
+        const [a, b] = [ends[0], ends.at(-1)];
+        const ux = Math.sign(b.x - a.x), uy = Math.sign(b.y - a.y);
+        for (const m of g.body) {
+          const cx = px(m.x), cy = px(m.y);
+          const d = ux ? `M${cx - 8} ${cy + 3} Q${cx} ${cy - 9} ${cx + 8} ${cy + 3}` : `M${cx + 3} ${cy - 8} Q${cx - 9} ${cy} ${cx + 3} ${cy + 8}`;
+          out.push(`<path class="bridge-mark" d="${d}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>`);
+        }
+      }
     } else if (isBattery) {
       batteryFace(pc, g, out);
     } else if (mod.cat === 'ic') {
@@ -392,8 +403,13 @@ export function renderStudGridSvg(layout) {
     }
     for (const s of g.snaps) out.push(snap(s.x, s.y));
     if (pc.type === 'wire' && g.snaps.length === 2) {
+      // The wire's span in points: 2 for a short bus wire, the full length
+      // for a bridge (its middle points have no studs to count). On a bridge
+      // the label goes beside the first arch, not on it.
       const [a, b] = g.snaps;
-      out.push(`<text x="${fmt((px(a.x) + px(b.x)) / 2)}" y="${fmt((px(a.y) + px(b.y)) / 2)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">2</text>`);
+      const span = g.snaps.length + g.body.length;
+      const at = mod.bridge ? { x: (px(a.x) + px(g.body[0].x)) / 2, y: (px(a.y) + px(g.body[0].y)) / 2 } : { x: (px(a.x) + px(b.x)) / 2, y: (px(a.y) + px(b.y)) / 2 };
+      out.push(`<text x="${fmt(at.x)}" y="${fmt(at.y)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">${span}</text>`);
     }
     // Stacking level, not a part: a small dark tag "▴2" by the first snap.
     if (l > 1) {

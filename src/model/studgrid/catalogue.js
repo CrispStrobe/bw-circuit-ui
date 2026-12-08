@@ -229,8 +229,11 @@ export function carrierFor(pins) {
  * @param {string} kind
  * @returns {object|{reason: string}}
  */
+/** The kind the catalogue actually looks up for `kind` (e.g. timer_555 → 555). */
+export const catalogueKind = (kind) => ALIAS[kind] ?? kind;
+
 export function moduleForKind(kind) {
-  const k = ALIAS[kind] ?? kind;
+  const k = catalogueKind(kind);
   if (modules.has(k)) return modules.get(k);
   const pins = dipPinOrder(FOOTPRINTS[k]);
   if (pins) {
@@ -255,11 +258,32 @@ export function wireModule(studs) {
   return modules.get(id);
 }
 
-/** A module by its id (`resistor`, `dip:lm386`, `wire4`, ...). */
+/**
+ * A BRIDGE wire: studs at its two ends only; the points between are body, so
+ * it passes one level above whatever lies there, other nets included, the way
+ * a part body does. This is how one net crosses another without a flying
+ * jumper lead. (A bus wire, `wireModule`, has a stud at every point and can be
+ * tapped anywhere, but cannot cross anything.)
+ * @param {number} studs  span in points, 3..WIRE_MAX_STUDS
+ */
+export function bridgeModule(studs) {
+  const id = `bridge${studs}`;
+  if (!modules.has(id)) {
+    const body = [];
+    for (let i = 1; i < studs - 1; i++) body.push([i, 0]);
+    addModule(id, { code: `BW${studs}`, cat: 'wire', kind: 'wire', bridge: true,
+      snaps: [[0, 0, 'w'], [studs - 1, 0, 'w']], body, squares: [] });
+  }
+  return modules.get(id);
+}
+
+/** A module by its id (`resistor`, `dip:lm386`, `wire4`, `bridge3`, ...). */
 export function moduleById(id) {
   if (modules.has(id)) return modules.get(id);
   const wire = /^wire(\d)$/.exec(id);
   if (wire) return wireModule(Number(wire[1]));
+  const bridge = /^bridge(\d)$/.exec(id);
+  if (bridge) return bridgeModule(Number(bridge[1]));
   if (id.startsWith('dip:')) {
     const m = moduleForKind(id.slice(4));
     return m.reason ? null : m;

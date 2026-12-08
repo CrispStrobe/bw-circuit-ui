@@ -7,6 +7,9 @@ import path from 'node:path';
 import { convertToStudGrid, renderStudGridSvg } from '../src/model/studgrid/index.js';
 import { extractStudNetlist } from '../src/model/studgrid/extract.js';
 import { verifyLayout } from '../src/model/studgrid/verify.js';
+import { Board } from '../src/model/studgrid/board.js';
+import { routeWires } from '../src/model/studgrid/layout.js';
+import { convertInBackground } from '../src/model/studgrid/client.js';
 import { carrierFor, dipPinOrder, moduleForKind } from '../src/model/studgrid/catalogue.js';
 import { FOOTPRINTS } from '../src/model/footprints.js';
 import { Circuit } from '../src/model/circuit.js';
@@ -132,6 +135,26 @@ test('layout: parts and rigid wires stay below the top level', () => {
   for (const pc of r.layout.pieces) {
     if (pc.type === 'part' || pc.type === 'wire') assert.ok(pc.level < r.layout.levels, `${pc.part ?? pc.module} at level ${pc.level}`);
   }
+});
+
+// Wires cannot cross: a point carries one net at every level. A bridge wire
+// (studs at its ends only) passes one level up over whatever is between.
+test('router: a net walled off by another crosses it with a bridge wire, never a bus wire', () => {
+  const b = new Board(5, 5, 4);
+  for (let y = 0; y < 5; y++) b.putSnap(b.idx(2, y), 1, 2, 1); // net 2: a wall down x = 2
+  b.putSnap(b.idx(0, 2), 1, 1, 2);
+  b.putSnap(b.idx(4, 2), 1, 1, 3);
+  const from = new Set([b.idx(0, 2)]), to = new Set([b.idx(4, 2)]);
+  assert.equal(routeWires(b, 1, from, to), null, 'with no bridging allowed the wall is impassable');
+  const r = routeWires(b, 1, from, to, () => true);
+  assert.ok(r, 'a bridge gets across');
+  const crossing = r.wires.filter(w => w.bridge);
+  assert.equal(crossing.length, 1);
+  const c = crossing[0];
+  assert.ok(c.level >= 2, 'the bridge runs above the wall');
+  // the wall's point is under the bridge body, not under a stud
+  const covered = Array.from({ length: c.len - 1 }, (_, i) => c.rot === 0 ? [c.x + 1 + i, c.y] : [c.x, c.y + 1 + i]);
+  assert.ok(covered.some(([x]) => x === 2), `the span covers the wall: ${JSON.stringify(c)}`);
 });
 
 test('supplies: real packs, USB for 5 V, nearest pack otherwise and reported', () => {
@@ -292,4 +315,15 @@ test('the plate rebuilt from geometry alone simulates identically to the circuit
       assert.ok(Math.abs(ia - ib) <= 1e-6 * Math.abs(ia) + 1e-9, `t=${ns}ns I(${part}): ${ia} vs ${ib}`);
     }
   }
+});
+
+// The Plate view converts through client.js. Where no Worker exists (Node,
+// a bundle that did not emit the worker) it must still answer, on the main
+// thread, with the same result as a direct call.
+test('client: without a Worker the conversion runs here and matches a direct call', async () => {
+  const { parts, nets } = ledLoop();
+  const { engine, result } = await convertInBackground(parts, nets);
+  assert.equal(engine, 'main');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.layout, convertToStudGrid(parts, nets).layout);
 });

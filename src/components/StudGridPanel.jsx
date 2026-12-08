@@ -2,17 +2,19 @@
  * Plate view — the circuit converted to a Stud Grid press-stud plate.
  *
  * A READ-ONLY projection, like the Schematic view: the canvas stays the one
- * editable model. A conversion takes 0.3–5 s (beam search + routing), so it
- * runs when the view opens or the circuit changes, a frame after the
- * "converting" note has painted, and the result is cached by circuit
- * signature so switching views back and forth costs nothing.
+ * editable model. A conversion takes from a few hundred milliseconds to a few
+ * seconds (beam search + routing), so it runs in a module worker
+ * (studgrid/client.js) and the page stays live; where no worker can run it
+ * falls back to the main thread. Results are cached by circuit signature, so
+ * switching views back and forth costs nothing.
  *
  * Every plate shown has passed verifyLayout (src/model/studgrid/verify.js);
  * a layout that fails it is shown as a failure, never as a plate.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { convertToStudGrid, renderStudGridSvg, STUDGRID_NAME } from '../model/studgrid/index.js';
+import { renderStudGridSvg, STUDGRID_NAME } from '../model/studgrid/index.js';
+import { convertInBackground } from '../model/studgrid/client.js';
 import { downloadText } from '../model/exporters/download.js';
 import { t } from '../i18n/strings.js';
 
@@ -44,26 +46,23 @@ export function StudGridPanel({ circuit, rev, lang }) {
   }, [circuit, rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const [result, setResult] = useState(() => (signature ? cache.get(signature) ?? null : null));
   const [busy, setBusy] = useState(false);
+  const [engine, setEngine] = useState(null);
 
   useEffect(() => {
     if (!signature) return undefined;
     if (cache.has(signature)) { setResult(cache.get(signature)); setBusy(false); return undefined; }
     setBusy(true);
     let cancelled = false;
-    // Let the "converting" note paint before the synchronous search runs.
-    const id = setTimeout(() => {
-      if (cancelled) return;
-      let r;
-      try {
-        r = convertToStudGrid(circuit.parts, circuit.resolvedNets ?? [], { vcc: circuit.vcc });
-      } catch (e) {
-        r = { ok: false, stage: 'error', reasons: [String(e?.message ?? e)] };
-      }
-      cache.set(signature, r);
-      if (cache.size > 24) cache.delete(cache.keys().next().value);
-      if (!cancelled) { setResult(r); setBusy(false); }
-    }, 30);
-    return () => { cancelled = true; clearTimeout(id); };
+    convertInBackground(circuit.parts, circuit.resolvedNets ?? [], { vcc: circuit.vcc })
+      .then(({ engine: ran, result: r }) => ({ ran, r }),
+        (e) => (e?.superseded ? null : { ran: null, r: { ok: false, stage: 'error', reasons: [String(e?.message ?? e)] } }))
+      .then((done) => {
+        if (!done) return;
+        cache.set(signature, done.r);
+        if (cache.size > 24) cache.delete(cache.keys().next().value);
+        if (!cancelled) { setResult(done.r); setEngine(done.ran); setBusy(false); }
+      });
+    return () => { cancelled = true; };
   }, [signature, circuit]);
 
   const svg = useMemo(() => (result?.ok ? renderStudGridSvg(result.layout) : null), [result]);
@@ -88,7 +87,7 @@ export function StudGridPanel({ circuit, rev, lang }) {
   const { layout, bom, netlist } = result;
   const clips = layout.pieces.filter(p => p.type === 'clip');
   return (
-    <div data-studgrid-panel data-state="ok" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div data-studgrid-panel data-state="ok" data-studgrid-engine={engine ?? undefined} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ ...mono, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <span>{STUDGRID_NAME} · {layout.w}×{layout.h} · {t('plateVerified', lang)}</span>
         <button type="button" data-studgrid-save-svg

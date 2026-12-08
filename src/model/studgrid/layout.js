@@ -42,7 +42,7 @@
  */
 
 import { Board } from './board.js';
-import { placedGeometry, wireModule, WIRE_MAX_STUDS } from './catalogue.js';
+import { placedGeometry, wireModule, bridgeModule, WIRE_MAX_STUDS } from './catalogue.js';
 
 export const PLATE_SIZES = [[10, 7], [14, 10], [20, 14]];
 export const LEVELS = 4;
@@ -66,7 +66,10 @@ const COST = {
   highPart: 1.0,      // ...from level 3 up it is a tower: hard to build, hard to read
   coverBody: 0.9,     // a part bridging over another part's body hides it
   coverStud: 0.25,    // ...or over another part's stud it does not stand on
+  bridge: 0.3,
+  bridgeOverBody: 0.6, // ...per point of a part body it passes over        // a bridge wire: a rigid crossing, but no taps along it
   jumper: 5,
+  walledIn: 3,        // a part still to come whose placed nets share no free area
   area: 0.006,
 };
 
@@ -171,7 +174,12 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
  * `to`, both point-index sets of `net`. Returns the wires (not yet committed)
  * or null.
  */
-export function routeWires(board, net, from, to) {
+/**
+ * @param {(p: number, level: number) => number|false} [overOk]  whether a
+ *   bridge may pass over point p at `level`: false = no, a number = yes, at
+ *   that extra cost. Default: no bridges.
+ */
+export function routeWires(board, net, from, to, overOk = () => false) {
   const { w, levels } = board;
   const toList = [...to];
   const toSet = new Set(toList);
@@ -194,6 +202,7 @@ export function routeWires(board, net, from, to) {
   const prevS = new Int32Array(N).fill(-1);
   const prevLen = new Int8Array(N);
   const prevDir = new Int8Array(N);
+  const prevBridge = new Uint8Array(N);
   const closed = new Uint8Array(N);
   const heap = new Heap();
   for (const p of from) {
@@ -218,7 +227,7 @@ export function routeWires(board, net, from, to) {
         const [dx, dy] = DIRS[prevDir[cur]];
         const from0 = q - (dx + dy * w) * len;
         const sx = Math.min(from0 % w, q % w), sy = Math.min(Math.floor(from0 / w), Math.floor(q / w));
-        wires.push({ x: sx, y: sy, rot: dx !== 0 ? 0 : 1, len, level: L });
+        wires.push({ x: sx, y: sy, rot: dx !== 0 ? 0 : 1, len, level: L, bridge: prevBridge[cur] === 1 });
         cur = prevS[cur];
       }
       return { wires: wires.reverse(), cost: g[st] };
@@ -241,9 +250,32 @@ export function routeWires(board, net, from, to) {
           const ng = g[st] + step;
           if (ng < g[ns]) {
             g[ns] = ng;
-            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d;
+            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d; prevBridge[ns] = 0;
             // Reaching a target ends the route; it is finished lazily, so a
             // cheaper arrival found later still wins.
+            heap.push(ns, toSet.has(q) ? ng : ng + h(q));
+          }
+        }
+        // Bridge wires: studs at the two ends, body over the points between,
+        // so the span may pass over pieces of OTHER nets below level L.
+        const sp = board.spacersFor(p, L);
+        let over = 0;
+        for (let len = 2; len < WIRE_MAX_STUDS; len++) {
+          const x = x0 + dx * len, y = y0 + dy * len;
+          if (!board.inside(x, y)) break;
+          const mid = board.idx(x - dx, y - dy);
+          if (!board.canBody(mid, L)) break;
+          const extra = overOk(mid, L);
+          if (extra === false) break; // everything up to here is bridged
+          over += extra;
+          const q = board.idx(x, y);
+          if (!board.canSnap(q, L, net)) continue;
+          const step = COST.wire + COST.bridge + over + COST.wireLen * len + COST.spacer * (sp + board.spacersFor(q, L)) + wireLevelCost(L);
+          const ns = q * S + L;
+          const ng = g[st] + step;
+          if (ng < g[ns]) {
+            g[ns] = ng;
+            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d; prevBridge[ns] = 1;
             heap.push(ns, toSet.has(q) ? ng : ng + h(q));
           }
         }
@@ -275,13 +307,13 @@ function routeJumper(board, net, from, to) {
 }
 
 /** Join point sets `from` and `to` of `net` in `state`. False if impossible. */
-function join(state, net, from, to) {
+function join(state, net, from, to, overOk) {
   const { board } = state;
-  const r = routeWires(board, net, from, to);
+  const r = routeWires(board, net, from, to, overOk);
   if (r) {
     let ok = true;
     for (const wr of r.wires) {
-      const mod = wireModule(wr.len + 1);
+      const mod = wr.bridge ? bridgeModule(wr.len + 1) : wireModule(wr.len + 1);
       const geom = placedGeometry(mod, wr.x, wr.y, wr.rot);
       const netOf = () => net;
       if (!fits(board, geom, wr.level, netOf)) { ok = false; break; }
@@ -386,8 +418,71 @@ export function placementOrder(modules) {
   return order;
 }
 
-function stateCost(state) {
+/**
+ * Look-ahead: what the parts still to come will need. Free points (no net, no
+ * piece) form regions. A net "reaches" every region next to one of its points.
+ * A part still to come must touch each of its already-placed nets, so those
+ * nets need a region they ALL reach; if there is none, that part can only be
+ * wired with a jumper, and the layout that walled it in is charged for it now
+ * rather than two parts later, when the beam can no longer undo it.
+ */
+function lookahead(board, pending) {
+  if (!pending || pending.length === 0) return 0;
+  const { w, h } = board;
+  const n = w * h;
+  const region = new Int32Array(n).fill(-1);
+  let regions = 0;
+  const free = (p) => board.net[p] === 0 && board.top[p] === 0;
+  const stack = [];
+  for (let p0 = 0; p0 < n; p0++) {
+    if (region[p0] >= 0 || !free(p0)) continue;
+    region[p0] = regions;
+    stack.push(p0);
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p - x) / w;
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const q = ny * w + nx;
+        if (region[q] < 0 && free(q)) { region[q] = regions; stack.push(q); }
+      }
+    }
+    regions++;
+  }
+  const reach = new Map();
+  const reachOf = (net) => {
+    if (reach.has(net)) return reach.get(net);
+    const set = new Set();
+    for (const p of board.pointsOf(net)) {
+      const x = p % w, y = (p - x) / w;
+      for (const [dx, dy] of DIRS) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const r = region[ny * w + nx];
+        if (r >= 0) set.add(r);
+      }
+    }
+    reach.set(net, set);
+    return set;
+  };
   let c = 0;
+  for (const m of pending) {
+    const placed = [...new Set(Object.values(m.terminals))].filter(net => board.pointsOf(net).length > 0);
+    if (placed.length === 0) continue;
+    let common = null;
+    for (const net of placed) {
+      const r = reachOf(net);
+      common = common === null ? new Set(r) : new Set([...common].filter(x => r.has(x)));
+      if (common.size === 0) break;
+    }
+    if (common.size === 0) c += COST.walledIn;
+  }
+  return c;
+}
+
+function stateCost(state, pending) {
+  let c = lookahead(state.board, pending);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const pc of state.pieces) {
     if (pc.type === 'wire') c += COST.wire + wireLevelCost(pc.level);
@@ -442,9 +537,10 @@ function quickScore(board, pieces, geom, level, nets, remaining) {
   return s;
 }
 
-function placePart(state, m, x, y, rot, level) {
+function placePart(state, m, x, y, rot, level, done = new Set(), bridgeEmptyMin = 2) {
   const geom = placedGeometry(m.mod, x, y, rot);
   const nets = m.terminals;
+  const netsOfM = Object.fromEntries(Object.values(nets).map(n => [n, true]));
   const netOf = (t) => nets[t];
   const { board } = state;
   if (!fits(board, geom, level, netOf)) return false;
@@ -468,7 +564,19 @@ function placePart(state, m, x, y, rot, level) {
       const comp = componentOf(state, net, p);
       const others = board.pointsOf(net).filter(q => !comp.has(q));
       if (others.length === 0) continue;
-      if (!join(state, net, comp, new Set(others))) return false;
+      // A bridge may only pass over a COMPLETE net (all its terminals placed
+      // and joined) — or, with BRIDGE_OVER_EMPTY, an empty point. A point of
+      // an unfinished net under a bridge body could become a dead end that
+      // nothing above can ever reach.
+      const overOk = (q, L) => {
+        const n = board.net[q];
+        const ok = n === 0 ? L >= bridgeEmptyMin : (done.has(n) && !(n in netsOfM));
+        if (!ok) return false;
+        // Over a body (a part's face, another bridge's middle) is allowed, but
+        // it hides the part: priced, so a clear route wins when there is one.
+        return board.minBody[q] <= board.levels ? COST.bridgeOverBody : 0;
+      };
+      if (!join(state, net, comp, new Set(others), overOk)) return false;
     }
   }
   return true;
@@ -484,14 +592,35 @@ function cloneState(state) {
  */
 export function layoutStudGrid(netlist, opts = {}) {
   const sizes = opts.sizes ?? PLATE_SIZES;
-  const beam = opts.beam ?? 12;
-  const tries = opts.candidates ?? 6;
+  // Effort is adaptive: a fast search (beam 8 × 4) for every circuit, and a
+  // wider one (12 × 6) only for a circuit that still needed a jumper, keeping
+  // the cheaper layout. Easy circuits stay fast; the time goes where it buys
+  // fewer jumpers.
+  if (opts.beam == null && opts.candidates == null) {
+    const fast = layoutStudGrid(netlist, { ...opts, beam: 8, candidates: 4 });
+    if (!fast.ok || !fast.pieces.some(pc => pc.type === 'jumper')) return fast;
+    const wide = layoutStudGrid(netlist, { ...opts, beam: 12, candidates: 6 });
+    return wide.ok && wide.cost < fast.cost ? wide : fast;
+  }
+  const beam = opts.beam;
+  const tries = opts.candidates;
   const levels = opts.levels ?? LEVELS;
   const order = placementOrder(netlist.modules);
+  // Bridge wires may pass over empty points from level 2 up: that removes
+  // most jumpers. Rarely a part later lands under such a bridge where nothing
+  // can reach it; a circuit that then fits no plate is retried once with
+  // bridges only over finished nets, which cannot strand anything.
+  const first = layoutWith(2);
+  if (first.ok || opts.bridgeEmptyMin != null) return first;
+  const safe = layoutWith(Infinity);
+  return safe.ok ? safe : first;
+
+  function layoutWith(bridgeEmptyMin) {
+  bridgeEmptyMin = opts.bridgeEmptyMin ?? bridgeEmptyMin;
   let lastReason = 'no plate size fits';
   let best = null;
   for (const [w, h] of sizes) {
-    const r = searchOnPlate(netlist, order, w, h, levels, beam, tries);
+    const r = searchOnPlate(netlist, order, w, h, levels, beam, tries, bridgeEmptyMin);
     if (!r.ok) { lastReason = r.reason; if (best) return best; continue; }
     if (best) return r.cost < best.cost ? r : best;
     // A clean plate is kept. One with jumpers or a four-high tower was
@@ -501,23 +630,56 @@ export function layoutStudGrid(netlist, opts = {}) {
     best = r;
   }
   return best ?? { ok: false, reason: lastReason };
+  }
 }
 
-function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
+const WINDOW_MARGIN = 3;
+
+/** The bounding box of the occupied points, grown by `margin`; the plate centre when empty. */
+function searchWindow(board, margin) {
+  const { w, h } = board;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let p = 0; p < w * h; p++) {
+    if (board.top[p] === 0 && board.minBody[p] > board.levels) continue;
+    const x = p % w, y = (p - x) / w;
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) {
+    const cx = Math.floor((w - 1) / 2), cy = Math.floor((h - 1) / 2);
+    x0 = x1 = cx; y0 = y1 = cy;
+  }
+  return {
+    x0: Math.max(0, x0 - margin), x1: Math.min(w - 1, x1 + margin),
+    y0: Math.max(0, y0 - margin), y1: Math.min(h - 1, y1 + margin),
+  };
+}
+
+function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries, bridgeEmptyMin) {
   let beam = [{ board: new Board(w, h, levels), pieces: [], cost: 0 }];
   // nets → how many module terminals are still unplaced
   const remaining = new Map();
   for (const m of order) for (const n of Object.values(m.terminals)) remaining.set(n, (remaining.get(n) ?? 0) + 1);
 
-  for (const m of order) {
+  const clipped = new Set((netlist.externals ?? []).map(e => e.net));
+  for (const [k, m] of order.entries()) {
+    const pending = order.slice(k + 1);
     for (const n of Object.values(m.terminals)) remaining.set(n, remaining.get(n) - 1);
+    // nets every terminal of which is already placed (and so joined)
+    // (A net with a clip or a breadboard bridge lead is never finished: the
+    // clip goes on last, on top of one of its studs.)
+    const done = new Set([...remaining].filter(([n, left]) => left === 0 && !clipped.has(n) && !Object.values(m.terminals).includes(n)).map(([n]) => n));
     const next = [];
     const seen = new Set();
     for (const state of beam) {
       const cands = [];
+      // Candidates near what is placed: a part far from every existing point
+      // only adds wire, and scanning the whole of a 20×14 plate for each of
+      // the beam's states was most of the run time.
+      const win = searchWindow(state.board, WINDOW_MARGIN);
       for (let rot = 0; rot < 4; rot++) {
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
+        for (let y = win.y0; y <= win.y1; y++) {
+          for (let x = win.x0; x <= win.x1; x++) {
             const geom = placedGeometry(m.mod, x, y, rot);
             // The top level is kept for jumper ends and clips (see BUILD_LEVELS).
             for (let level = 1; level <= buildLevels(levels); level++) {
@@ -535,9 +697,9 @@ function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
       for (let ci = 0; ci < cands.length && made < tries && ci < tries * 8; ci++) {
         const c = cands[ci];
         const st = cloneState(state);
-        if (!placePart(st, m, c.x, c.y, c.rot, c.level)) continue;
+        if (!placePart(st, m, c.x, c.y, c.rot, c.level, done, bridgeEmptyMin)) continue;
         made++;
-        st.cost = stateCost(st);
+        st.cost = stateCost(st, pending);
         const sig = signature(st);
         if (seen.has(sig)) continue;
         seen.add(sig);
@@ -601,9 +763,23 @@ function signature(state) {
 
 function finish(state, w, h, levels) {
   const pieces = state.pieces.map(({ geom, cover, ...rest }) => rest);
+  const spacers = state.board.spacers();
+  // Where on the plate a layout sits is arbitrary; the search grows from the
+  // first part and tends to drift into a corner. Centre the finished layout.
+  const pts = [...spacers];
+  for (const pc of state.pieces) {
+    if (pc.type === 'jumper') pts.push(...pc.ends);
+    else if (pc.type === 'clip') pts.push(pc);
+    else pts.push(...pc.geom.snaps, ...pc.geom.body);
+  }
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const dx = Math.floor((w - 1 - Math.max(...xs) - Math.min(...xs)) / 2);
+  const dy = Math.floor((h - 1 - Math.max(...ys) - Math.min(...ys)) / 2);
+  const move = (o) => ({ ...o, x: o.x + dx, y: o.y + dy });
   return {
-    ok: true, w, h, levels, pieces,
-    spacers: state.board.spacers(),
+    ok: true, w, h, levels,
+    pieces: pieces.map(pc => pc.type === 'jumper' ? { ...pc, ends: pc.ends.map(move) } : move(pc)),
+    spacers: spacers.map(move),
     cost: state.cost,
   };
 }

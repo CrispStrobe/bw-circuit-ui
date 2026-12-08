@@ -44,19 +44,23 @@ The plate is W × H points × 4 levels. Each (point, level) cell is empty, a stu
 5. Diagonal edges (the transistor chevrons) claim the unit square they cross,
    so two diagonals cannot cross each other.
 
-Rigid wires are 2..7 studs with a stud at every point they cover. Flexible
-jumper leads join any two studs. Clip leads attach bench instruments and
+Rigid wires come in two kinds. A **bus wire** (`wire2`..`wire7`) has a stud at
+every point it covers, so it can be tapped anywhere but crosses nothing. A
+**bridge wire** (`bridge3`..`bridge7`) has studs at its two ends only; the
+points between are body, so it passes one level above whatever lies there,
+other nets included. That is how one net crosses another. Flexible jumper
+leads join any two studs and are the last resort. Clip leads attach bench instruments and
 breadboard bridges on top of a stack.
 
 ### Algorithm (`layout.js`)
 
 1. **Order:** the supply first, then repeatedly the part that shares the most
    nets with parts already placed.
-2. **Beam search** (width 12): for every layout in the beam, all legal
+2. **Beam search** (width 8, within 3 points of what is placed; a circuit that still needs a jumper is searched again at width 12 and the cheaper layout kept): for every layout in the beam, all legal
    placements of the next part are enumerated (point × rotation × level).
    Each gets a cheap score: stacking onto its own net is a bonus, the distance
    to each net's existing points is a cost, and so is crowding a terminal
-   whose net still has parts to come. The best 6 are then placed for real,
+   whose net still has parts to come. The best 4 are then placed for real,
    their joins routed, and the whole layout re-costed.
 3. **Routing:** A* over (point, level used there). One move lays one straight
    wire at one level. It costs one piece, plus its spacers, plus a little per
@@ -72,9 +76,24 @@ breadboard bridges on top of a stack.
    then 20×14. A plate that succeeded but needed a jumper also gets one try
    on the next size, and the cheaper layout is kept.
 
-Wires cannot cross: a point carries one net at every level. Only a part body
-bridging over, or a jumper lead, gets one net past another, so the jumper
-count is a property of the PLACEMENT. `scripts/studgrid-metrics.mjs` measures
+A point carries one net at every level, so a bus wire cannot cross anything;
+a bridge wire, a part body or a jumper lead gets one net past another. The
+router considers bus and bridge spans at every level (a bridge costs a little
+more, because it cannot be tapped). Two rules keep bridges from stranding
+anything:
+
+- A bridge passes over points of FINISHED nets only (every terminal placed
+  and joined, and no clip still to come), or over empty points. A stud under
+  a bridge body can never be reached from above.
+- Rarely a later part still lands under a bridge where nothing can reach it.
+  A circuit that then fits no plate is laid out once more with bridges over
+  finished nets only.
+
+The beam also looks ahead: for every part still to come, the nets it shares
+with what is placed must border one common free region of the plate; a
+layout that walls such a part in is charged now, not two parts later.
+
+The jumper count is mostly a property of the PLACEMENT. `scripts/studgrid-metrics.mjs` measures
 it (with tower height, buried parts and time) over a corpus sample; use it to
 judge any change to the costs, not one screenshot.
 
@@ -165,10 +184,18 @@ node scripts/studgrid-equivalence.mjs --examples <brickwright checkout> [--ngspi
 
 ## Next
 
-- Fewer jumpers on large circuits: placement that plans for planarity
-  (a beam on placement alone leaves 30–60 % of corpus circuits with one).
-- Run the conversion off the main thread: the largest corpus circuits take a
-  few seconds, and the Plate view converts synchronously.
+- Large circuits (40+ parts) still need many jumpers and several seconds; a
+  size limit that sends them to the breadboard instead may be the honest
+  answer.
+
+## In the designer
+
+The Plate view converts in a module worker (`studgrid/client.js` +
+`worker.js`), so the page stays live during a multi-second layout. The client
+sends plain parts and nets plus the part sidecars they use (the parts registry
+is filled at runtime on the main thread). Where no worker can run, the same
+conversion runs on the main thread; `data-studgrid-engine` on the panel says
+which one did.
 - Interactive editor view and simulation on the plate (nets are already exact).
 - Behavioural sound modules (melody / siren / sound effects), written from
   public datasheets and with our own tunes.
