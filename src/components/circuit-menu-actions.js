@@ -26,7 +26,7 @@ export function circuitEditorActions({de = false, canEdit, canUndo, canRedo, can
   add('delete', 'Delete selection', 'Auswahl löschen', 'selection', canEdit &&
     (selectedWire ? onRemoveWire : chosen && onRemovePart), () => {
       if (selectedWire) { onRemoveWire(selectedWire); onSelectWire?.(null); }
-      else { ids.forEach(id => onRemovePart(id)); onSelectPart?.(null); }
+      else { onRemovePart(ids.length === 1 ? ids[0] : ids); onSelectPart?.(null); }
     }, 'Delete');
   add('view-fit', 'Fit circuit in view', 'Schaltung einpassen', 'view', fit, fit, 'F');
   add('view-reset', 'Reset zoom and pan', 'Zoom und Ansicht zurücksetzen', 'view', resetView, resetView, '0');

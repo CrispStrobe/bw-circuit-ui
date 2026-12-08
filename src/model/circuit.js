@@ -579,6 +579,29 @@ export class Circuit {
    * @returns {boolean} true if found and removed
    */
   removePart(partId) {
+    if (!this._dropPart(partId)) return false;
+    this._syncNetlist();
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * Remove several parts as ONE undo step (a selection deleted at once): one
+   * netlist rebuild, one history entry, so one Undo brings them all back.
+   * @param {Iterable<string>} partIds
+   * @returns {number} how many were removed
+   */
+  removeParts(partIds) {
+    let removed = 0;
+    for (const id of new Set(partIds)) if (this._dropPart(id)) removed++;
+    if (!removed) return 0;
+    this._syncNetlist();
+    this._saveHistory();
+    return removed;
+  }
+
+  /** Take a part and its wires out, without rebuilding or saving history. */
+  _dropPart(partId) {
     const idx = this.parts.findIndex(p => p.id === partId);
     if (idx === -1) return false;
     this.unseatPart(partId);
@@ -595,8 +618,6 @@ export class Circuit {
     this.wires = this.wires.filter(
       w => w.from.part !== partId && w.to.part !== partId
     );
-    this._syncNetlist();
-    this._saveHistory();
     return true;
   }
 

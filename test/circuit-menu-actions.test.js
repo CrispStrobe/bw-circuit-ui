@@ -75,7 +75,7 @@ test('deleting a wire takes priority and clears the wire selection', () => {
 
 test('deleting selected parts uses real removal then clears part selection', () => {
   const {action, calls} = editor(); action('delete').run();
-  assert.deepEqual(calls, [['onRemovePart', 'a'], ['onRemovePart', 'b'], ['onSelectPart', null]]);
+  assert.deepEqual(calls, [['onRemovePart', ['a', 'b']], ['onSelectPart', null]], 'one call: one undo step');
 });
 
 test('missing callback disables its command without calling a placeholder', () => {

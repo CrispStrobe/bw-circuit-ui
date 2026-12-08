@@ -218,3 +218,17 @@ describe('Circuit undo/redo integration', () => {
     assert.equal(c.parts.length, 3);
   });
 });
+
+describe('deleting a selection', () => {
+  it('is one undo step that brings every part back', () => {
+    resetIds();
+    const c = new Circuit(5);
+    const ids = ['resistor', 'led', 'capacitor'].map((kind, i) => c.addPart(kind, {}, 100 * i, 0).id);
+    const before = c.history._cursor;
+    assert.equal(c.removeParts(ids), 3);
+    assert.equal(c.parts.length, 0);
+    assert.equal(c.history._cursor, before + 1, 'one history entry for the whole selection');
+    assert.ok(c.undo());
+    assert.deepEqual(c.parts.map(p => p.id).sort(), [...ids].sort());
+  });
+});

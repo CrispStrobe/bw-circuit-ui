@@ -5072,7 +5072,7 @@ export function BoardCanvas({
         onRemoveWire(selectedWire);
         onSelectWire(null);
       } else if (selectedParts && selectedParts.size > 0) {
-        for (const id of selectedParts) onRemovePart(id);
+        onRemovePart([...selectedParts]); // one undo step for the whole selection
         onSelectPart(null);
       }
     }

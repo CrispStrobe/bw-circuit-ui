@@ -31,8 +31,9 @@ export function useCircuit(vcc = 5.0) {
     return p;
   }, [circuit, bump]);
 
+  // An array removes a selection as one undo step.
   const removePart = useCallback((partId) => {
-    const ok = circuit.removePart(partId);
+    const ok = Array.isArray(partId) ? circuit.removeParts(partId) > 0 : circuit.removePart(partId);
     if (ok) bump();
     return ok;
   }, [circuit, bump]);
