@@ -39,12 +39,37 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const fmt = (n) => Number(n.toFixed(2));
 const px = (v) => PAD + v * PITCH;
 
-// Circuit labels are often whole phrases ("Multiplier 5 V (49k)"); a plate
-// has room for a short designator, so long labels fall back to the part id.
-const shortLabel = (pc) => {
-  const l = String(pc.label ?? '');
-  return l && l.length <= 7 ? l : String(pc.part).slice(0, 7);
-};
+/**
+ * What a plate prints as its name. A short human label ("r1", "btn1", "TUNE")
+ * is kept. Whole phrases ("Multiplier 5 V (49k)") and generated ids
+ * ("resistor_10", truncated to "resisto") are not names a builder can read,
+ * so those get a designator from OUR part code, numbered per plate: R1, R2,
+ * QN1, LED1.
+ */
+export function designators(pieces) {
+  const out = new Map();
+  const counts = new Map();
+  const generated = /^[a-z]+(?:_[a-z]+)*_\d+$/i;
+  const keep = (pc) => {
+    const l = String(pc.label ?? '').trim();
+    return l && l.length <= 7 && !generated.test(l) ? l : null;
+  };
+  const used = new Set();
+  for (const pc of pieces) if (pc.type === 'part' && keep(pc)) used.add(keep(pc).toUpperCase());
+  for (const pc of pieces) {
+    if (pc.type !== 'part') continue;
+    if (keep(pc)) { out.set(pc.part, keep(pc)); continue; }
+    const code = moduleById(pc.module)?.code ?? 'X';
+    let n = counts.get(code) ?? 0, name;
+    do { n++; name = `${code}${n}`; } while (used.has(name.toUpperCase()));
+    counts.set(code, n);
+    used.add(name.toUpperCase());
+    out.set(pc.part, name);
+  }
+  return out;
+}
+let NAMES = new Map();
+const shortLabel = (pc) => NAMES.get(pc.part) ?? String(pc.part).slice(0, 7);
 
 function valueText(pc) {
   const p = pc.params ?? {};
@@ -269,6 +294,7 @@ function batteryFace(pc, g, out) {
 }
 
 export function renderStudGridSvg(layout) {
+  NAMES = designators(layout.pieces);
   const W = PAD * 2 + (layout.w - 1) * PITCH;
   const H = PAD * 2 + (layout.h - 1) * PITCH;
   const out = [];

@@ -46,12 +46,22 @@ import { placedGeometry, wireModule, WIRE_MAX_STUDS } from './catalogue.js';
 
 export const PLATE_SIZES = [[10, 7], [14, 10], [20, 14]];
 export const LEVELS = 4;
+const EXPANSION_CAP = 6000;
+/**
+ * Parts and rigid wires stop one level below the top. The top level is kept
+ * for jumper ends and clips, so any point a part or wire has capped can still
+ * take a jumper above it. Without the reserve, a piece at level 4 made its
+ * point a dead end nothing could reach, every later join on that net failed,
+ * and circuits that fit easily were refused as "no room" on every plate.
+ */
+const buildLevels = (levels) => Math.max(1, levels - 1);
 
 const COST = {
   wire: 1,
   wireLen: 0.02,
   spacer: 0.35,
   level: 0.15,
+  highWire: 0.8,      // a wire from level 3 up: a tower of wires on wires
   partLevel: 0.4,     // a part one level up (on its wires) is normal...
   highPart: 1.0,      // ...from level 3 up it is a tower: hard to build, hard to read
   coverBody: 0.9,     // a part bridging over another part's body hides it
@@ -60,6 +70,7 @@ const COST = {
   area: 0.006,
 };
 
+const wireLevelCost = (L) => COST.level * (L - 1) + COST.highWire * Math.max(0, L - 2);
 const partLevelCost = (L) => COST.partLevel * (L - 1) + COST.highPart * Math.max(0, L - 2);
 
 /**
@@ -174,39 +185,48 @@ export function routeWires(board, net, from, to) {
     }
     return best * COST.wire;
   };
-  // state = point * (levels + 1) + levelUsedHere (0 = none)
+  // state = point * (levels + 1) + levelUsedHere (0 = none). Typed arrays
+  // indexed by state: this search runs for every candidate placement, and
+  // Maps of small objects made it the hot spot of the whole conversion.
   const S = levels + 1;
-  const g = new Map();
-  const prev = new Map();
+  const N = w * board.h * S;
+  const g = new Float64Array(N).fill(Infinity);
+  const prevS = new Int32Array(N).fill(-1);
+  const prevLen = new Int8Array(N);
+  const prevDir = new Int8Array(N);
+  const closed = new Uint8Array(N);
   const heap = new Heap();
   for (const p of from) {
-    const s = p * S;
-    g.set(s, 0);
-    heap.push(s, h(p));
+    const st = p * S;
+    g[st] = 0;
+    heap.push(st, h(p));
   }
-  const closed = new Set();
+  const top = buildLevels(levels);
   let expansions = 0;
   while (heap.size > 0) {
-    const s = heap.pop();
-    if (closed.has(s)) continue;
-    closed.add(s);
-    if (++expansions > 6000) break;
-    const p = Math.floor(s / S), used = s % S;
+    const st = heap.pop();
+    if (closed[st]) continue;
+    closed[st] = 1;
+    if (++expansions > EXPANSION_CAP) break;
+    const p = Math.floor(st / S), used = st % S;
     // A popped state on a target point is the optimum.
-    if (toSet.has(p) && prev.has(s)) {
+    if (toSet.has(p) && prevS[st] >= 0) {
       const wires = [];
-      let cur = s;
-      while (prev.has(cur)) {
-        const e = prev.get(cur);
-        const sx = Math.min(e.p % w, e.q % w), sy = Math.min(Math.floor(e.p / w), Math.floor(e.q / w));
-        wires.push({ x: sx, y: sy, rot: e.dx !== 0 ? 0 : 1, len: e.len, level: e.L });
-        cur = e.s;
+      let cur = st;
+      while (prevS[cur] >= 0) {
+        const q = Math.floor(cur / S), L = cur % S, len = prevLen[cur];
+        const [dx, dy] = DIRS[prevDir[cur]];
+        const from0 = q - (dx + dy * w) * len;
+        const sx = Math.min(from0 % w, q % w), sy = Math.min(Math.floor(from0 / w), Math.floor(q / w));
+        wires.push({ x: sx, y: sy, rot: dx !== 0 ? 0 : 1, len, level: L });
+        cur = prevS[cur];
       }
-      return { wires: wires.reverse(), cost: g.get(s) };
+      return { wires: wires.reverse(), cost: g[st] };
     }
     const x0 = p % w, y0 = (p - x0) / w;
-    for (const [dx, dy] of DIRS) {
-      for (let L = 1; L <= levels; L++) {
+    for (let d = 0; d < 4; d++) {
+      const [dx, dy] = DIRS[d];
+      for (let L = 1; L <= top; L++) {
         if (L === used) continue;
         if (!board.canSnap(p, L, net)) continue;
         let spacers = board.spacersFor(p, L);
@@ -216,23 +236,15 @@ export function routeWires(board, net, from, to) {
           const q = board.idx(x, y);
           if (!board.canSnap(q, L, net)) break; // a longer wire would cover q too
           spacers += board.spacersFor(q, L);
-          const step = COST.wire + COST.wireLen * len + COST.spacer * spacers + COST.level * (L - 1);
+          const step = COST.wire + COST.wireLen * len + COST.spacer * spacers + wireLevelCost(L);
           const ns = q * S + L;
-          const ng = g.get(s) + step;
-          if (toSet.has(q)) {
-            // Reaching the target ends the route; record and finish lazily so a
-            // cheaper arrival found later in this expansion still wins.
-            if (!g.has(ns) || ng < g.get(ns)) {
-              g.set(ns, ng);
-              prev.set(ns, { s, p, q, L, len, dx, dy });
-              heap.push(ns, ng);
-            }
-            continue;
-          }
-          if (!g.has(ns) || ng < g.get(ns)) {
-            g.set(ns, ng);
-            prev.set(ns, { s, p, q, L, len, dx, dy });
-            heap.push(ns, ng + h(q));
+          const ng = g[st] + step;
+          if (ng < g[ns]) {
+            g[ns] = ng;
+            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d;
+            // Reaching a target ends the route; it is finished lazily, so a
+            // cheaper arrival found later still wins.
+            heap.push(ns, toSet.has(q) ? ng : ng + h(q));
           }
         }
       }
@@ -378,7 +390,7 @@ function stateCost(state) {
   let c = 0;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const pc of state.pieces) {
-    if (pc.type === 'wire') c += COST.wire + COST.level * (pc.level - 1);
+    if (pc.type === 'wire') c += COST.wire + wireLevelCost(pc.level);
     else if (pc.type === 'jumper') c += COST.jumper;
     else if (pc.type === 'part') c += partLevelCost(pc.level) + (pc.cover ?? 0);
     const pts = pc.type === 'jumper' ? pc.ends : (pc.geom?.snaps ?? []);
@@ -472,17 +484,23 @@ function cloneState(state) {
  */
 export function layoutStudGrid(netlist, opts = {}) {
   const sizes = opts.sizes ?? PLATE_SIZES;
-  const beam = opts.beam ?? 6;
-  const tries = opts.candidates ?? 10;
+  const beam = opts.beam ?? 12;
+  const tries = opts.candidates ?? 6;
   const levels = opts.levels ?? LEVELS;
   const order = placementOrder(netlist.modules);
   let lastReason = 'no plate size fits';
+  let best = null;
   for (const [w, h] of sizes) {
     const r = searchOnPlate(netlist, order, w, h, levels, beam, tries);
-    if (r.ok) return r;
-    lastReason = r.reason;
+    if (!r.ok) { lastReason = r.reason; if (best) return best; continue; }
+    if (best) return r.cost < best.cost ? r : best;
+    // A clean plate is kept. One with jumpers or a four-high tower was
+    // squeezed: give it ONE try on the next size and keep the cheaper.
+    const squeezed = r.pieces.some(pc => pc.type === 'jumper' || (pc.level ?? 1) >= 4);
+    if (!squeezed || opts.noRetry) return r;
+    best = r;
   }
-  return { ok: false, reason: lastReason };
+  return best ?? { ok: false, reason: lastReason };
 }
 
 function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
@@ -501,7 +519,8 @@ function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             const geom = placedGeometry(m.mod, x, y, rot);
-            for (let level = 1; level <= levels; level++) {
+            // The top level is kept for jumper ends and clips (see BUILD_LEVELS).
+            for (let level = 1; level <= buildLevels(levels); level++) {
               if (!fits(state.board, geom, level, (t) => m.terminals[t])) continue;
               cands.push({ x, y, rot, level, s: quickScore(state.board, state.pieces, geom, level, m.terminals, remaining) });
             }

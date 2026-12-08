@@ -28,7 +28,7 @@ written from datasheets and measurements are fine.
 | parts | `extract.js` | Maps each part to a plate module, a clip-on instrument, or a breadboard bridge. Merges `vcc`/`gnd` posts into one supply and one ground node, and adds a battery module for them. |
 | layout | `layout.js` | Beam search over placements, A* wire routing, clips. |
 | verify | `verify.js` | Independent judge: rebuilds every cell and net from the piece list. |
-| preview | `svg.js` | Deterministic top-down SVG (placeholder faces). |
+| preview | `svg.js` | Deterministic top-down SVG: each piece a rimmed plate with its schematic symbol printed on it. |
 
 ### Physical rules (`board.js`, re-checked by `verify.js`)
 
@@ -52,21 +52,31 @@ breadboard bridges on top of a stack.
 
 1. **Order:** the supply first, then repeatedly the part that shares the most
    nets with parts already placed.
-2. **Beam search** (width 6): for every layout in the beam, all legal
+2. **Beam search** (width 12): for every layout in the beam, all legal
    placements of the next part are enumerated (point × rotation × level).
    Each gets a cheap score: stacking onto its own net is a bonus, the distance
    to each net's existing points is a cost, and so is crowding a terminal
-   whose net still has parts to come. The best 10 are then placed for real,
+   whose net still has parts to come. The best 6 are then placed for real,
    their joins routed, and the whole layout re-costed.
 3. **Routing:** A* over (point, level used there). One move lays one straight
    wire at one level. It costs one piece, plus its spacers, plus a little per
-   level. The heuristic is a lower bound on the wire count. A jumper lead is
+   level, and steeply more from level 3 up (towers of wires on wires are hard
+   to build and hide the parts). Parts and rigid wires use levels 1–3 only:
+   level 4 is kept for jumper ends and clips, so a point a piece has capped
+   can always still take a jumper. The heuristic is a lower bound on the wire count. A jumper lead is
    the fallback, and it is priced high enough that it only appears when the
    plate is truly blocked.
 4. **Clips:** each clip goes on top of a stud of its net. If every such stud is
    covered, a wire runs out to an open point and the clip goes there.
 5. If the beam dies, the search retries on the next plate size: 10×7, 14×10,
-   then 20×14.
+   then 20×14. A plate that succeeded but needed a jumper also gets one try
+   on the next size, and the cheaper layout is kept.
+
+Wires cannot cross: a point carries one net at every level. Only a part body
+bridging over, or a jumper lead, gets one net past another, so the jumper
+count is a property of the PLACEMENT. `scripts/studgrid-metrics.mjs` measures
+it (with tower height, buried parts and time) over a corpus sample; use it to
+judge any change to the costs, not one screenshot.
 
 Same circuit, same layout: every tie-break is explicit.
 
@@ -98,6 +108,29 @@ node scripts/studgrid-convert.mjs --circuit <circuit.json> --out DIR
 node scripts/studgrid-convert.mjs --examples <brickwright checkout> --out DIR
 EXAMPLES_DIR=<brickwright checkout> node --test test/studgrid.test.js
 ```
+
+### Supplies (ruling 2026-12-08)
+
+A plate uses supplies a builder can buy. 1.5, 3, 4.5 and 6 V are AA packs
+(1–4 cells), 9 V is a 9 V block, and 5 V is a USB supply module. Any other
+voltage runs on the NEAREST pack: 3.3 V on 2×AA, 12 V on the 9 V block. That
+change is never silent: it is listed in `netlist.voltageChanges`, printed on
+the pack ("circuit: 3.3 V") and shown in the Plate view. The round trip and
+the equivalence check use the plate's voltages, so a plate still compares
+cleanly with its original; the effect of the change itself shows in
+`supplySwap`.
+
+### Preview
+
+Every piece is a plate in its category colour with a light rim, metal snaps
+exactly over the plate's holes, and the part's standard symbol printed in
+white, with traces from the symbol's leads out to its snaps. The symbol is the
+Schematic view's own (`schematic-symbols.js` `shapeFor`), fitted to the snaps
+by a similarity transform, so plate and schematic always show the same symbol.
+Snaps are drawn at their grid point at every level: height shows only as
+shadow depth and a "▴n" tag. Names are short human labels where the circuit
+has them ("r1", "TUNE") and designators from our part codes otherwise (R2,
+QN1). Own colours and codes throughout; no other kit's markings.
 
 ## Checking a plate with the circuit tools
 
@@ -132,7 +165,10 @@ node scripts/studgrid-equivalence.mjs --examples <brickwright checkout> [--ngspi
 
 ## Next
 
-- Faces: one per catalogue module (`allModules()` lists them), in our own style.
+- Fewer jumpers on large circuits: placement that plans for planarity
+  (a beam on placement alone leaves 30–60 % of corpus circuits with one).
+- Run the conversion off the main thread: the largest corpus circuits take a
+  few seconds, and the Plate view converts synchronously.
 - Interactive editor view and simulation on the plate (nets are already exact).
 - Behavioural sound modules (melody / siren / sound effects), written from
   public datasheets and with our own tunes.

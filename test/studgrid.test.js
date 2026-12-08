@@ -123,6 +123,17 @@ test('preview: every drawn snap sits exactly over a plate hole, at every level',
 // Ruling 2026-12-08: a supply is something a builder can buy. Exact pack
 // voltages stay, 5 V is a USB supply module, anything else runs on the
 // nearest pack and the change is reported, never silent.
+// Level 4 is kept for jumper ends and clips. A part or rigid wire there made
+// its point a dead end nothing could reach, and circuits that fit easily were
+// refused as "no room" on every plate size (lab-shunt-gates, among others).
+test('layout: parts and rigid wires stay below the top level', () => {
+  const r = convertToStudGrid(...Object.values(fixtureCircuit('studgrid-npn-switch.json')));
+  assert.equal(r.ok, true, r.reasons.join('; '));
+  for (const pc of r.layout.pieces) {
+    if (pc.type === 'part' || pc.type === 'wire') assert.ok(pc.level < r.layout.levels, `${pc.part ?? pc.module} at level ${pc.level}`);
+  }
+});
+
 test('supplies: real packs, USB for 5 V, nearest pack otherwise and reported', () => {
   const run = (volts) => {
     const { parts, nets } = ledLoop();
