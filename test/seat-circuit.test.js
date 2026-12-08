@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { registerSidecar } from '../src/model/parts-registry.js';
-import { autoSeatCircuit } from '../src/model/auto-seat.js';
+import { autoSeatCircuit } from '../src/model/seat-circuit.js';
 import { Circuit } from '../src/model/circuit.js';
 
 for (const f of readdirSync(new URL('../src/parts-data/', import.meta.url))) {

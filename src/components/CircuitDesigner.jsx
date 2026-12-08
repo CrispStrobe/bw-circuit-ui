@@ -85,11 +85,12 @@ import { cardiacDemoCircuit } from '../model/cardiac-demo.js';
 import { Kim1Panel } from './Kim1Panel.jsx';
 import { KIM1_KIND, saveKim1Program } from '../model/kim1-controls.js';
 import { kim1DemoCircuit } from '../model/kim1-demo.js';
-import { MICROTRONIC_KIND, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
+import { MICROTRONIC_KIND, microtronicControl, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
 import { microtronicDemoCircuit } from '../model/microtronic-demo.js';
 import { getEngine } from '../engine.js';
 import { FOOTPRINTS as BB_FOOTPRINTS, computeLeadMap } from '../model/footprints.js';
 import { breadboardFootprintForPart } from '../model/carriers.js';
+import { freeSeatHole } from '../model/auto-seat.js';
 import { buildSeatedFromDeclarations, makeCodeBoardFor } from '../model/infer-seated.js';
 import { isEsp32S040Device } from '../model/esp32-s040-face.js';
 import { runDrc } from '../model/drc.js';
@@ -272,6 +273,20 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     });
     setSelectedWire(null);
   }, []);
+  // The mode is the power switch (owner, 2026-12-08): SIM powers the board,
+  // Build switches it off. Leaving SIM goes through setPower(false), whose
+  // bw-power-off ends anything still running; the first Build on load is
+  // silent, so opening a circuit stops nothing.
+  const powerSynced = useRef(false);
+  useEffect(() => {
+    const on = mode === 'simulate';
+    if (!powerSynced.current) {
+      powerSynced.current = true;
+      if (circuit.powered !== on) { circuit.setPower(on); }
+      return;
+    }
+    if (circuit.powered !== on) setPower(on);
+  }, [mode, circuit, setPower]);
   const lastRunToken = useRef(0);
   const lastStopToken = useRef(0);
   useEffect(() => {
@@ -307,10 +322,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // Owner requirement: every fresh designer prioritizes bench space. A
   // debugger or lesson/bench context may explicitly demand Instruments;
   // simulation opens the column at the moment it is used.
-  const [rightOpen, setRightOpen] = useState(!!debuggerOn || !!benchOpen);
+  // Owner, 2026-12-08: loading an example HIDES the instruments; nothing
+  // opens them on its own except a debugger docked into the column (it lives
+  // there). Benches, trainers and retro CPUs no longer pull the column open;
+  // the ‹ toggle does, when the user wants it.
+  const [rightOpen, setRightOpen] = useState(!!debuggerOn);
+  const debuggerOnRef = useRef(!!debuggerOn);
+  debuggerOnRef.current = !!debuggerOn;
   useEffect(() => {
-    if (debuggerOn || benchOpen) setRightOpen(true);
-  }, [debuggerOn, benchOpen]);
+    if (debuggerOn) setRightOpen(true);
+  }, [debuggerOn]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
   });
@@ -348,21 +369,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const cardiacs = parts.filter(p => p.kind === CARDIAC_KIND);
   const trainerIds = [...(microtronicInstruments ? microtronics : []), ...kim1s, ...cardiacs].map(p => p.id).join('\0');
   useEffect(() => {
-    if (trainerIds) setRightOpen(true);
-  }, [trainerIds]);
-  useEffect(() => {
     // The six-column keypad needs the phone's instrument width. A palette
     // opened on desktop must not consume half that width after rotation.
     if (trainerIds && rightOpen && narrowScreen) setSelectorsOpen(false);
   }, [trainerIds, rightOpen, narrowScreen]);
   const hasRetroCpu = hasCp1 || parts.some(p => p.kind === 'w65c02' || p.kind === 'z80'
     || p.kind === 'i8086' || p.kind === '8086' || p.kind === 'i8088' || p.kind === '8088');
-  useEffect(() => {
-    // Machine-class examples need Build Machine and their program loader,
-    // both of which live in Instruments. This is a contextual exception to
-    // the owner default; an empty or ordinary Circuit Designer stays closed.
-    if (hasRetroCpu) setRightOpen(true);
-  }, [hasRetroCpu]);
 
   // Build Machine action: run the extractor, show result, boot on success.
   // Extractors come from the engine (injected via setEngine) or via the
@@ -669,12 +681,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       // again — on the mode change, or on the external board's release.
       const live = liveRef.current;
       simClock.current?.pause(); // discard any target from the previous run
+      // SIM is the power: switch it on before arming, so the program's first
+      // write lands on a powered board (the mode effect follows after render).
+      if (live.circuit && !live.circuit.powered) live.circuit.setPower(true);
       if (greenFlagArmsOwnBoard({ ownBoard: live.board, externalBoard: live.externalBoard })) {
         const armed = armBoardForRun({ board: live.board, parts: live.parts, wires: live.wires, setPin: live.setPin });
         runArmedRef.current = live.mode === 'simulate' && !live.externalBoard ? null : { board: live.board, armed };
       }
+      // A run switches to SIM but leaves the instruments as the user left
+      // them: a collapsed column stays collapsed (owner, 2026-12-08).
       setMode('simulate');
-      setRightOpen(true);
       simPausedRef.current = false;
       setSimPaused(false);
       if (simClock.current?.restartAfterError()) setSimClockError(null);
@@ -739,7 +755,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // What the green-flag handler (above) reads synchronously, and the run it
   // already armed — consumed by the next run of the effect below.
   const liveRef = useRef({});
-  liveRef.current = { board: circuit.board, parts, wires, setPin, externalBoard, mode };
+  liveRef.current = { board: circuit.board, circuit, parts, wires, setPin, externalBoard, mode };
   const runArmedRef = useRef(null);
   // Whether the previous run of the effect below had an external board: its
   // release is a hand-back mid-run, not a fresh start (designerClockPlan).
@@ -1109,7 +1125,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       runArmedRef.current = {board: circuit.board, armed: classifyRunPins({parts, wires})};
     }
     setMode('simulate');
-    if (microtronicInstruments || !microtronics.length) setRightOpen(true);
     simPausedRef.current = false;
     setSimPaused(false);
     if (!externalBoard) simClock.current?.wake();
@@ -1131,6 +1146,11 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       if (typeof detail.program === 'string') handleMicrotronicProgram(detail.partId, detail.program);
       if (detail.executionMode) handleMicrotronicExecutionMode(detail.partId, detail.executionMode);
       if (detail.run) handleTrainerRun();
+      // HALT on the Microtronic ends the circuit run: back to Build.
+      if (detail.halt) {
+        simClock.current?.pause();
+        setMode('build');
+      }
     };
     window.addEventListener('bw-microtronic-control', handle);
     return () => window.removeEventListener('bw-microtronic-control', handle);
@@ -1338,6 +1358,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // The shared loader owns both precedence and persistence. Do not re-arm
     // a stale marker after a rejected file or a failed storage write.
     if (!loaded) return;
+    // A loaded example starts with the instruments hidden (owner, 2026-12-08),
+    // unless the debugger is docked into that column.
+    if (!debuggerOnRef.current) setRightOpen(false);
     // Auto-seat: if a breadboard and an unseated MCU-class part both exist,
     // seat the MCU onto the breadboard. Many legacy examples ship the MCU
     // floating off the breadboard; this is the leveraged fix rather than
@@ -1347,8 +1370,15 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       const bb = circuit.parts.find(p => p.kind === 'breadboard');
       const unseatMcu = circuit.parts.find(p => mcuKinds.has(p.kind) && !p.seat);
       const footprint = breadboardFootprintForPart(unseatMcu, BB_FOOTPRINTS);
-      if (bb && unseatMcu && footprint) {
-        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, 'e1'));
+      // Only into columns nothing else uses (model/auto-seat.js): the
+      // board's own parts keep their strips, and a full board leaves the
+      // MCU where the file put it.
+      const board = bb && circuit.breadboards?.get(bb.id);
+      const landing = (circuit.wires || []).flatMap(w => [w.from, w.to])
+        .filter(end => end && typeof end === 'object' && end.board === bb?.id).map(end => end.hole);
+      const ref = bb && unseatMcu && footprint ? freeSeatHole(board, footprint, { extraHoles: landing }) : null;
+      if (ref) {
+        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, ref));
       }
     } catch { /* seating failed — leave as-is */ }
     if (circuitData.bootWiredExample && onWiredBootReady) {
@@ -1433,7 +1463,19 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const drcWarningsMemo = React.useMemo(() => {
     try {
-      const drc = runDrc(circuit, circuit.board);
+      // Build is unpowered (the mode is the power switch), but Circuit Check
+      // reads a powered board: check a powered copy, settled like the DRC
+      // tests settle theirs, instead of reporting nothing while editing.
+      let drc;
+      if (circuit.board?.powered) drc = runDrc(circuit, circuit.board);
+      else {
+        try {
+          const copy = Circuit.fromJSON(circuit.toJSON());
+          copy.setPower(true);
+          copy.advanceTo(25_000_000n);
+          drc = runDrc(copy, copy.board);
+        } catch { drc = []; }
+      }
       if (circuit.netlistError) {
         drc.unshift({
           severity: 'error',
@@ -1710,11 +1752,27 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           mode={mode}
           onModeChange={nextMode => {
             setMode(nextMode);
-            // Simulation controls live in the instrument column. Selecting
-            // Sim must reveal that column even in the compact embedded view;
-            // otherwise the mode changes but its controls are unreachable.
+            // Switching SIM on leaves the instrument column as the user left
+            // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
+            // SIM runs a Microtronic's program too, and leaving SIM halts it
+            // (owner, 2026-12-08): pressing its RUN / HALT keeps the
+            // Controller's Busch panel and the circuit in step.
+            const pressMicrotronics = verb => {
+              for (const part of microtronics) {
+                const running = Boolean(activeBoard?.getDeviceState?.(part.id)?.running);
+                if (verb === 'run' ? running : !running) continue;
+                try {
+                  microtronicControl({ board: activeBoard, part, verb,
+                    onProgramChange: (id, source) => handleMicrotronicProgram(id, source) });
+                } catch { /* the panel reports device refusals */ }
+              }
+            };
+            // Power on first: the mode effect runs after this render, and a
+            // Microtronic refuses RUN on an unpowered board.
+            if (nextMode === 'simulate' && !circuit.powered) circuit.setPower(true);
+            if (nextMode === 'simulate') pressMicrotronics('run');
+            else if (mode === 'simulate') pressMicrotronics('halt');
             if (nextMode === 'simulate') {
-              setRightOpen(true);
               // SIM runs the authored MCU program as well as the circuit.
               if (onSimulationStart) onSimulationStart();
             } else if (mode === 'simulate') {
@@ -1750,7 +1808,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onNudgePart={handleNudgePart}
           onNudgeSeated={(id, dcol, drow) => {
             const before = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
-            nudgeSeated(id, dcol, drow);
+            // An occupied spot (a jumper end, another part's leg) is skipped:
+            // the part goes on to the next free position in that direction,
+            // up to the board's edge, instead of refusing the key outright
+            // (owner, 2026-12-08: "not even per arrow keys").
+            for (let k = 1; k <= 63; k++) {
+              if (circuit.nudgeSeated(id, dcol * k, drow * k)) break;
+              const probe = circuit.parts.find(q => q.id === id);
+              if (!probe?.seat) break;
+            }
+            nudgeSeated(id, 0, 0);
             const after = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
             if (before && after && JSON.stringify(before) === JSON.stringify(after)) {
               // Refused for a reason the user cannot see: the target holes are
@@ -1955,7 +2022,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         {microtronicInstruments && microtronics.map(part => <MicrotronicPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleMicrotronicProgram}
           onExecutionModeChange={handleMicrotronicExecutionMode}
-          onRunClock={handleTrainerRun} onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
+          onRunClock={handleTrainerRun} onHaltClock={() => { simClock.current?.pause(); setMode('build'); }}
+          onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
         {cardiacs.map(part => <CardiacPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleCardiacProgram}
           onRunClock={handleTrainerRun} onControlSettling={requestControlSettling}

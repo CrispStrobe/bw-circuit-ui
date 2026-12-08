@@ -80,7 +80,7 @@ export function useEditorMenuActions(actions, publish) {
 
 /** A viewport-bounded popup, independent of the canvas overflow and key bindings. */
 let nextMenuId = 0;
-export function CircuitMenuPopup({open, onOpenChange, lang, children, ...panelAttributes}) {
+export function CircuitMenuPopup({open, onOpenChange, lang, children, trigger = null, label: customLabel = null, ...panelAttributes}) {
   const anchor = React.useRef(null);
   const panel = React.useRef(null);
   const [position, setPosition] = React.useState({left: 8, top: 8, maxHeight: '70vh'});
@@ -120,18 +120,18 @@ export function CircuitMenuPopup({open, onOpenChange, lang, children, ...panelAt
       window.removeEventListener('scroll', place, true);
     };
   }, [open, close]);
-  const label = /^de/i.test(lang) ? 'Weitere Schaltungsaktionen' : 'More circuit controls';
+  const label = customLabel || (/^de/i.test(lang) ? 'Weitere Schaltungsaktionen' : 'More circuit controls');
   const menuId = React.useRef(null);
   if (menuId.current === null) menuId.current = `circuit-menu-${++nextMenuId}`;
   const id = menuId.current;
-  return <div data-toolbar-more><CircuitMenuStyles />
+  return <div data-toolbar-more={trigger ? undefined : ''} data-toolbar-compact-group={trigger ? '' : undefined}><CircuitMenuStyles />
     <button ref={anchor} type="button" className="circuit-menu-trigger" title={label} aria-label={label}
       aria-haspopup="dialog" aria-controls={open ? id : undefined} aria-expanded={open}
       onClick={() => onOpenChange(!open)} onKeyDown={event => {
         if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); event.stopPropagation(); onOpenChange(true); }
-      }}><CircuitMenuIcon name="more" /></button>
+      }}>{trigger || <CircuitMenuIcon name="more" />}</button>
     {open ? ReactDOM.createPortal(<div {...panelAttributes} ref={panel} id={id} role="dialog" tabIndex={-1}
-      aria-label={label} className="circuit-menu-popup" data-toolbar-more-menu style={position}
+      aria-label={label} className="circuit-menu-popup" data-toolbar-more-menu={trigger ? undefined : ''} style={position}
       onKeyDown={event => { event.stopPropagation(); navigateCircuitMenu(event, panel.current, () => close(true)); }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       {children}

@@ -12,7 +12,7 @@ const breadboardSource = readFileSync(new URL('../src/components/BreadboardView.
 const designerSource = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
 const boardHookSource = readFileSync(new URL('../src/hooks/useBoard.js', import.meta.url), 'utf8');
 const paletteSource = readFileSync(new URL('../src/components/PartPalette.jsx', import.meta.url), 'utf8');
-const seatGeneratorSource = readFileSync(new URL('../src/model/auto-seat.js', import.meta.url), 'utf8');
+const seatGeneratorSource = readFileSync(new URL('../src/model/seat-circuit.js', import.meta.url), 'utf8');
 
 test('successful file loads clear starter annotations on both netlist paths', () => {
   const handler = /const handleLoad = useCallback\(\(data, \{ fileAuthority = true \} = \{\}\) => \{([\s\S]*?)\}, \[circuit, replaceMachineResult\]\);/.exec(designerSource);
@@ -204,10 +204,14 @@ test('74C922 is placeable and its generic DIP face is browser-addressable', () =
     'generic sidecar-backed DIP faces expose the same stable marker as dedicated faces');
 });
 
-test('owner default keeps instruments collapsed unless debugger or bench needs them', () => {
-  assert.match(designerSource, /useState\(!!debuggerOn \|\| !!benchOpen\)/);
-  assert.match(designerSource, /if \(debuggerOn \|\| benchOpen\) setRightOpen\(true\)/);
-  assert.match(designerSource, /if \(hasRetroCpu\) setRightOpen\(true\)/);
+test('loading an example hides the instruments; only a docked debugger opens them', () => {
+  // Owner, 2026-12-08: benches, trainers and retro CPUs no longer pull the
+  // column open; a loaded example starts with it hidden.
+  assert.match(designerSource, /useState\(!!debuggerOn\)/);
+  assert.match(designerSource, /if \(debuggerOn\) setRightOpen\(true\)/);
+  assert.doesNotMatch(designerSource, /if \(hasRetroCpu\) setRightOpen\(true\)/);
+  assert.doesNotMatch(designerSource, /if \(trainerIds\) setRightOpen\(true\)/);
+  assert.match(designerSource, /if \(!loaded\) return;[\s\S]{0,200}if \(!debuggerOnRef\.current\) setRightOpen\(false\)/);
 });
 
 test('performance attribution stays optional and labels canvas update sources', () => {

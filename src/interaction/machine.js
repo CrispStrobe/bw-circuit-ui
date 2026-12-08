@@ -161,8 +161,14 @@ export class InteractionMachine {
       }
     }
 
-    // Terminals win over part bodies: they are smaller and on top.
-    const terminal = this.hit.terminalAt(wx, wy, this.worldDistance(TERMINAL_RADIUS_PX));
+    // Terminals win over part bodies: they are smaller and on top. EXCEPT
+    // a seated part's own legs under its own body: its terminals ARE its
+    // holes, and on an LED or resistor nearly the whole body lies within the
+    // terminal radius, so pressing the part to move it started a wire instead
+    // and the part moved only when grabbed at just the right spot (owner,
+    // 2026-12-08). A wire to that strip starts from any free hole of it.
+    let terminal = this.hit.terminalAt(wx, wy, this.worldDistance(TERMINAL_RADIUS_PX));
+    if (terminal && this.hit.isSeated?.(terminal.partId) && this.hit.partAt(wx, wy) === terminal.partId) terminal = null;
     if (terminal) {
       this.state = 'wiring';
       this._gesture = { from: terminal, startX: wx, startY: wy, moved: false };

@@ -2569,7 +2569,7 @@ function jumperHitPoints(bb, a, b, index) {
   return [a, { x: a.x, y: laneY }, { x: b.x, y: laneY }, b];
 }
 
-function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, onHoverNet, pinnedNet, supplyVolts = 5, nodeVoltages, voltageMode, onUpdateWire, screenToCanvas, setDraggingWaypoint }) {
+function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, onHoverNet, pinnedNet, supplyVolts = 5, nodeVoltages, voltageMode, flowing = false, onUpdateWire, screenToCanvas, setDraggingWaypoint }) {
   // Group wires by net to find all terminals in each net
   const netTerminals = new Map();
   for (const w of wires) {
@@ -2792,8 +2792,10 @@ function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, 
             }}
           />
         ))}
-        {/* Animated current-flow dots along the wire */}
-        {nodeVoltages && (() => {
+        {/* Animated current-flow dots along the wire: SIM mode only. A powered
+            board has voltages in Build mode too, and moving dots there read
+            as a running circuit (owner, 2026-12-08). */}
+        {flowing && nodeVoltages && (() => {
           const v = nodeVoltages?.[wire.netId];
           if (v == null) return null;
           const len = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
@@ -4166,13 +4168,31 @@ export function BoardCanvas({
   // (Build/Sim, Power, status, Undo/Redo, ⋯) always stay on the one row.
   const toolbarRef = React.useRef(null);
   const [toolbarCramped, setToolbarCramped] = useState(false);
+  // Between roomy and cramped, the panel and view groups shrink to one
+  // dropdown each instead of four and three buttons (owner, 2026-12-08).
+  // Measured by what overflows: compact once the row scrolls, roomy again
+  // once the toolbar is as wide as the full row needed.
+  const toolbarScrollRef = React.useRef(null);
+  const [toolbarCompact, setToolbarCompact] = useState(false);
+  const [panelMenuOpen, setPanelMenuOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const toolbarCompactRef = React.useRef({ on: false, need: 0 });
+  const fitToolbar = React.useCallback(() => {
+    const el = toolbarRef.current; const row = toolbarScrollRef.current;
+    if (!el || !row) return;
+    const width = el.clientWidth || 0; const state = toolbarCompactRef.current;
+    const over = row.scrollWidth - row.clientWidth;
+    if (!state.on && over > 1) { state.on = true; state.need = width + over; setToolbarCompact(true); }
+    else if (state.on && width >= state.need) { state.on = false; setToolbarCompact(false); }
+  }, []);
+  React.useLayoutEffect(() => { fitToolbar(); });
   React.useEffect(() => {
     const el = toolbarRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setToolbarCramped((el.clientWidth || 999) < 560));
+      frame = requestAnimationFrame(() => { setToolbarCramped((el.clientWidth || 999) < 560); fitToolbar(); });
     };
     const ro = new ResizeObserver(update);
     ro.observe(el); update();
@@ -4314,6 +4334,8 @@ export function BoardCanvas({
   // nothing. Now the container captures every pointer, hits are pure math on
   // model data (src/interaction/), and the visual layers are inert.
   const partsRef = useRef(parts); partsRef.current = parts;
+  // Per-part running position of the drag in progress (see moveSelection).
+  const dragLiveRef = useRef(new Map());
   const wiresRef = useRef(wires); wiresRef.current = wires;
   const selectedPartsRef = useRef(null); selectedPartsRef.current = selectedParts || new Set();
   const apiRef = useRef({});
@@ -4349,6 +4371,7 @@ export function BoardCanvas({
       }),
       (part) => part.terminals.map(t => ({ terminal: t, ...terminalPos(part, t) }))
     );
+    hit.isSeated = (partId) => !!partsRef.current.find(q => q.id === partId)?.seat;
     // Jumper wires participate in wireAt via their arc endpoints.
     const baseWireAt = hit.wireAt;
     hit.wireAt = (wx, wy, radius) => {
@@ -4442,17 +4465,42 @@ export function BoardCanvas({
       moveSelection: (dx, dy) => {
         const api = apiRef.current;
         const ids = [...selectedPartsRef.current];
+        // The drag keeps its OWN running position per part. partsRef only
+        // refreshes when the canvas re-renders, and a drag does not re-render
+        // it on every move, so "partsRef x + this step" restarted every step
+        // from where the drag began: a seated part jumped one step out of its
+        // holes and stayed there, and the drop re-seated it next to where it
+        // started (owner, 2026-12-08: parts would not move on a breadboard).
+        const live = dragLiveRef.current;
         for (const id of ids) {
           const pp = partsRef.current.find(q => q.id === id);
           if (!pp) continue;
-          // A seated part leaves its holes the moment a real drag starts —
-          // the body follows the pointer, and the drop decides where it
-          // lives next (endMove re-seats or keeps it free).
-          if (pp.seat && api.onUnseatPart) api.onUnseatPart(id);
-          api.onMovePart(id, pp.x + dx, pp.y + dy);
+          let at = live.get(id);
+          if (!at) {
+            // The reference leg's REAL position at the start: for a seated part
+            // that is its hole, which the free-part offset table does not
+            // reproduce (a seated LED's body sits between holes 14 px apart,
+            // a free one's legs are 40 px apart), so the drop landed a column
+            // off. Carried along with the drag, the leg ends where the user
+            // put it.
+            const fpStart = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
+            const ref = fpStart?.refTerminal;
+            const seatedLeg = ref && pp._seatTerminals?.[ref];
+            at = { x: pp.x, y: pp.y,
+              legDx: seatedLeg ? seatedLeg.x - pp.x : null, legDy: seatedLeg ? seatedLeg.y - pp.y : null };
+            live.set(id, at);
+            // A seated part leaves its holes the moment a real drag starts —
+            // the body follows the pointer, and the drop decides where it
+            // lives next (endMove re-seats or keeps it free).
+            if (pp.seat && api.onUnseatPart) api.onUnseatPart(id);
+          }
+          at.x += dx; at.y += dy;
+          api.onMovePart(id, at.x, at.y);
         }
         if (ids.length === 1) {
-          const pp = partsRef.current.find(q => q.id === ids[0]);
+          const pp0 = partsRef.current.find(q => q.id === ids[0]);
+          const at0 = live.get(ids[0]);
+          const pp = pp0 && at0 ? { ...pp0, x: at0.x, y: at0.y, seat: undefined, _legDx: at0.legDx, _legDy: at0.legDy } : pp0;
           if (pp) {
             const snap = findSnapTarget(pp, partsRef.current, wiresRef.current);
             setSnapTarget(snap && snap.autoWire ? snap : null);
@@ -4463,7 +4511,7 @@ export function BoardCanvas({
             // drop does.
             if (pp.kind !== 'breadboard') {
               const fp = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
-              const anchor = fp && terminalOffsetsForPart(pp)[fp.refTerminal];
+              const anchor = fp && (pp._legDx != null ? { dx: pp._legDx, dy: pp._legDy } : terminalOffsetsForPart(pp)[fp.refTerminal]);
               const sg = snapGhost({ kind: pp.kind, x: pp.x, y: pp.y, anchorDx: anchor?.dx || 0, anchorDy: anchor?.dy || 0 }, partsRef.current);
               let g = sg.snapped ? ghostWithLegs(sg) : null;
               // Loose fallback: seatSnapHole finds the nearest valid seat
@@ -4492,11 +4540,16 @@ export function BoardCanvas({
         // The DROP decides where a part lives: over a board lattice it seats
         // (legs into holes, strips conduct); anywhere else it unseats and
         // takes the 20 px grid. Live drag stays free-moving.
+        const live = dragLiveRef.current;
         for (const id of selectedPartsRef.current) {
-          const pp = partsRef.current.find(q => q.id === id);
-          if (!pp) continue;
+          const pp0 = partsRef.current.find(q => q.id === id);
+          if (!pp0) continue;
+          // Where the drag left the part (see moveSelection), not where the
+          // last render saw it.
+          const at = live.get(id);
+          const pp = at ? { ...pp0, x: at.x, y: at.y, seat: undefined, _legDx: at.legDx, _legDy: at.legDy } : pp0;
           const fp = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
-          const anchor = fp && terminalOffsetsForPart(pp)[fp.refTerminal];
+          const anchor = fp && (pp._legDx != null ? { dx: pp._legDx, dy: pp._legDy } : terminalOffsetsForPart(pp)[fp.refTerminal]);
           const s = snapGhost({ kind: pp.kind, x: pp.x, y: pp.y, anchorDx: anchor?.dx || 0, anchorDy: anchor?.dy || 0 }, partsRef.current);
           if (s.snapped && api.onSeatPart && api.onSeatPart(id, s.boardId, s.hole)) {
             api.onMovePart(id, s.x, s.y);
@@ -4531,6 +4584,7 @@ export function BoardCanvas({
           return null;
         });
         setDragLegs(null);
+        live.clear();
         if (api.onSaveHistory) api.onSaveHistory();
       },
       createWire: (from, to) => { apiRef.current.onAddWire(from.partId, from.terminal, to.partId, to.terminal); },
@@ -5184,7 +5238,7 @@ export function BoardCanvas({
         flexWrap: 'nowrap',
         overflow: 'hidden', width: '100%', boxSizing: 'border-box', flexShrink: 0,
       }}>
-        <div data-circuit-toolbar-scroll role="group" aria-label={t('toolbarLabel', lang)}
+        <div ref={toolbarScrollRef} data-circuit-toolbar-scroll role="group" aria-label={t('toolbarLabel', lang)}
           onFocus={(event) => {
             // Keep a focused control fully in view (keyboard users tab along the row).
             const box = event.currentTarget;
@@ -5205,18 +5259,16 @@ export function BoardCanvas({
           <button data-circuit-toggle-state={mode === 'simulate' ? 'selected' : 'unselected'} role="radio" aria-checked={mode === 'simulate'} onClick={() => onModeChange?.('simulate')} title={lang === 'de' ? 'Simulationsmodus' : 'Simulation mode'} aria-label={lang === 'de' ? 'Simulationsmodus' : 'Sim mode'}
             style={{width: 34, minWidth: 34, height: 34, padding: 0, background: mode === 'simulate' ? '#16a34a' : '#475569', border: 'none', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>▶</button>
         </div>
-        <div role="radiogroup" aria-label={lang === 'de' ? 'Stromversorgung' : 'Power state'} data-power-toggle data-circuit-control-group style={{display: 'inline-flex', flex: '0 0 auto', width: 70, height: 34, boxSizing: 'border-box', border: '1px solid #64748b', borderRadius: 5, overflow: 'hidden', background: '#0f172a'}}>
-          <button data-circuit-toggle-state={powered ? 'selected' : 'unselected'} role="radio" aria-checked={powered} onClick={() => onPowerToggle?.(true)}
-            title={lang === 'de' ? 'Strom ein — VCC- und GND-Schienen versorgen die Bauteile. LEDs leuchten, Chips arbeiten, die Simulation löst den Stromkreis.' : 'Power on — VCC and GND rails energise the circuit. LEDs light, chips run, the simulation solves voltages and currents.'}
-            aria-label={lang === 'de' ? 'Strom ein' : 'Power on'}
-            style={{width: 34, minWidth: 34, height: 34, padding: 0, background: powered ? '#16a34a' : '#475569', border: 'none', borderRight: '1px solid #cbd5e1', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>⏻</button>
-          <button data-circuit-toggle-state={!powered ? 'selected' : 'unselected'} role="radio" aria-checked={!powered} onClick={() => onPowerToggle?.(false)}
-            title={lang === 'de' ? 'Strom aus — alle Schienen spannungslos. Bauteile behalten ihre Position, aber nichts leuchtet oder rechnet. Im Baumodus ist Strom immer aus.' : 'Power off — all rails de-energised. Parts keep their positions but nothing lights or computes. In Build mode power is always off.'}
-            aria-label={lang === 'de' ? 'Strom aus' : 'Power off'}
-            style={{width: 34, minWidth: 34, height: 34, padding: 0, background: !powered ? '#dc2626' : '#475569', border: 'none', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>◯</button>
-        </div>
+        {/* No separate power switch: Build is unpowered, SIM is powered
+            (owner, 2026-12-08). The mode toggle above is the power. */}
 
-        {!toolbarCramped && panelNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 150, height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{panelNav}</div> : null}
+        {!toolbarCramped && !toolbarCompact && panelNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 150, height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{panelNav}</div> : null}
+        {!toolbarCramped && toolbarCompact && React.isValidElement(panelNav) ? (
+          <CircuitMenuPopup data-circuit-panel-dropdown open={panelMenuOpen} onOpenChange={setPanelMenuOpen} lang={lang}
+            label={/^de/i.test(lang) ? 'Bereich wählen' : 'Choose panel'}
+            trigger={<span style={{display: 'inline-flex', alignItems: 'center', gap: 2}}>▤<span aria-hidden="true" style={{fontSize: 9}}>▾</span></span>}>
+            {React.cloneElement(panelNav, { menu: true, onPick: () => setPanelMenuOpen(false) })}
+          </CircuitMenuPopup>) : null}
         {/* width AUTO, not a number. This wrapper was 70px around a toggle that is
             104px wide — it was sized when the toggle offered two views and was not
             revisited when a third (Board/PCB) was added. The toggle overflowed its
@@ -5225,7 +5277,23 @@ export function BoardCanvas({
             third button. Board view was not clickable at ANY width measured:
             430x930, 930x430, 1024x768, 1440x900. A hard-coded width here can only
             ever drift again; auto cannot. */}
-        {!toolbarCramped && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
+        {!toolbarCramped && !toolbarCompact && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
+        {!toolbarCramped && toolbarCompact && React.isValidElement(viewNav) ? (() => {
+          const views = React.Children.toArray(viewNav.props.children).filter(React.isValidElement);
+          const current = views.find(item => item.props['aria-checked']) || views[0];
+          return <CircuitMenuPopup data-circuit-view-dropdown open={viewMenuOpen} onOpenChange={setViewMenuOpen} lang={lang}
+            label={/^de/i.test(lang) ? 'Ansicht wählen' : 'Choose view'}
+            trigger={<span style={{display: 'inline-flex', alignItems: 'center', gap: 2}}>{current?.props.children}<span aria-hidden="true" style={{fontSize: 9}}>▾</span></span>}>
+            {views.map(item => (
+              <button key={item.key ?? item.props['aria-label']} type="button" className="circuit-menu-row" role="menuitemradio"
+                aria-checked={item.props['aria-checked']} title={item.props.title}
+                onClick={event => { item.props.onClick(event); setViewMenuOpen(false); }}>
+                <span aria-hidden="true" style={{width: 18, textAlign: 'center'}}>{item.props.children}</span>
+                <span className="circuit-menu-label">{item.props['aria-label']}</span>
+                {item.props['aria-checked'] && <span aria-hidden="true">✓</span>}
+              </button>))}
+          </CircuitMenuPopup>;
+        })() : null}
         {/* Mode indicator */}
         <span style={{
           flex: '0 0 auto', whiteSpace: 'nowrap',
@@ -5378,12 +5446,10 @@ export function BoardCanvas({
               </button>
             ))}
           </>}
-          <CircuitMenuHeading>{/^de/i.test(lang) ? 'Modus und Strom' : 'Mode and power'}</CircuitMenuHeading>
+          <CircuitMenuHeading>{/^de/i.test(lang) ? 'Modus' : 'Mode'}</CircuitMenuHeading>
           {[
             ['▦', /^de/i.test(lang) ? 'Bauen' : 'Build mode', mode === 'build', onModeChange && (() => onModeChange('build'))],
             ['▶', /^de/i.test(lang) ? 'Simulieren' : 'Simulate', mode === 'simulate', onModeChange && (() => onModeChange('simulate'))],
-            ['⏻', /^de/i.test(lang) ? 'Strom ein' : 'Power on', powered, onPowerToggle && (() => onPowerToggle(true))],
-            ['◯', /^de/i.test(lang) ? 'Strom aus' : 'Power off', !powered, onPowerToggle && (() => onPowerToggle(false))],
           ].map(([icon, label, selected, run]) => (
             <button key={label} type="button" className="circuit-menu-row" role="menuitemradio"
               aria-checked={selected} disabled={!run}
@@ -5879,6 +5945,7 @@ export function BoardCanvas({
             pinnedNet={pinnedNet} supplyVolts={supplyVolts}
             nodeVoltages={nodeVoltages}
             voltageMode={!!(simulate && voltageView && nodeVoltages)}
+            flowing={!!simulate}
             onUpdateWire={onUpdateWire} screenToCanvas={screenToCanvas}
             setDraggingWaypoint={setDraggingWaypoint} />
           {simulate && voltageView ?

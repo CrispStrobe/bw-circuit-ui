@@ -26,7 +26,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { registerSidecar } from '../src/model/parts-registry.js';
-import { autoSeatCircuit } from '../src/model/auto-seat.js';
+import { autoSeatCircuit } from '../src/model/seat-circuit.js';
 // The FOOTPRINTS proxy falls back to sidecar-declared footprints (the
 // matrix8x8 seats that way); in the app the loader registers them —
 // here we bulk-load, or the generator would float every sidecar-seated
