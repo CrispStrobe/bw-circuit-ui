@@ -106,6 +106,30 @@ status or masquerade as oracle agreement. Callers must judge both fields.
 The option defaults to false, leaving ordinary result shapes unchanged, and
 requires a boolean. No corpus coverage is implied by enabling the API.
 
+### Diodes and LEDs that declare only `vf`
+
+```sh
+bwc op blink.json --derive-junctions
+bwc op blink.json --derive-junctions --kcl --json
+```
+
+Static `op` admits only explicit Shockley cards (`model: 'shockley'` with `is`,
+`n`, `rs`), so a corpus LED that declares only `vf` and `color` is refused by
+default. `--derive-junctions` (bw-board `operatingPoint({junctions: 'engine'})`)
+solves such a part with the card the transient engine already stamps for it:
+`n` and `rs` from the part class, and `Is` calibrated so that the junction plus
+`rs` drop exactly `vf` at 20 mA. This is the 25 C card. The bench temperature
+shifts it as it shifts any stated `Is`. Every derived card is printed
+(`derived : led1 IS=… N=… RS=… from vf=2 V at 20 mA`), or listed under
+`derivedJunctions` with `--json`. The same calibration is what
+`bwc convert --to spice` writes, so ngspice sees the same device.
+
+The flag derives only what the engine routes to the exponential path. A part on
+the piecewise knee (`model: 'pwl'`, or the `pwl`/`headroom` junction routing),
+or one carrying optical or thermal coupling parameters (`light`, `heatedBy`, …),
+is still refused, and the refusal names the reason. Without the flag, output and
+refusals are unchanged.
+
 ### Full-grid AC reference checks
 
 `analyze` can compare its existing source-declared AC results with an explicit

@@ -1,0 +1,590 @@
+/**
+ * Stud Grid layout — place modules on the plate and join every net with
+ * rigid stud wires, stacking where it helps.
+ *
+ * ── The problem ─────────────────────────────────────────────────────────────
+ *
+ * A net on a stud plate is a set of points: every module snap on the point
+ * belongs to it. Two terminals of one net join for free if they STACK on the
+ * same point, and otherwise through a chain of straight wires (2..7 studs, a
+ * stud at every point they cover). A wire one level up may bridge over
+ * anything lower. Placement and routing are one problem: where a part sits
+ * decides which joins come free, and which wires are needed at all.
+ *
+ * ── The algorithm ───────────────────────────────────────────────────────────
+ *
+ * 1. ORDER. The supply goes first. After it, the next part is always the one
+ *    sharing the most nets with parts already placed, so each placement has
+ *    something to join.
+ * 2. BEAM SEARCH over partial layouts. For each layout in the beam, every
+ *    legal placement of the next part (point × rotation × level) is scored
+ *    cheaply: stacking onto its own net is a bonus, the distance to each
+ *    net's existing points costs. The best few are then placed FOR REAL. Each
+ *    terminal not already on its net is routed with A*, and the whole layout
+ *    is re-costed. The beam keeps the cheapest layouts.
+ * 3. ROUTING is A* over (point, level-used-there). A move lays one straight
+ *    wire at one level. It costs one piece plus its spacers, plus a little
+ *    for height. The heuristic counts the wires still needed on a straight
+ *    run, so it never over-estimates. If no wire route exists, a flexible
+ *    jumper lead closes the net at a high cost, so the search only reaches
+ *    for one when the plate is genuinely blocked.
+ * 4. CLIPS. Bench instruments and breadboard bridges get a clip stud on top of
+ *    a point of their net.
+ * 5. If the beam dies, retry on the next larger plate.
+ *
+ * The output is never trusted on the searcher's word: `verifyLayout` (a
+ * separate module, written from the rules and not from this code) re-derives
+ * every net from the pieces and compares it with the circuit.
+ *
+ * Everything is deterministic: same circuit, same layout.
+ *
+ * @module
+ */
+
+import { Board } from './board.js';
+import { placedGeometry, wireModule, WIRE_MAX_STUDS } from './catalogue.js';
+
+export const PLATE_SIZES = [[10, 7], [14, 10], [20, 14]];
+export const LEVELS = 4;
+
+const COST = {
+  wire: 1,
+  wireLen: 0.02,
+  spacer: 0.35,
+  level: 0.15,
+  partLevel: 0.4,     // a part one level up (on its wires) is normal...
+  highPart: 1.0,      // ...from level 3 up it is a tower: hard to build, hard to read
+  coverBody: 0.9,     // a part bridging over another part's body hides it
+  coverStud: 0.25,    // ...or over another part's stud it does not stand on
+  jumper: 5,
+  area: 0.006,
+};
+
+const partLevelCost = (L) => COST.partLevel * (L - 1) + COST.highPart * Math.max(0, L - 2);
+
+/**
+ * What a part at `level` covering `points` hides of OTHER parts below it.
+ * Standing on a stud of its own net is a join, not a cover.
+ */
+function coverCost(board, pieces, points, level, standsOn) {
+  let c = 0;
+  for (const pt of points) {
+    const p = board.idx(pt.x, pt.y);
+    for (let l = 1; l < level; l++) {
+      const cell = board.cell(p, l);
+      const b = board.body[cell];
+      if (b && pieces[b - 1]?.type === 'part') c += COST.coverBody;
+      const s = board.snap[cell];
+      if (s && pieces[s - 1]?.type === 'part' && !standsOn.has(p)) c += COST.coverStud;
+    }
+  }
+  return c;
+}
+
+// ── tiny binary heap ─────────────────────────────────────────────────────────
+class Heap {
+  constructor() { this.a = []; }
+  get size() { return this.a.length; }
+  push(item, pri) {
+    const a = this.a;
+    a.push([pri, item]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const j = (i - 1) >> 1;
+      if (a[j][0] <= a[i][0]) break;
+      [a[i], a[j]] = [a[j], a[i]];
+      i = j;
+    }
+  }
+  pop() {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length > 0) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]];
+        i = m;
+      }
+    }
+    return top[1];
+  }
+}
+
+// ── placing a piece ──────────────────────────────────────────────────────────
+
+/** Geometry check: does `mod` fit at (x, y, rot, level) with these nets? */
+function fits(board, geom, level, netOfTerminal) {
+  for (const s of geom.snaps) {
+    if (!board.inside(s.x, s.y)) return false;
+    if (!board.canSnap(board.idx(s.x, s.y), level, netOfTerminal(s.terminal))) return false;
+  }
+  for (const b of geom.body) {
+    if (!board.inside(b.x, b.y) || !board.canBody(board.idx(b.x, b.y), level)) return false;
+  }
+  for (const q of geom.squares) {
+    if (!board.inside(q.x, q.y) || !board.inside(q.x + 1, q.y + 1)) return false;
+    if (!board.canSquare(board.idx(q.x, q.y), level)) return false;
+  }
+  // Two studs of one piece on one point is not a piece.
+  const seen = new Set();
+  for (const s of geom.snaps) {
+    const k = s.y * board.w + s.x;
+    if (seen.has(k)) return false;
+    seen.add(k);
+  }
+  return true;
+}
+
+function commit(state, piece, geom, netOfTerminal) {
+  const owner = state.pieces.length + 1;
+  const { board } = state;
+  for (const s of geom.snaps) board.putSnap(board.idx(s.x, s.y), piece.level, netOfTerminal(s.terminal), owner);
+  for (const b of geom.body) board.putBody(board.idx(b.x, b.y), piece.level, owner);
+  for (const q of geom.squares) board.putSquare(board.idx(q.x, q.y), piece.level, owner);
+  state.pieces.push(piece);
+}
+
+// ── routing ──────────────────────────────────────────────────────────────────
+
+const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/**
+ * Cheapest chain of straight wires joining a point of `from` to a point of
+ * `to`, both point-index sets of `net`. Returns the wires (not yet committed)
+ * or null.
+ */
+export function routeWires(board, net, from, to) {
+  const { w, levels } = board;
+  const toList = [...to];
+  const toSet = new Set(toList);
+  const h = (p) => {
+    const x = p % w, y = (p - x) / w;
+    let best = Infinity;
+    for (const t of toList) {
+      const dx = Math.abs(t % w - x), dy = Math.abs(Math.floor(t / w) - y);
+      const v = Math.ceil(dx / (WIRE_MAX_STUDS - 1)) + Math.ceil(dy / (WIRE_MAX_STUDS - 1));
+      if (v < best) best = v;
+    }
+    return best * COST.wire;
+  };
+  // state = point * (levels + 1) + levelUsedHere (0 = none)
+  const S = levels + 1;
+  const g = new Map();
+  const prev = new Map();
+  const heap = new Heap();
+  for (const p of from) {
+    const s = p * S;
+    g.set(s, 0);
+    heap.push(s, h(p));
+  }
+  const closed = new Set();
+  let expansions = 0;
+  while (heap.size > 0) {
+    const s = heap.pop();
+    if (closed.has(s)) continue;
+    closed.add(s);
+    if (++expansions > 6000) break;
+    const p = Math.floor(s / S), used = s % S;
+    // A popped state on a target point is the optimum.
+    if (toSet.has(p) && prev.has(s)) {
+      const wires = [];
+      let cur = s;
+      while (prev.has(cur)) {
+        const e = prev.get(cur);
+        const sx = Math.min(e.p % w, e.q % w), sy = Math.min(Math.floor(e.p / w), Math.floor(e.q / w));
+        wires.push({ x: sx, y: sy, rot: e.dx !== 0 ? 0 : 1, len: e.len, level: e.L });
+        cur = e.s;
+      }
+      return { wires: wires.reverse(), cost: g.get(s) };
+    }
+    const x0 = p % w, y0 = (p - x0) / w;
+    for (const [dx, dy] of DIRS) {
+      for (let L = 1; L <= levels; L++) {
+        if (L === used) continue;
+        if (!board.canSnap(p, L, net)) continue;
+        let spacers = board.spacersFor(p, L);
+        for (let len = 1; len < WIRE_MAX_STUDS; len++) {
+          const x = x0 + dx * len, y = y0 + dy * len;
+          if (!board.inside(x, y)) break;
+          const q = board.idx(x, y);
+          if (!board.canSnap(q, L, net)) break; // a longer wire would cover q too
+          spacers += board.spacersFor(q, L);
+          const step = COST.wire + COST.wireLen * len + COST.spacer * spacers + COST.level * (L - 1);
+          const ns = q * S + L;
+          const ng = g.get(s) + step;
+          if (toSet.has(q)) {
+            // Reaching the target ends the route; record and finish lazily so a
+            // cheaper arrival found later in this expansion still wins.
+            if (!g.has(ns) || ng < g.get(ns)) {
+              g.set(ns, ng);
+              prev.set(ns, { s, p, q, L, len, dx, dy });
+              heap.push(ns, ng);
+            }
+            continue;
+          }
+          if (!g.has(ns) || ng < g.get(ns)) {
+            g.set(ns, ng);
+            prev.set(ns, { s, p, q, L, len, dx, dy });
+            heap.push(ns, ng + h(q));
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** A flexible jumper between the cheapest pair of points, or null. */
+function routeJumper(board, net, from, to) {
+  let best = null;
+  const lowest = (p) => {
+    for (let L = board.top[p] + 1; L <= board.levels; L++) if (board.canSnap(p, L, net)) return L;
+    return 0;
+  };
+  for (const a of from) {
+    const La = lowest(a);
+    if (!La) continue;
+    for (const b of to) {
+      const Lb = lowest(b);
+      if (!Lb) continue;
+      const d = Math.abs(a % board.w - b % board.w) + Math.abs(Math.floor(a / board.w) - Math.floor(b / board.w));
+      const cost = COST.jumper + 0.05 * d + COST.spacer * (board.spacersFor(a, La) + board.spacersFor(b, Lb));
+      if (!best || cost < best.cost) best = { a, b, La, Lb, cost };
+    }
+  }
+  return best;
+}
+
+/** Join point sets `from` and `to` of `net` in `state`. False if impossible. */
+function join(state, net, from, to) {
+  const { board } = state;
+  const r = routeWires(board, net, from, to);
+  if (r) {
+    let ok = true;
+    for (const wr of r.wires) {
+      const mod = wireModule(wr.len + 1);
+      const geom = placedGeometry(mod, wr.x, wr.y, wr.rot);
+      const netOf = () => net;
+      if (!fits(board, geom, wr.level, netOf)) { ok = false; break; }
+      commit(state, {
+        type: 'wire', module: mod.id, x: wr.x, y: wr.y, rot: wr.rot, level: wr.level, net,
+        nets: { w: net }, geom,
+      }, geom, netOf);
+    }
+    if (ok) return true;
+    // The route crossed itself at one level (A* does not track its own
+    // studs past the last turn). What was laid stays and is still net-correct;
+    // close the rest with a jumper below.
+  }
+  // Re-read the components: a partial wire chain may have extended `from`.
+  const comp = componentOf(state, net, [...from][0]);
+  const rest = board.pointsOf(net).filter(p => !comp.has(p));
+  if (rest.length === 0) return true;
+  const j = routeJumper(board, net, comp, rest);
+  if (!j) return false;
+  const owner = state.pieces.length + 1;
+  board.putSnap(j.a, j.La, net, owner);
+  board.putSnap(j.b, j.Lb, net, owner);
+  state.pieces.push({
+    type: 'jumper', net,
+    ends: [
+      { x: j.a % board.w, y: Math.floor(j.a / board.w), level: j.La },
+      { x: j.b % board.w, y: Math.floor(j.b / board.w), level: j.Lb },
+    ],
+  });
+  return true;
+}
+
+/**
+ * The points electrically connected to point `start` through pieces of `net`:
+ * stacking joins a point's pieces, a piece's same-terminal studs join each
+ * other, jumpers join their two ends.
+ */
+function componentOf(state, net, start) {
+  const { board } = state;
+  // point adjacency from pieces of this net
+  const adj = new Map();
+  const link = (a, b) => {
+    if (!adj.has(a)) adj.set(a, []);
+    if (!adj.has(b)) adj.set(b, []);
+    adj.get(a).push(b);
+    adj.get(b).push(a);
+  };
+  for (const pc of state.pieces) {
+    if (pc.type === 'jumper') {
+      if (pc.net === net) link(board.idx(pc.ends[0].x, pc.ends[0].y), board.idx(pc.ends[1].x, pc.ends[1].y));
+      continue;
+    }
+    if (!pc.geom) continue;
+    const byTerm = new Map();
+    for (const s of pc.geom.snaps) {
+      if (pc.nets[s.terminal] !== net) continue;
+      const p = board.idx(s.x, s.y);
+      if (!byTerm.has(s.terminal)) byTerm.set(s.terminal, []);
+      byTerm.get(s.terminal).push(p);
+    }
+    for (const pts of byTerm.values()) for (let i = 1; i < pts.length; i++) link(pts[0], pts[i]);
+  }
+  const seen = new Set([start]);
+  const stack = [start];
+  while (stack.length) {
+    const p = stack.pop();
+    for (const q of adj.get(p) ?? []) if (!seen.has(q)) { seen.add(q); stack.push(q); }
+  }
+  return seen;
+}
+
+// ── placement search ─────────────────────────────────────────────────────────
+
+/** Static part order: supply first, then most-connected-to-placed. */
+export function placementOrder(modules) {
+  const left = modules.map((m, i) => ({ m, i, nets: new Set(Object.values(m.terminals)) }));
+  const netDegree = new Map();
+  for (const l of left) for (const n of l.nets) netDegree.set(n, (netDegree.get(n) ?? 0) + 1);
+  const degree = (l) => [...l.nets].reduce((s, n) => s + (netDegree.get(n) ?? 0) - 1, 0);
+  const order = [];
+  const placedNets = new Set();
+  const firstIdx = (() => {
+    const supply = left.findIndex(l => l.m.mod.cat === 'power');
+    if (supply >= 0) return supply;
+    let best = 0;
+    for (let i = 1; i < left.length; i++) if (degree(left[i]) > degree(left[best])) best = i;
+    return best;
+  })();
+  let next = left.splice(firstIdx, 1)[0];
+  while (next) {
+    order.push(next.m);
+    for (const n of next.nets) placedNets.add(n);
+    if (left.length === 0) break;
+    let bi = 0, bs = -Infinity;
+    for (let i = 0; i < left.length; i++) {
+      const shared = [...left[i].nets].filter(n => placedNets.has(n)).length;
+      const s = shared * 100 + degree(left[i]) - left[i].i * 1e-3;
+      if (s > bs) { bs = s; bi = i; }
+    }
+    next = left.splice(bi, 1)[0];
+  }
+  return order;
+}
+
+function stateCost(state) {
+  let c = 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const pc of state.pieces) {
+    if (pc.type === 'wire') c += COST.wire + COST.level * (pc.level - 1);
+    else if (pc.type === 'jumper') c += COST.jumper;
+    else if (pc.type === 'part') c += partLevelCost(pc.level) + (pc.cover ?? 0);
+    const pts = pc.type === 'jumper' ? pc.ends : (pc.geom?.snaps ?? []);
+    for (const s of pts) {
+      if (s.x < minX) minX = s.x; if (s.x > maxX) maxX = s.x;
+      if (s.y < minY) minY = s.y; if (s.y > maxY) maxY = s.y;
+    }
+  }
+  c += COST.spacer * state.board.spacerCount();
+  if (maxX >= minX) c += COST.area * (maxX - minX + 1) * (maxY - minY + 1);
+  return c;
+}
+
+/** Cheap pre-score of one candidate placement. */
+function quickScore(board, pieces, geom, level, nets, remaining) {
+  const studs = new Set(geom.snaps.map(t => board.idx(t.x, t.y)));
+  let s = partLevelCost(level) + coverCost(board, pieces, [...geom.snaps, ...geom.body], level, studs);
+  const w = board.w;
+  for (const t of geom.snaps) {
+    const p = board.idx(t.x, t.y);
+    const net = nets[t.terminal];
+    s += COST.spacer * board.spacersFor(p, level);
+    if (board.net[p] === net) { s -= 1.5; continue; }
+    const pts = board.pointsOf(net);
+    if (pts.length > 0) {
+      let best = Infinity;
+      for (const q of pts) {
+        const dx = Math.abs(q % w - t.x), dy = Math.abs(Math.floor(q / w) - t.y);
+        const v = Math.ceil(dx / (WIRE_MAX_STUDS - 1)) + Math.ceil(dy / (WIRE_MAX_STUDS - 1)) + 0.03 * (dx + dy);
+        if (v < best) best = v;
+      }
+      s += best;
+    }
+    // A terminal whose net still has parts to come wants room to grow.
+    if ((remaining.get(net) ?? 0) > 0) {
+      let free = 0;
+      for (const [dx, dy] of DIRS) {
+        const x = t.x + dx, y = t.y + dy;
+        if (board.inside(x, y) && board.net[board.idx(x, y)] === 0 && board.top[board.idx(x, y)] === 0) free++;
+      }
+      s += 0.15 * (4 - free);
+    }
+  }
+  // Prefer the plate centre for the first pieces, so growth has room.
+  const cx = (board.w - 1) / 2, cy = (board.h - 1) / 2;
+  const mx = geom.snaps.reduce((a, t) => a + t.x, 0) / geom.snaps.length;
+  const my = geom.snaps.reduce((a, t) => a + t.y, 0) / geom.snaps.length;
+  s += 0.01 * (Math.abs(mx - cx) + Math.abs(my - cy));
+  return s;
+}
+
+function placePart(state, m, x, y, rot, level) {
+  const geom = placedGeometry(m.mod, x, y, rot);
+  const nets = m.terminals;
+  const netOf = (t) => nets[t];
+  const { board } = state;
+  if (!fits(board, geom, level, netOf)) return false;
+  // Before committing: which nets already have points, and where.
+  const before = new Map();
+  for (const t of Object.keys(nets)) {
+    const n = nets[t];
+    if (!before.has(n)) before.set(n, new Set(board.pointsOf(n)));
+  }
+  const studs = new Set(geom.snaps.map(t => board.idx(t.x, t.y)));
+  const cover = coverCost(board, state.pieces, [...geom.snaps, ...geom.body], level, studs);
+  commit(state, {
+    type: 'part', part: m.part, kind: m.kind, label: m.label, params: m.params,
+    module: m.mod.id, x, y, rot, level, nets, geom, cover,
+  }, geom, netOf);
+  // Join each terminal group that did not land on its net.
+  for (const net of before.keys()) {
+    const groups = geom.snaps.filter(s => nets[s.terminal] === net);
+    for (const s of groups) {
+      const p = board.idx(s.x, s.y);
+      const comp = componentOf(state, net, p);
+      const others = board.pointsOf(net).filter(q => !comp.has(q));
+      if (others.length === 0) continue;
+      if (!join(state, net, comp, new Set(others))) return false;
+    }
+  }
+  return true;
+}
+
+function cloneState(state) {
+  return { board: state.board.clone(), pieces: state.pieces.slice(), cost: state.cost };
+}
+
+/**
+ * Lay out a Stud Grid netlist (from extractStudNetlist).
+ * @returns {{ok: boolean, w?: number, h?: number, levels?: number, pieces?: Array, spacers?: Array, reason?: string}}
+ */
+export function layoutStudGrid(netlist, opts = {}) {
+  const sizes = opts.sizes ?? PLATE_SIZES;
+  const beam = opts.beam ?? 6;
+  const tries = opts.candidates ?? 10;
+  const levels = opts.levels ?? LEVELS;
+  const order = placementOrder(netlist.modules);
+  let lastReason = 'no plate size fits';
+  for (const [w, h] of sizes) {
+    const r = searchOnPlate(netlist, order, w, h, levels, beam, tries);
+    if (r.ok) return r;
+    lastReason = r.reason;
+  }
+  return { ok: false, reason: lastReason };
+}
+
+function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
+  let beam = [{ board: new Board(w, h, levels), pieces: [], cost: 0 }];
+  // nets → how many module terminals are still unplaced
+  const remaining = new Map();
+  for (const m of order) for (const n of Object.values(m.terminals)) remaining.set(n, (remaining.get(n) ?? 0) + 1);
+
+  for (const m of order) {
+    for (const n of Object.values(m.terminals)) remaining.set(n, remaining.get(n) - 1);
+    const next = [];
+    const seen = new Set();
+    for (const state of beam) {
+      const cands = [];
+      for (let rot = 0; rot < 4; rot++) {
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const geom = placedGeometry(m.mod, x, y, rot);
+            for (let level = 1; level <= levels; level++) {
+              if (!fits(state.board, geom, level, (t) => m.terminals[t])) continue;
+              cands.push({ x, y, rot, level, s: quickScore(state.board, state.pieces, geom, level, m.terminals, remaining) });
+            }
+          }
+        }
+      }
+      cands.sort((a, b) => a.s - b.s || a.level - b.level || a.rot - b.rot || a.y - b.y || a.x - b.x);
+      // Take the best `tries` placements that actually route. A crowded plate
+      // can make the top-scored ones unroutable, so keep going down the list,
+      // up to a bound, rather than give up on the layout.
+      let made = 0;
+      for (let ci = 0; ci < cands.length && made < tries && ci < tries * 8; ci++) {
+        const c = cands[ci];
+        const st = cloneState(state);
+        if (!placePart(st, m, c.x, c.y, c.rot, c.level)) continue;
+        made++;
+        st.cost = stateCost(st);
+        const sig = signature(st);
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        next.push(st);
+      }
+    }
+    if (next.length === 0) return { ok: false, reason: `no room for ${m.part} on a ${w}×${h} plate` };
+    next.sort((a, b) => a.cost - b.cost);
+    beam = next.slice(0, beamWidth);
+  }
+
+  // Clips for instruments and breadboard bridges, cheapest layout first.
+  for (const state of beam) {
+    if (placeClips(state, netlist.externals)) return finish(state, w, h, levels);
+  }
+  return { ok: false, reason: `no free stud for an instrument clip on a ${w}×${h} plate` };
+}
+
+function placeClips(state, externals) {
+  const { board } = state;
+  const clipLevel = (p, net) => {
+    const L = board.top[p] + 1;
+    return L <= board.levels && board.canSnap(p, L, net) ? L : 0;
+  };
+  for (const e of externals) {
+    const pts = board.pointsOf(e.net);
+    if (pts.length === 0) continue; // its net never reaches the plate
+    let best = null;
+    for (const p of pts) {
+      const L = clipLevel(p, e.net);
+      if (L && (!best || L < best.L)) best = { p, L };
+    }
+    if (!best) {
+      // Every stud of the net is covered or full: run a wire out to an open
+      // point of the plate and clip on there.
+      const open = new Set();
+      for (let p = 0; p < board.w * board.h; p++) {
+        if (board.net[p] === 0 && board.top[p] === 0 && board.minBody[p] > 2) open.add(p);
+      }
+      if (!join(state, e.net, new Set(pts), open)) return false;
+      for (const p of board.pointsOf(e.net)) {
+        const L = clipLevel(p, e.net);
+        if (L && (!best || L < best.L)) best = { p, L };
+      }
+      if (!best) return false;
+    }
+    board.putSnap(best.p, best.L, e.net, state.pieces.length + 1);
+    state.pieces.push({
+      type: 'clip', part: e.part, kind: e.kind, terminal: e.terminal, role: e.role, net: e.net,
+      x: best.p % board.w, y: Math.floor(best.p / board.w), level: best.L,
+    });
+  }
+  return true;
+}
+
+function signature(state) {
+  return state.pieces.map(p => p.type === 'jumper'
+    ? `j${p.ends[0].x},${p.ends[0].y},${p.ends[1].x},${p.ends[1].y}`
+    : `${p.module ?? p.type}@${p.x},${p.y},${p.rot},${p.level}`).sort().join('|');
+}
+
+function finish(state, w, h, levels) {
+  const pieces = state.pieces.map(({ geom, cover, ...rest }) => rest);
+  return {
+    ok: true, w, h, levels, pieces,
+    spacers: state.board.spacers(),
+    cost: state.cost,
+  };
+}

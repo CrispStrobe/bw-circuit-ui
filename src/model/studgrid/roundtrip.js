@@ -1,0 +1,137 @@
+/**
+ * Plate → circuit.json: rebuild the circuit a child would actually have built.
+ *
+ * The connections come from PLATE GEOMETRY ONLY: studs stacked on one point
+ * touch, a wire's studs are one conductor, a jumper's two ends are one
+ * conductor, a clip touches the stack it sits on. The original netlist is
+ * never consulted for a module terminal, so simulating the rebuilt circuit
+ * next to the original is an end-to-end test of the plate. It does not
+ * re-read the converter's own claims.
+ *
+ * Joins that are a drawing CONVENTION and not a piece are the one exception,
+ * and they are listed in `conventionJoins` so a report can say so: the ground
+ * reference post (the engine needs one), and parts with no stud of their own
+ * (an `earth` marker, a `light_path`, a bench meter).
+ *
+ * @module
+ */
+
+import { moduleById, placedGeometry } from './catalogue.js';
+
+const node = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
+
+/** Conductors of a plate layout: Map root → [{part, terminal}], from geometry alone. */
+export function plateConductors(layout) {
+  const parent = new Map();
+  const find = (a) => {
+    if (!parent.has(a)) parent.set(a, a);
+    while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); }
+    return a;
+  };
+  const union = (a, b) => { parent.set(find(a), find(b)); };
+  const atPoint = new Map(); // "x,y" → first node seen there
+  const terminals = new Map(); // node → {part, terminal}
+  const put = (x, y, n) => {
+    const k = `${x},${y}`;
+    if (atPoint.has(k)) union(n, atPoint.get(k));
+    else { atPoint.set(k, n); find(n); }
+  };
+  layout.pieces.forEach((pc, i) => {
+    if (pc.type === 'jumper') {
+      for (const e of pc.ends) put(e.x, e.y, `#lead${i}`);
+    } else if (pc.type === 'clip') {
+      const n = node(pc.part, pc.terminal);
+      terminals.set(n, { part: pc.part, terminal: pc.terminal });
+      put(pc.x, pc.y, n);
+    } else {
+      const g = placedGeometry(moduleById(pc.module), pc.x, pc.y, pc.rot);
+      for (const s of g.snaps) {
+        if (pc.type === 'wire') { put(s.x, s.y, `#wire${i}`); continue; }
+        const n = node(pc.part, s.terminal);
+        terminals.set(n, { part: pc.part, terminal: s.terminal });
+        put(s.x, s.y, n);
+      }
+    }
+  });
+  const conductors = new Map();
+  for (const [n, t] of terminals) {
+    const r = find(n);
+    if (!conductors.has(r)) conductors.set(r, []);
+    conductors.get(r).push(t);
+  }
+  return conductors;
+}
+
+/**
+ * @param {object} original     the original circuit.json
+ * @param {Array} engineNets    Circuit.fromJSON(original).resolvedNets
+ * @param {{layout: object, netlist: object}} result  convertToStudGrid result
+ */
+export function plateToCircuitJson(original, engineNets, result) {
+  const { layout, netlist } = result;
+  const conductors = plateConductors(layout);
+  const onPlate = new Set();
+  for (const list of conductors.values()) for (const t of list) onPlate.add(node(t.part, t.terminal));
+
+  const byId = new Map((original.parts ?? []).map(p => [p.id, p]));
+  // A source with no real supply at its voltage runs on the nearest pack.
+  const changed = new Map((netlist.voltageChanges ?? []).map(c => [c.part, c.volts]));
+  const parts = [];
+  for (const p of original.parts ?? []) {
+    if (p.kind === 'breadboard' || p.kind === 'vcc' || p.kind === 'gnd') continue;
+    const { seat, ...rest } = p;
+    if (changed.has(p.id)) rest.params = { ...rest.params, volts: changed.get(p.id) };
+    parts.push(rest);
+  }
+  // The batteries the converter added for supply posts.
+  for (const s of netlist.supplies) {
+    parts.push({ id: s.part, kind: 'vsource', params: { volts: s.volts, rInternal: 0 }, x: 0, y: 0, rotation: 0 });
+  }
+
+  const wires = [];
+  const wire = (a, b) => wires.push({ from: a.part, fromTerminal: a.terminal, to: b.part, toTerminal: b.terminal });
+  for (const list of conductors.values()) for (let i = 1; i < list.length; i++) wire(list[0], list[i]);
+
+  // Convention joins. An engine net that holds an on-plate terminal names its
+  // plate conductor; an off-plate terminal on that net joins the conductor.
+  const conventionJoins = [];
+  const anchorOf = (net) => net.terminals.find(t => onPlate.has(node(t.part, t.terminal)));
+  for (const net of engineNets) {
+    const anchor = anchorOf(net);
+    for (const t of net.terminals) {
+      const kind = byId.get(t.part)?.kind;
+      if (onPlate.has(node(t.part, t.terminal))) continue;
+      if (kind === 'breadboard' || kind === 'vcc' || kind === 'gnd') continue;
+      if (!byId.has(t.part)) continue;
+      // Off-plate on purpose: virtual markers, ignored kinds, instruments
+      // whose net never reached the plate.
+      if (anchor) {
+        wire(anchor, t);
+        conventionJoins.push(`${t.part}.${t.terminal} (${kind}) → plate net of ${anchor.part}.${anchor.terminal}`);
+      } else {
+        // A net with no plate terminal at all (e.g. scope probe to signal
+        // generator directly): keep it as the original wire.
+        const first = net.terminals.find(u => u !== t && byId.has(u.part) && !['breadboard', 'vcc', 'gnd'].includes(byId.get(u.part).kind));
+        if (first && first !== t && !wires.some(w => w.from === first.part && w.fromTerminal === first.terminal && w.to === t.part && w.toTerminal === t.terminal)) {
+          wire(first, t);
+          conventionJoins.push(`${t.part}.${t.terminal} (${kind}) → ${first.part}.${first.terminal}, off plate`);
+        }
+      }
+    }
+  }
+
+  // Ground reference: one post on the conductor holding the circuit's ground.
+  const hadGround = (original.parts ?? []).some(p => p.kind === 'gnd');
+  if (hadGround) {
+    const gndNet = engineNets.find(n => n.terminals.some(t => byId.get(t.part)?.kind === 'gnd'));
+    let anchor = gndNet && anchorOf(gndNet);
+    // A supply battery's negative is the ground by construction.
+    if (!anchor && netlist.supplies.length > 0) anchor = { part: netlist.supplies[0].part, terminal: 'neg' };
+    if (anchor) {
+      parts.push({ id: 'plate_gnd', kind: 'gnd', params: {}, x: 0, y: 0, rotation: 0 });
+      wire(anchor, { part: 'plate_gnd', terminal: 'gnd' });
+      conventionJoins.push(`ground reference → plate net of ${anchor.part}.${anchor.terminal}`);
+    }
+  }
+  return { circuit: { ...original, parts, wires, holeWires: [] }, conventionJoins };
+}
