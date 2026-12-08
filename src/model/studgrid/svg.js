@@ -187,12 +187,12 @@ const PLATE_OVERRIDES = {
   // end stud, and the wiper's arrow from the square corner onto its middle.
   potentiometer: {
     paths: [
-      'M 56 -56 L 37.6 -37.6 L 25 -37.7 L 31.4 -18.7 L 12.4 -25.2 L 18.9 -6.2 L -0.1 -12.6 L 6.4 6.4 L -12.6 -0.1 L -6.2 18.9 L -25.2 12.4 L -18.7 31.4 L -37.7 25 L -37.6 37.6 L -56 56',
-      'M -56 -56 L -16 -16',
-      { d: 'M -9 -9 L -19 -12 L -12 -19 Z', fill: true, w: 1 },
+      'M 28 -28 L 20.2 -20.2 L 10.9 -19.4 L 14.4 -5.9 L 0.8 -9.3 L 4.2 4.2 L -9.3 0.8 L -5.9 14.4 L -19.4 10.9 L -20.2 20.2 L -28 28',
+      'M -28 -28 L -10 -10',
+      { d: 'M -5 -5 L -12 -7.5 L -7.5 -12 Z', fill: true, w: 1 },
     ],
-    anchors: { wiper: { x: -56, y: -56 }, a: { x: 56, y: -56 }, b: { x: -56, y: 56 } },
-    label: { x: 0, y: -40 },
+    anchors: { wiper: { x: -28, y: -28 }, a: { x: 28, y: -28 }, b: { x: -28, y: 28 } },
+    label: { x: 4, y: -18 },
   },
 };
 

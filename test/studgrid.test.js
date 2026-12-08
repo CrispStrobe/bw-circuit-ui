@@ -388,10 +388,10 @@ test('client: without a Worker the conversion runs here and matches a direct cal
   assert.deepEqual(result.layout, convertToStudGrid(parts, nets).layout);
 });
 
-test('the pot is a triangle plate: wiper at the square corner, track ends two studs away', async () => {
+test('the pot is a triangle plate: wiper at the square corner, track ends one pitch away', async () => {
   const { moduleForKind } = await import('../src/model/studgrid/catalogue.js');
   const pot = moduleForKind('potentiometer');
-  assert.deepEqual(pot.snaps.map(s => s.join(':')).sort(), ['0:0:wiper', '0:2:b', '2:0:a']);
-  assert.deepEqual(pot.body.map(b => b.join(':')).sort(), ['0:1', '1:0', '1:1'],
-    'the points the plate covers carry no stud');
+  assert.deepEqual(pot.snaps.map(s => s.join(':')).sort(), ['0:0:wiper', '0:1:b', '1:0:a']);
+  assert.deepEqual(pot.body, [],
+    'two points wide and high: no stud-less point');
 });

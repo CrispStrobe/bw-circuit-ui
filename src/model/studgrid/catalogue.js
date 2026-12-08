@@ -51,14 +51,13 @@ const chevron = (top, mid, bottom) => ({
   squares: [[0, 0], [0, 1]],
 });
 
-// A right-triangle plate: the control stud at the square corner, the two ends
-// of a track at the other corners, two studs away along each edge. The long
-// edge runs diagonally through the middle point (1, 1), so the points it
-// covers are body and the squares it cuts are taken.
+// A right-triangle plate two points wide and two high: the control stud at
+// the square corner, the two ends of a track one pitch away along each edge.
+// No point is covered without a stud; the long edge cuts the one square.
 const corner = (control, a, b) => ({
-  snaps: [[0, 0, control], [2, 0, a], [0, 2, b]],
-  body: [[1, 0], [0, 1], [1, 1]],
-  squares: [[0, 0], [1, 0], [0, 1]],
+  snaps: [[0, 0, control], [1, 0, a], [0, 1, b]],
+  body: [],
+  squares: [[0, 0]],
 });
 
 /**
