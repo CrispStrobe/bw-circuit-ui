@@ -84,7 +84,7 @@ import { cardiacDemoCircuit } from '../model/cardiac-demo.js';
 import { Kim1Panel } from './Kim1Panel.jsx';
 import { KIM1_KIND, saveKim1Program } from '../model/kim1-controls.js';
 import { kim1DemoCircuit } from '../model/kim1-demo.js';
-import { MICROTRONIC_KIND, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
+import { MICROTRONIC_KIND, microtronicControl, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
 import { microtronicDemoCircuit } from '../model/microtronic-demo.js';
 import { getEngine } from '../engine.js';
 import { FOOTPRINTS as BB_FOOTPRINTS, computeLeadMap } from '../model/footprints.js';
@@ -658,8 +658,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         const armed = armBoardForRun({ board: live.board, parts: live.parts, wires: live.wires, setPin: live.setPin });
         runArmedRef.current = live.mode === 'simulate' && !live.externalBoard ? null : { board: live.board, armed };
       }
+      // A run switches to SIM but leaves the instruments as the user left
+      // them: a collapsed column stays collapsed (owner, 2026-12-08).
       setMode('simulate');
-      setRightOpen(true);
       simPausedRef.current = false;
       setSimPaused(false);
       if (simClock.current?.restartAfterError()) setSimClockError(null);
@@ -1116,6 +1117,11 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       if (typeof detail.program === 'string') handleMicrotronicProgram(detail.partId, detail.program);
       if (detail.executionMode) handleMicrotronicExecutionMode(detail.partId, detail.executionMode);
       if (detail.run) handleTrainerRun();
+      // HALT on the Microtronic ends the circuit run: back to Build.
+      if (detail.halt) {
+        simClock.current?.pause();
+        setMode('build');
+      }
     };
     window.addEventListener('bw-microtronic-control', handle);
     return () => window.removeEventListener('bw-microtronic-control', handle);
@@ -1692,11 +1698,24 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           mode={mode}
           onModeChange={nextMode => {
             setMode(nextMode);
-            // Simulation controls live in the instrument column. Selecting
-            // Sim must reveal that column even in the compact embedded view;
-            // otherwise the mode changes but its controls are unreachable.
+            // Switching SIM on leaves the instrument column as the user left
+            // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
+            // SIM runs a Microtronic's program too, and leaving SIM halts it
+            // (owner, 2026-12-08): pressing its RUN / HALT keeps the
+            // Controller's Busch panel and the circuit in step.
+            const pressMicrotronics = verb => {
+              for (const part of microtronics) {
+                const running = Boolean(activeBoard?.getDeviceState?.(part.id)?.running);
+                if (verb === 'run' ? running : !running) continue;
+                try {
+                  microtronicControl({ board: activeBoard, part, verb,
+                    onProgramChange: (id, source) => handleMicrotronicProgram(id, source) });
+                } catch { /* the panel reports device refusals */ }
+              }
+            };
+            if (nextMode === 'simulate') pressMicrotronics('run');
+            else if (mode === 'simulate') pressMicrotronics('halt');
             if (nextMode === 'simulate') {
-              setRightOpen(true);
               // SIM runs the authored MCU program as well as the circuit.
               if (onSimulationStart) onSimulationStart();
             } else if (mode === 'simulate') {
@@ -1934,7 +1953,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         {microtronicInstruments && microtronics.map(part => <MicrotronicPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleMicrotronicProgram}
           onExecutionModeChange={handleMicrotronicExecutionMode}
-          onRunClock={handleTrainerRun} onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
+          onRunClock={handleTrainerRun} onHaltClock={() => { simClock.current?.pause(); setMode('build'); }}
+          onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
         {cardiacs.map(part => <CardiacPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleCardiacProgram}
           onRunClock={handleTrainerRun} onControlSettling={requestControlSettling}

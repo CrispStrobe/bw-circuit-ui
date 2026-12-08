@@ -33,7 +33,7 @@ function BitLamps({name, value}) {
 }
 
 /** All state, execution and time are owned by the actual circuit Board. */
-export function MicrotronicPanel({part, board, lang = 'en', onProgramChange, onExecutionModeChange, onRunClock, onOpenExample, externalClock = false, variant = 'full', Editor}) {
+export function MicrotronicPanel({part, board, lang = 'en', onProgramChange, onExecutionModeChange, onRunClock, onHaltClock, onOpenExample, externalClock = false, variant = 'full', Editor}) {
   const showFront = variant !== 'code';
   const showCode = variant !== 'front';
   const de = /^de/i.test(lang);
@@ -68,12 +68,15 @@ export function MicrotronicPanel({part, board, lang = 'en', onProgramChange, onE
       setError(null); setNotice('');
       const starts = verb === 'run' || verb === 'step' || (verb === 'key' && ['RUN', 'STEP'].includes(value));
       if (starts && dirtyRef.current) acceptDraft(control('loadProgram', draft));
+      const wasRunning = Boolean(board?.getDeviceState?.(part.id)?.running);
       const next = control(verb, value);
       if (verb === 'loadProgram') {
         acceptDraft(next);
         setNotice(tr('Program loaded. Address 00 is ready.', 'Programm geladen. Adresse 00 ist bereit.'));
       } else if (!dirtyRef.current) setDraft(next.programSource);
       if (next.running && (verb === 'run' || (verb === 'key' && value === 'RUN'))) onRunClock?.();
+      // HALT stops the circuit run with it: the designer returns to Build.
+      if (wasRunning && !next.running && (verb === 'halt' || (verb === 'key' && value === 'HALT'))) onHaltClock?.();
       redraw(n => n + 1);
       return next;
     } catch (e) { setError(String(e.message || e)); redraw(n => n + 1); return null; }
