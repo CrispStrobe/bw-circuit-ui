@@ -1742,6 +1742,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                 } catch { /* the panel reports device refusals */ }
               }
             };
+            // Power on first: the mode effect runs after this render, and a
+            // Microtronic refuses RUN on an unpowered board.
+            if (nextMode === 'simulate' && !circuit.powered) circuit.setPower(true);
             if (nextMode === 'simulate') pressMicrotronics('run');
             else if (mode === 'simulate') pressMicrotronics('halt');
             if (nextMode === 'simulate') {
