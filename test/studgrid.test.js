@@ -188,7 +188,7 @@ test('router: a wire never lies along a part', () => {
   assert.equal(routeWires(b, 1, new Set([b.idx(0, 0)]), new Set([b.idx(4, 0)]), pieces), null);
 });
 
-test('supplies: kit holders (in series for more), the wall plug for 5 V, nearest otherwise and reported', () => {
+test('supplies: kit holders (in series for more), 3×AA for 5 V, nearest otherwise and reported', () => {
   const run = (volts) => {
     const { parts, nets } = ledLoop();
     parts[0].params.volts = volts;
@@ -213,6 +213,14 @@ test('supplies: kit holders (in series for more), the wall plug for 5 V, nearest
   assert.ok(odd.svg.includes('circuit 3.3 V'), 'the holder says what the circuit asked for');
   assert.ok(!/9 V block|USB/.test(nine.svg + five.svg + odd.svg), 'no 9 V block, no USB box');
   assert.equal(supplyPlan(1.5).name, '2×AA', 'no single-cell holder');
+  // A single cell is not swapped for 3 V: it stays off the plate, on clips.
+  const { parts, nets } = ledLoop();
+  parts[0].params.volts = 1.5;
+  const cell = convertToStudGrid(parts, nets);
+  assert.deepEqual(cell.netlist.voltageChanges, []);
+  assert.ok(!cell.layout.pieces.some(pc => /holder/.test(pc.module ?? '')), 'no holder');
+  assert.deepEqual(cell.layout.pieces.filter(pc => pc.type === 'clip').map(pc => `${pc.part}.${pc.terminal}:${pc.role}`).sort(),
+    ['b1.neg:cell', 'b1.pos:cell']);
   assert.equal(supplyPlan(7.5).name, '3×AA + 2×AA');
 });
 

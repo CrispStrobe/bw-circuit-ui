@@ -19,6 +19,8 @@ import {
 
 /** Sources that become the kit's battery holders or wall plug. */
 const SUPPLY_KINDS = new Set(['battery', 'vsource', 'battery_aa', 'battery_9v', 'battery_coin']);
+/** Below this a source is one cell (a fresh AA is 1.5–1.6 V, NiMH 1.2–1.4 V). */
+const SINGLE_CELL_MAX_VOLTS = 2;
 
 const key = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
 
@@ -106,6 +108,15 @@ export function extractStudNetlist(parts, nets, opts = {}) {
       continue;
     }
     const params = p.params ?? {};
+    // A single cell has no kit holder (the smallest is 2×AA, 3 V), and in
+    // the circuits that use one it is usually the thing studied: a cell under
+    // test, a reference, a weak source next to a strong one. Swapping it for
+    // a 3 V holder would change what the circuit shows, so it stays off the
+    // plate and clips on with a lead, like a bench instrument.
+    if (SUPPLY_KINDS.has(p.kind) && Number(params.volts) < SINGLE_CELL_MAX_VOLTS) {
+      for (const t of terms) externals.push({ part: p.id, kind: p.kind, terminal: t, role: 'cell' });
+      continue;
+    }
     // The circuit's own DC battery or source becomes the kit's holders too.
     if (SUPPLY_KINDS.has(p.kind) && Number.isFinite(Number(params.volts))) {
       const plan = supplyPlan(params.volts, { wallPlug });

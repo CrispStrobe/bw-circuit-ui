@@ -133,7 +133,10 @@ A plate uses the kit's supplies: battery holders for 2×AA (3 V) and 3×AA
 wall plug, a larger two-column piece, for 5 V. No 9 V block, no single cell,
 no USB box. Batteries come first: a 5 V circuit runs on 3×AA (4.5 V), and the
 wall plug is used only when the caller asks (`wallPlug: true`). Any other
-voltage runs on the NEAREST combination: 3.3 V on 2×AA, 1.5 V on 2×AA. That change is never silent: it is listed in
+voltage runs on the NEAREST combination: 3.3 V on 2×AA. A single cell
+(under 2 V) is never swapped for a holder: in the circuits that have one it is
+what is studied (a cell under test, a reference, the weak source next to a
+strong one), so it stays off the plate and clips on with leads. That change is never silent: it is listed in
 `netlist.voltageChanges`, printed on the holder ("circuit 3.3 V") and shown in
 the Plate view. A source built from several holders keeps its id on the first
 one; `netlist.chains` lists the rest for the round trip. The round trip and
