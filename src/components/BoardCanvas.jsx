@@ -2569,7 +2569,7 @@ function jumperHitPoints(bb, a, b, index) {
   return [a, { x: a.x, y: laneY }, { x: b.x, y: laneY }, b];
 }
 
-function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, onHoverNet, pinnedNet, supplyVolts = 5, nodeVoltages, voltageMode, onUpdateWire, screenToCanvas, setDraggingWaypoint }) {
+function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, onHoverNet, pinnedNet, supplyVolts = 5, nodeVoltages, voltageMode, flowing = false, onUpdateWire, screenToCanvas, setDraggingWaypoint }) {
   // Group wires by net to find all terminals in each net
   const netTerminals = new Map();
   for (const w of wires) {
@@ -2792,8 +2792,10 @@ function Wires({ wires, parts, circuit, selectedWire, onSelectWire, hoveredNet, 
             }}
           />
         ))}
-        {/* Animated current-flow dots along the wire */}
-        {nodeVoltages && (() => {
+        {/* Animated current-flow dots along the wire: SIM mode only. A powered
+            board has voltages in Build mode too, and moving dots there read
+            as a running circuit (owner, 2026-12-08). */}
+        {flowing && nodeVoltages && (() => {
           const v = nodeVoltages?.[wire.netId];
           if (v == null) return null;
           const len = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
@@ -5879,6 +5881,7 @@ export function BoardCanvas({
             pinnedNet={pinnedNet} supplyVolts={supplyVolts}
             nodeVoltages={nodeVoltages}
             voltageMode={!!(simulate && voltageView && nodeVoltages)}
+            flowing={!!simulate}
             onUpdateWire={onUpdateWire} screenToCanvas={screenToCanvas}
             setDraggingWaypoint={setDraggingWaypoint} />
           {simulate && voltageView ?

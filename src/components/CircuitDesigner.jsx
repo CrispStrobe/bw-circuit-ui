@@ -658,8 +658,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         const armed = armBoardForRun({ board: live.board, parts: live.parts, wires: live.wires, setPin: live.setPin });
         runArmedRef.current = live.mode === 'simulate' && !live.externalBoard ? null : { board: live.board, armed };
       }
+      // A run switches to SIM but leaves the instruments as the user left
+      // them: a collapsed column stays collapsed (owner, 2026-12-08).
       setMode('simulate');
-      setRightOpen(true);
       simPausedRef.current = false;
       setSimPaused(false);
       if (simClock.current?.restartAfterError()) setSimClockError(null);
@@ -1692,11 +1693,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           mode={mode}
           onModeChange={nextMode => {
             setMode(nextMode);
-            // Simulation controls live in the instrument column. Selecting
-            // Sim must reveal that column even in the compact embedded view;
-            // otherwise the mode changes but its controls are unreachable.
+            // Switching SIM on leaves the instrument column as the user left
+            // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
             if (nextMode === 'simulate') {
-              setRightOpen(true);
               // SIM runs the authored MCU program as well as the circuit.
               if (onSimulationStart) onSimulationStart();
             } else if (mode === 'simulate') {
