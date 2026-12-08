@@ -40,9 +40,13 @@ export function plateConductors(layout) {
     if (pc.type === 'jumper') {
       for (const e of pc.ends) put(e.x, e.y, `#lead${i}`);
     } else if (pc.type === 'clip') {
-      const n = node(pc.part, pc.terminal);
-      terminals.set(n, { part: pc.part, terminal: pc.terminal });
-      put(pc.x, pc.y, n);
+      // A breadboard lead lands on one pin; the chip's other pins on that
+      // net are joined to it on the breadboard.
+      for (const t of pc.taps ?? [{ part: pc.part, terminal: pc.terminal }]) {
+        const n = node(t.part, t.terminal);
+        terminals.set(n, { part: t.part, terminal: t.terminal });
+        put(pc.x, pc.y, n);
+      }
     } else {
       const g = placedGeometry(moduleById(pc.module), pc.x, pc.y, pc.rot);
       for (const s of g.snaps) {
@@ -74,18 +78,37 @@ export function plateToCircuitJson(original, engineNets, result) {
   for (const list of conductors.values()) for (const t of list) onPlate.add(node(t.part, t.terminal));
 
   const byId = new Map((original.parts ?? []).map(p => [p.id, p]));
-  // A source with no real supply at its voltage runs on the nearest pack.
+  // A source with no real supply at its voltage runs on the nearest holders.
   const changed = new Map((netlist.voltageChanges ?? []).map(c => [c.part, c.volts]));
+  const chains = netlist.chains ?? {};
+  const vsource = (id, volts) => ({ id, kind: 'vsource', params: { volts, rInternal: 0 }, x: 0, y: 0, rotation: 0 });
+  // Where holders sit in series, the joins between them are plate nets of
+  // their own: never an anchor for an off-plate terminal of the source's nets.
+  const internal = new Set();
+  const markChain = (packs) => packs.forEach((pk, i) => {
+    if (i > 0) internal.add(node(pk.part, 'pos'));
+    if (i < packs.length - 1) internal.add(node(pk.part, 'neg'));
+  });
   const parts = [];
   for (const p of original.parts ?? []) {
     if (p.kind === 'breadboard' || p.kind === 'vcc' || p.kind === 'gnd') continue;
     const { seat, ...rest } = p;
+    if (chains[p.id]) {
+      // The source is the first holder of its chain; the others follow it.
+      rest.params = { ...rest.params, volts: chains[p.id][0].volts };
+      parts.push(rest);
+      for (const pk of chains[p.id].slice(1)) parts.push(vsource(pk.part, pk.volts));
+      markChain(chains[p.id]);
+      continue;
+    }
     if (changed.has(p.id)) rest.params = { ...rest.params, volts: changed.get(p.id) };
     parts.push(rest);
   }
-  // The batteries the converter added for supply posts.
+  // The holders the converter added for supply posts.
   for (const s of netlist.supplies) {
-    parts.push({ id: s.part, kind: 'vsource', params: { volts: s.volts, rInternal: 0 }, x: 0, y: 0, rotation: 0 });
+    const packs = s.packs ?? [{ part: s.part, volts: s.volts }];
+    for (const pk of packs) parts.push(vsource(pk.part, pk.volts));
+    markChain(packs);
   }
 
   const wires = [];
@@ -95,7 +118,7 @@ export function plateToCircuitJson(original, engineNets, result) {
   // Convention joins. An engine net that holds an on-plate terminal names its
   // plate conductor; an off-plate terminal on that net joins the conductor.
   const conventionJoins = [];
-  const anchorOf = (net) => net.terminals.find(t => onPlate.has(node(t.part, t.terminal)));
+  const anchorOf = (net) => net.terminals.find(t => onPlate.has(node(t.part, t.terminal)) && !internal.has(node(t.part, t.terminal)));
   for (const net of engineNets) {
     const anchor = anchorOf(net);
     for (const t of net.terminals) {
@@ -126,7 +149,10 @@ export function plateToCircuitJson(original, engineNets, result) {
     const gndNet = engineNets.find(n => n.terminals.some(t => byId.get(t.part)?.kind === 'gnd'));
     let anchor = gndNet && anchorOf(gndNet);
     // A supply battery's negative is the ground by construction.
-    if (!anchor && netlist.supplies.length > 0) anchor = { part: netlist.supplies[0].part, terminal: 'neg' };
+    if (!anchor && netlist.supplies.length > 0) {
+      const s = netlist.supplies[0];
+      anchor = { part: (s.packs ?? [s]).at(-1).part, terminal: 'neg' };
+    }
     if (anchor) {
       parts.push({ id: 'plate_gnd', kind: 'gnd', params: {}, x: 0, y: 0, rotation: 0 });
       wire(anchor, { part: 'plate_gnd', terminal: 'gnd' });

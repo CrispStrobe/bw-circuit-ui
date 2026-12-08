@@ -14,8 +14,11 @@
  */
 
 import {
-  moduleForKind, realSupplyFor, VIRTUAL_KINDS, EXTERNAL_KINDS, IGNORED_KINDS,
+  moduleForKind, moduleById, supplyPlan, VIRTUAL_KINDS, EXTERNAL_KINDS, IGNORED_KINDS,
 } from './catalogue.js';
+
+/** Sources that become the kit's battery holders or wall plug. */
+const SUPPLY_KINDS = new Set(['battery', 'vsource', 'battery_aa', 'battery_9v', 'battery_coin']);
 
 const key = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
 
@@ -28,7 +31,7 @@ const key = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
  * @param {number} [opts.maxBridgeLeads] connected leads allowed across those bridges
  */
 export function extractStudNetlist(parts, nets, opts = {}) {
-  const { vcc = 5, maxBridgeParts = 1, maxBridgeLeads = 6 } = opts;
+  const { vcc = 5, maxBridgeParts = 3, maxBridgeLeads = 16 } = opts;
 
   // ── net ids: union-find over resolved nets, so posts can merge them ──────
   const parent = [];
@@ -38,11 +41,12 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   fresh(); // id 0 is "no net"
 
   const termNet = new Map();   // part.terminal → raw net id
+  const termPart = new Map();  // part.terminal → part
   const netName = new Map();   // raw id → engine name
   for (const net of nets) {
     const id = fresh();
     netName.set(id, net.id);
-    for (const t of net.terminals) termNet.set(key(t.part, t.terminal), id);
+    for (const t of net.terminals) { termNet.set(key(t.part, t.terminal), id); termPart.set(key(t.part, t.terminal), t.part); }
   }
   const netOf = (part, terminal) => {
     const k = key(part, terminal);
@@ -58,6 +62,28 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   let gndNet = 0;
   const supplyNets = new Map(); // volts → net
   const voltageChanges = [];    // supplies that run at a different voltage than asked
+  const chains = {};            // circuit source → the holders it became, when more than one
+
+  /**
+   * A supply as the kit builds it: one holder, or several in series. The
+   * first pack's + is `posRaw`, the last pack's − is `negRaw`, and each join
+   * between packs is a net of its own. The first pack keeps `baseId`.
+   */
+  const emitSupply = (baseId, kind, label, plan, posRaw, negRaw, extra = {}) => {
+    const ids = plan.packs.map((_, i) => (i === 0 ? baseId : `${baseId}_${i + 1}`));
+    let prev = posRaw;
+    plan.packs.forEach((pk, i) => {
+      const next = i === plan.packs.length - 1 ? negRaw : fresh();
+      modules.push({
+        part: ids[i], kind, label: i === 0 ? label : `${label} (${i + 1})`, mod: moduleById(pk.module),
+        params: { ...extra, volts: pk.volts, requested: plan.requested, supplyName: pk.name, chainVolts: plan.volts },
+        raw: { pos: prev, neg: next }, terminals: { pos: null, neg: null },
+      });
+      prev = next;
+    });
+    return plan.packs.map((pk, i) => ({ part: ids[i], volts: pk.volts, name: pk.name }));
+  };
+
   for (const p of parts) {
     if (IGNORED_KINDS.has(p.kind)) { ignored.push(p.id); continue; }
     const terms = p.terminals ?? [];
@@ -78,19 +104,18 @@ export function extractStudNetlist(parts, nets, opts = {}) {
       for (const t of terms) externals.push({ part: p.id, kind: p.kind, terminal: t, role: 'instrument' });
       continue;
     }
-    let mod = moduleForKind(p.kind);
-    if (mod.reason) { rejected.push({ part: p.id, kind: p.kind, reason: mod.reason, terminals: terms }); continue; }
-    let params = p.params ?? {};
-    // The circuit's own DC battery or source becomes a real supply too.
-    if ((p.kind === 'battery' || p.kind === 'vsource') && Number.isFinite(Number(params.volts))) {
-      const s = realSupplyFor(params.volts);
-      if (s.kind === 'usb_supply') mod = moduleForKind('usb_supply');
-      if (!s.exact) {
-        voltageChanges.push({ part: p.id, requested: s.requested, volts: s.volts, name: s.name });
-        params = { ...params, volts: s.volts, requested: s.requested };
-      }
-      params = { ...params, supplyName: s.name };
+    const params = p.params ?? {};
+    // The circuit's own DC battery or source becomes the kit's holders too.
+    if (SUPPLY_KINDS.has(p.kind) && Number.isFinite(Number(params.volts))) {
+      const plan = supplyPlan(params.volts);
+      const packs = emitSupply(p.id, p.kind, p.label || p.declName || p.id, plan,
+        netOf(p.id, 'pos'), netOf(p.id, 'neg'), params);
+      if (packs.length > 1) chains[p.id] = packs;
+      if (!plan.exact) voltageChanges.push({ part: p.id, requested: plan.requested, volts: plan.volts, name: plan.name });
+      continue;
     }
+    const mod = moduleForKind(p.kind);
+    if (mod.reason) { rejected.push({ part: p.id, kind: p.kind, reason: mod.reason, terminals: terms }); continue; }
     modules.push({
       part: p.id, kind: p.kind, label: p.label || p.declName || p.id, params,
       mod, terminals: Object.fromEntries(mod.snaps.map(([, , t]) => [t, null])),
@@ -100,34 +125,40 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   // Supply posts need a source: one battery per post voltage, to ground.
   if (supplyNets.size > 0 && !gndNet) gndNet = fresh();
   const supplies = [];
-  for (const [volts] of [...supplyNets].sort((a, b) => a[0] - b[0])) {
+  const own = modules.length;
+  for (const [volts, net] of [...supplyNets].sort((a, b) => a[0] - b[0])) {
     const id = `supply_${String(volts).replace('.', 'v')}`;
-    const s = realSupplyFor(volts);
-    const mod = moduleForKind(s.kind);
-    modules.unshift({
-      part: id, kind: s.kind, label: `${s.volts} V`, mod, synthetic: true,
-      params: { volts: s.volts, requested: volts, supplyName: s.name },
-      terminals: { pos: null, neg: null },
-    });
-    supplies.push({ part: id, volts: s.volts, requested: volts, name: s.name, exact: s.exact });
-    if (!s.exact) voltageChanges.push({ part: id, requested: volts, volts: s.volts, name: s.name });
+    const plan = supplyPlan(volts);
+    const packs = emitSupply(id, 'battery', `${plan.volts} V`, plan, net, gndNet);
+    supplies.push({ part: id, volts: plan.volts, requested: volts, name: plan.name, exact: plan.exact, packs });
+    if (!plan.exact) voltageChanges.push({ part: id, requested: volts, volts: plan.volts, name: plan.name });
   }
+  // the posts' supplies first: placement starts from a supply
+  modules.unshift(...modules.splice(own));
 
   // Off-plate parts become breadboard bridges when the bridge stays simple.
   const reasons = [];
   const resolve = (part, terminal) => find(netOf(part, terminal));
-  const syntheticNet = (m, t) => (t === 'pos' ? supplyNets.get(m.params.requested) : gndNet);
-  // Count connected leads (on a net shared with something else) per rejected part.
-  const fanout = new Map();
-  for (const t of termNet.keys()) {
-    const n = find(termNet.get(t));
-    fanout.set(n, (fanout.get(n) ?? 0) + 1);
-  }
-  let bridgeLeads = 0;
+  // One snap-to-pin lead per NET of an off-plate part that reaches the plate.
+  // Its pins on one net are joined on the breadboard; a net only between
+  // off-plate parts never touches the plate at all.
+  const offPlate = new Set([...rejected.map(r => r.part), ...ignored]);
+  const plateSide = new Set();
+  for (const [k, raw] of termNet) if (!offPlate.has(termPart.get(k))) plateSide.add(find(raw));
+  for (const s of supplyNets.values()) plateSide.add(find(s));
+  if (gndNet) plateSide.add(find(gndNet));
+  // All off-plate parts share one breadboard, so a net needs ONE lead however
+  // many of their pins it has: the others join it there with jumpers.
+  const leadNets = new Map(); // net → [{part, kind, terminal}]
   for (const r of rejected) {
-    r.leads = r.terminals.filter(t => (fanout.get(resolve(r.part, t)) ?? 0) >= 2);
-    bridgeLeads += r.leads.length;
+    for (const t of r.terminals) {
+      const n = resolve(r.part, t);
+      if (!plateSide.has(n)) continue;
+      if (!leadNets.has(n)) leadNets.set(n, []);
+      leadNets.get(n).push({ part: r.part, kind: r.kind, terminal: t });
+    }
   }
+  const bridgeLeads = leadNets.size;
   const bridged = rejected.length > 0 && rejected.length <= maxBridgeParts && bridgeLeads <= maxBridgeLeads;
   if (rejected.length > 0 && !bridged) {
     for (const r of rejected) reasons.push(`${r.part} (${r.kind}): ${r.reason}`);
@@ -136,8 +167,10 @@ export function extractStudNetlist(parts, nets, opts = {}) {
     }
   }
   if (bridged) {
-    for (const r of rejected) {
-      for (const t of r.leads) externals.push({ part: r.part, kind: r.kind, terminal: t, role: 'bridge' });
+    for (const taps of leadNets.values()) {
+      const [first] = taps;
+      externals.push({ part: first.part, kind: first.kind, terminal: first.terminal, role: 'bridge',
+        taps: taps.map(({ part, kind, terminal }) => ({ part, kind, terminal })) });
     }
   }
 
@@ -150,7 +183,7 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   };
   for (const m of modules) {
     for (const t of Object.keys(m.terminals)) {
-      m.terminals[t] = denseOf(m.synthetic ? syntheticNet(m, t) : netOf(m.part, t));
+      m.terminals[t] = denseOf(m.raw ? m.raw[t] : netOf(m.part, t));
     }
   }
   for (const e of externals) e.net = denseOf(netOf(e.part, e.terminal));
@@ -164,7 +197,7 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   }
 
   return {
-    modules, externals, supplies, voltageChanges, rejected, ignored,
+    modules, externals, supplies, voltageChanges, chains, rejected, ignored,
     netNames: names,
     convertible: reasons.length === 0 && modules.length > 0,
     reasons: modules.length === 0 ? ['nothing to put on a plate'] : reasons,

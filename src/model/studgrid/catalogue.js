@@ -85,8 +85,9 @@ const TWO_LEAD = {
   voltmeter:       { code: 'MV', len: 3, cat: 'meter',   terms: ['a', 'b'] },
   ammeter:         { code: 'MA', len: 3, cat: 'meter',   terms: ['a', 'b'] },
   battery:         { code: 'B',  len: 3, cat: 'power',   terms: ['pos', 'neg'] },
-  usb_supply:      { code: 'USB', len: 3, cat: 'power',  terms: ['pos', 'neg'] },
   vsource:         { code: 'B',  len: 3, cat: 'power',   terms: ['pos', 'neg'] },
+  holder_2aa:      { code: 'B2', len: 3, cat: 'power',   terms: ['pos', 'neg'] },
+  holder_3aa:      { code: 'B3', len: 4, cat: 'power',   terms: ['pos', 'neg'] },
 };
 
 /** Three-terminal modules. */
@@ -111,6 +112,12 @@ const BLOCKS = {
     snaps: [[0, 0, 'r_anode'], [1, 0, 'g_anode'], [0, 1, 'b_anode'], [1, 1, 'cathode']],
     body: [], squares: [],
   },
+  // The wall plug's 5 V box is bigger than a battery holder: two columns.
+  wall_plug: {
+    code: 'WP', cat: 'power',
+    snaps: [[0, 0, 'pos'], [0, 2, 'neg']],
+    body: [[0, 1], [1, 0], [1, 1], [1, 2]], squares: [],
+  },
   transformer: {
     code: 'T', cat: 'passive',
     snaps: [[0, 0, 'p1'], [0, 2, 'p2'], [1, 0, 's1'], [1, 2, 's2']],
@@ -119,35 +126,59 @@ const BLOCKS = {
 };
 
 /**
- * Supplies a builder can actually buy. AA packs and the 9 V block are
- * batteries; 5 V is a USB supply module (power bank or charger). Ruling
- * 2026-12-08: an exact match is used as is; any other voltage gets the
- * NEAREST pack, and the change is reported, never silent.
+ * Supplies the kit actually has (ruling 2026-12-08, second round): battery
+ * holders for 2×AA (3 V) and 3×AA (4.5 V), several in series for more
+ * (two 3×AA = 9 V), and the wall plug for 5 V. No 9 V block, no single cell,
+ * no USB box. Any other voltage runs on the nearest holder combination, and
+ * the change is reported, never silent.
  */
-export const BATTERY_PACKS = Object.freeze([
-  { volts: 1.5, cells: 1, cell: 'AA', name: '1×AA' },
-  { volts: 3, cells: 2, cell: 'AA', name: '2×AA' },
-  { volts: 4.5, cells: 3, cell: 'AA', name: '3×AA' },
-  { volts: 6, cells: 4, cell: 'AA', name: '4×AA' },
-  { volts: 9, cells: 1, cell: '9V', name: '9 V block' },
+export const HOLDERS = Object.freeze([
+  { module: 'holder_3aa', volts: 4.5, cells: 3, name: '3×AA' },
+  { module: 'holder_2aa', volts: 3, cells: 2, name: '2×AA' },
 ]);
-export const USB_SUPPLY_VOLTS = 5;
-export const packFor = (volts) => BATTERY_PACKS.find(p => Math.abs(p.volts - Number(volts)) < 1e-9) ?? null;
+export const WALL_PLUG_VOLTS = 5;
+const MAX_HOLDERS = 3;
+
+/** Every holder chain of 1..MAX_HOLDERS holders, biggest holders first. */
+const CHAINS = (() => {
+  const out = [];
+  const grow = (chain, from) => {
+    if (chain.length) out.push(chain);
+    if (chain.length === MAX_HOLDERS) return;
+    for (let i = from; i < HOLDERS.length; i++) grow([...chain, HOLDERS[i]], i);
+  };
+  grow([], 0);
+  return out;
+})();
 
 /**
- * The real supply for a wanted voltage.
+ * The real supply for a wanted voltage: the wall plug for 5 V, otherwise the
+ * holder chain nearest to it (a tie goes to the lower voltage, then to fewer
+ * holders).
  * @param {number} volts
- * @returns {{volts:number, requested:number, kind:'battery'|'usb_supply', name:string, exact:boolean}}
+ * @returns {{volts:number, requested:number, exact:boolean, name:string,
+ *   packs: Array<{module:string, volts:number, name:string}>}}
  */
-export function realSupplyFor(volts) {
+export function supplyPlan(volts) {
   const v = Number(volts);
-  const pack = packFor(v);
-  if (pack) return { volts: pack.volts, requested: v, kind: 'battery', name: pack.name, exact: true };
-  if (Math.abs(v - USB_SUPPLY_VOLTS) < 1e-9) return { volts: USB_SUPPLY_VOLTS, requested: v, kind: 'usb_supply', name: 'USB 5 V', exact: true };
-  // nearest pack; a tie goes to the lower voltage (the gentler mistake)
-  let best = BATTERY_PACKS[0];
-  for (const p of BATTERY_PACKS) if (Math.abs(p.volts - v) < Math.abs(best.volts - v) - 1e-9) best = p;
-  return { volts: best.volts, requested: v, kind: 'battery', name: best.name, exact: false };
+  if (Math.abs(v - WALL_PLUG_VOLTS) < 1e-9) {
+    return { volts: v, requested: v, exact: true, name: 'wall plug 5 V',
+      packs: [{ module: 'wall_plug', volts: WALL_PLUG_VOLTS, name: 'wall plug 5 V' }] };
+  }
+  let best = null;
+  for (const chain of CHAINS) {
+    const total = chain.reduce((a, h) => a + h.volts, 0);
+    const d = Math.abs(total - v);
+    if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) < 1e-9 && (total < best.total - 1e-9
+      || (Math.abs(total - best.total) < 1e-9 && chain.length < best.chain.length)))) {
+      best = { chain, total, d };
+    }
+  }
+  const packs = best.chain.map(h => ({ module: h.module, volts: h.volts, name: h.name }));
+  return {
+    volts: best.total, requested: v, exact: best.d < 1e-9,
+    name: packs.map(p => p.name).join(' + '), packs,
+  };
 }
 
 /** Kinds that are drawing conventions, not pieces: their nets merge instead. */
@@ -161,12 +192,6 @@ export const EXTERNAL_KINDS = new Set(['oscilloscope', 'function_gen', 'logic_pr
 
 /** Kinds with no electrical terminals that the conversion can drop. */
 export const IGNORED_KINDS = new Set(['breadboard', 'meter', 'light_path']);
-
-/**
- * Kinds that are never offered as a plate module, even where a footprint
- * would allow a carrier: boards and big digital parts belong on a breadboard.
- */
-const CARRIER_MAX_PINS = 16;
 
 const modules = new Map();
 
@@ -205,23 +230,9 @@ export function dipPinOrder(footprint) {
   return [...rows[5], ...rows[0]].map(([, t]) => t);
 }
 
-/**
- * An IC carrier shaped like the chip seen from above: pin 1 at the top-left,
- * pins 1..N/2 down the left column (x = 0) and N/2+1..N up the right
- * (x = 2). The plastic is a U: it joins the two columns only across the top,
- * where the chip's notch is (point (1, 0)). The middle column below the notch
- * is OPEN, so wires can run between the pin rows and cross the chip.
- *
- * Two shapes were tried first and measured worse. A ring carrier with a
- * plastic centre meant no wire could ever cross the chip, and joining the
- * 555's pins 2 and 6 cost a jumper lead. A solid two-column carrier left each
- * middle pin one free direction, and the 555 bench needed two jumpers.
- */
-export function carrierFor(pins) {
-  const n = pins.length;
-  const half = Math.ceil(n / 2);
-  const snaps = pins.map((t, i) => (i < half ? [0, i, t] : [2, n - 1 - i, t]));
-  return { snaps, body: [[1, 0]], squares: [], w: 3, h: half };
+/** An IC's pins in chip order (pin 1 first), or null when it is not a DIP. */
+export function icPins(kind) {
+  return dipPinOrder(FOOTPRINTS[ALIAS[kind] ?? kind]);
 }
 
 /**
@@ -235,15 +246,10 @@ export const catalogueKind = (kind) => ALIAS[kind] ?? kind;
 export function moduleForKind(kind) {
   const k = catalogueKind(kind);
   if (modules.has(k)) return modules.get(k);
+  // The kit has no IC pieces (no 555, no LM386): a chip sits on a small
+  // breadboard beside the plate, joined to it by snap-to-pin leads.
   const pins = dipPinOrder(FOOTPRINTS[k]);
-  if (pins) {
-    if (pins.length > CARRIER_MAX_PINS) {
-      return { reason: `${pins.length}-pin part: too big for a plate carrier, keep it on a breadboard` };
-    }
-    const id = `dip:${k}`;
-    if (!modules.has(id)) addModule(id, { code: 'U', cat: 'ic', kind: k, ...carrierFor(pins) });
-    return modules.get(id);
-  }
+  if (pins) return { reason: `${pins.length}-pin IC: no kit piece, it sits on a breadboard`, breadboard: true };
   return { reason: 'no plate module for this part yet' };
 }
 
@@ -258,36 +264,11 @@ export function wireModule(studs) {
   return modules.get(id);
 }
 
-/**
- * A BRIDGE wire: studs at its two ends only; the points between are body, so
- * it passes one level above whatever lies there, other nets included, the way
- * a part body does. This is how one net crosses another without a flying
- * jumper lead. (A bus wire, `wireModule`, has a stud at every point and can be
- * tapped anywhere, but cannot cross anything.)
- * @param {number} studs  span in points, 3..WIRE_MAX_STUDS
- */
-export function bridgeModule(studs) {
-  const id = `bridge${studs}`;
-  if (!modules.has(id)) {
-    const body = [];
-    for (let i = 1; i < studs - 1; i++) body.push([i, 0]);
-    addModule(id, { code: `BW${studs}`, cat: 'wire', kind: 'wire', bridge: true,
-      snaps: [[0, 0, 'w'], [studs - 1, 0, 'w']], body, squares: [] });
-  }
-  return modules.get(id);
-}
-
-/** A module by its id (`resistor`, `dip:lm386`, `wire4`, `bridge3`, ...). */
+/** A module by its id (`resistor`, `wire4`, ...). */
 export function moduleById(id) {
   if (modules.has(id)) return modules.get(id);
   const wire = /^wire(\d)$/.exec(id);
   if (wire) return wireModule(Number(wire[1]));
-  const bridge = /^bridge(\d)$/.exec(id);
-  if (bridge) return bridgeModule(Number(bridge[1]));
-  if (id.startsWith('dip:')) {
-    const m = moduleForKind(id.slice(4));
-    return m.reason ? null : m;
-  }
   return null;
 }
 

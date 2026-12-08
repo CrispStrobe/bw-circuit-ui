@@ -25,7 +25,7 @@ written from datasheets and measurements are fine.
 
 | stage | module | does |
 |---|---|---|
-| parts | `extract.js` | Maps each part to a plate module, a clip-on instrument, or a breadboard bridge. Merges `vcc`/`gnd` posts into one supply and one ground node, and adds a battery module for them. |
+| parts | `extract.js` | Maps each part to a plate module, a clip-on instrument, or a chip on the breadboard. Merges `vcc`/`gnd` posts into one supply and one ground node, and adds the kit's battery holders (or wall plug) for them. |
 | layout | `layout.js` | Beam search over placements, A* wire routing, clips. |
 | verify | `verify.js` | Independent judge: rebuilds every cell and net from the piece list. |
 | preview | `svg.js` | Deterministic top-down SVG: each piece a rimmed plate with its schematic symbol printed on it. |
@@ -37,20 +37,25 @@ The plate is W × H points × 4 levels. Each (point, level) cell is empty, a stu
 
 1. One thing per cell.
 2. One net per point. Everything stacked on a point touches, so two nets on one point is a short.
-3. A stud at level L needs levels 1..L-1 at its point to be studs. Inert
-   **spacers** fill the gaps. A stud never stands on a body.
-4. A body at level L can bridge over lower things, but nothing may snap above
-   it at that point.
+3. A stud needs support. Either everything below it at its point is studs
+   (inert **spacers**, "pins", fill the gaps), or it **rests on a body**: the
+   cell just below is a part's plastic and there is no stud under that
+   plastic. A point's studs are therefore one unbroken column.
+4. A body at level L may pass over lower things, but nothing may snap into it
+   from below.
 5. Diagonal edges (the transistor chevrons) claim the unit square they cross,
    so two diagonals cannot cross each other.
+6. **Nothing lies along a part** (didactic rule, ruling 2026-12-08): a piece
+   stacked over a part shares at most ONE point with it, a stud stacked on one
+   of its studs or a bar crossing its middle. A bar laid on a battery holder,
+   or a resistor stacked on a resistor, would hide it.
 
-Rigid wires come in two kinds. A **bus wire** (`wire2`..`wire7`) has a stud at
-every point it covers, so it can be tapped anywhere but crosses nothing. A
-**bridge wire** (`bridge3`..`bridge7`) has studs at its two ends only; the
-points between are body, so it passes one level above whatever lies there,
-other nets included. That is how one net crosses another. Flexible jumper
-leads join any two studs and are the last resort. Clip leads attach bench instruments and
-breadboard bridges on top of a stack.
+Wires are the kit's bars (`wire2`..`wire7`), a stud at every point. A bar
+crosses another net the way a builder does it: raised on pins, with its stud
+resting on the middle of a part (rule 3). It can never cross another bar or a
+stud. Flexible jumper leads join any two studs and are the last resort. Clip
+leads attach bench instruments, and snap-to-pin leads the breadboard, on top
+of a stack.
 
 ### Algorithm (`layout.js`)
 
@@ -76,18 +81,11 @@ breadboard bridges on top of a stack.
    then 20×14. A plate that succeeded but needed a jumper also gets one try
    on the next size, and the cheaper layout is kept.
 
-A point carries one net at every level, so a bus wire cannot cross anything;
-a bridge wire, a part body or a jumper lead gets one net past another. The
-router considers bus and bridge spans at every level (a bridge costs a little
-more, because it cannot be tapped). Two rules keep bridges from stranding
-anything:
-
-- A bridge passes over points of FINISHED nets only (every terminal placed
-  and joined, and no clip still to come), or over empty points. A stud under
-  a bridge body can never be reached from above.
-- Rarely a later part still lands under a bridge where nothing can reach it.
-  A circuit that then fits no plate is laid out once more with bridges over
-  finished nets only.
+A point carries one net, so a bar gets one net past another only by resting
+on a part's middle; a part body passing over lower pieces, or a jumper lead,
+are the other ways. A stud resting on plastic is priced a little (it covers
+part of a face). A clip goes on last, so no plastic may cap the only stud of
+a net that still needs one.
 
 The beam also looks ahead: for every part still to come, the nets it shares
 with what is placed must border one common free region of the plate; a
@@ -108,17 +106,16 @@ be caught.
 ### Scope
 
 - **Plate modules:** 2-lead parts (R, C, diodes, LEDs, switches, sensors,
-  sound, motor, meters, batteries), 3-lead parts (BJTs, MOSFETs, pot, SPDT
-  slide), relay, transformer, RGB LED. Every DIP ≤ 16 pins with a breadboard
-  footprint becomes a **carrier** shaped like the chip: pin 1 top-left, down
-  the left column and up the right. The plastic is a U that joins the columns
-  only at the notch, so the middle column stays open and wires can cross the
-  chip.
+  sound, motor, meters), 3-lead parts (BJTs, MOSFETs, pot, SPDT slide),
+  relay, transformer, RGB LED, the battery holders and the wall plug.
+- **Chips go on a breadboard.** The kit has no IC pieces (no 555, no LM386),
+  so a chip, and any other part with no plate module (an Arduino, a display),
+  sits on one small breadboard beside the plate. Each net it shares with the
+  plate gets ONE snap-to-pin lead, snap on a stud, pin in the chip's column;
+  pins of that net on the breadboard are joined there with jumpers. Up to 3
+  such parts and 16 leads; anything bigger stays a breadboard circuit.
 - **Clip-on instruments:** oscilloscope, function generator, logic and field
   probes, and AC signal sources.
-- **Breadboard bridges:** one off-plate part (an Arduino, a display) with at
-  most 6 connected leads goes on a breadboard beside the plate, joined by
-  bridge leads. Anything bigger stays a breadboard circuit.
 
 ## Running it
 
@@ -130,11 +127,14 @@ EXAMPLES_DIR=<brickwright checkout> node --test test/studgrid.test.js
 
 ### Supplies (ruling 2026-12-08)
 
-A plate uses supplies a builder can buy. 1.5, 3, 4.5 and 6 V are AA packs
-(1–4 cells), 9 V is a 9 V block, and 5 V is a USB supply module. Any other
-voltage runs on the NEAREST pack: 3.3 V on 2×AA, 12 V on the 9 V block. That
-change is never silent: it is listed in `netlist.voltageChanges`, printed on
-the pack ("circuit: 3.3 V") and shown in the Plate view. The round trip and
+A plate uses the kit's supplies: battery holders for 2×AA (3 V) and 3×AA
+(4.5 V), up to three in series (two 3×AA = 9 V, 3×AA + 2×AA = 7.5 V), and the
+wall plug, a larger two-column piece, for 5 V. No 9 V block, no single cell,
+no USB box. Any other voltage runs on the NEAREST combination: 3.3 V on 2×AA,
+1.5 V on 2×AA. That change is never silent: it is listed in
+`netlist.voltageChanges`, printed on the holder ("circuit 3.3 V") and shown in
+the Plate view. A source built from several holders keeps its id on the first
+one; `netlist.chains` lists the rest for the round trip. The round trip and
 the equivalence check use the plate's voltages, so a plate still compares
 cleanly with its original; the effect of the change itself shows in
 `supplySwap`.
@@ -147,7 +147,11 @@ white, with traces from the symbol's leads out to its snaps. The symbol is the
 Schematic view's own (`schematic-symbols.js` `shapeFor`), fitted to the snaps
 by a similarity transform, so plate and schematic always show the same symbol.
 Snaps are drawn at their grid point at every level: height shows only as
-shadow depth and a "▴n" tag. Names are short human labels where the circuit
+shadow depth and a "▴n" tag. A label goes in the gap between the printed
+symbol and the plate's rim, on whichever side has more room, so it never
+covers the symbol; the pot gets an in-line symbol of its own (resistor through
+the wiper stud, tap arrow beside it). Chips appear on a breadboard drawn
+beside the plate, each lead in its own colour from stud to pin. Names are short human labels where the circuit
 has them ("r1", "TUNE") and designators from our part codes otherwise (R2,
 QN1). Own colours and codes throughout; no other kit's markings.
 

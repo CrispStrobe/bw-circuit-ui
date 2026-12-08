@@ -10,7 +10,7 @@ import { verifyLayout } from '../src/model/studgrid/verify.js';
 import { Board } from '../src/model/studgrid/board.js';
 import { routeWires } from '../src/model/studgrid/layout.js';
 import { convertInBackground } from '../src/model/studgrid/client.js';
-import { carrierFor, dipPinOrder, moduleForKind } from '../src/model/studgrid/catalogue.js';
+import { dipPinOrder, moduleForKind, supplyPlan } from '../src/model/studgrid/catalogue.js';
 import { FOOTPRINTS } from '../src/model/footprints.js';
 import { Circuit } from '../src/model/circuit.js';
 
@@ -26,7 +26,7 @@ const net = (id, ...pins) => ({ id, terminals: pins.map(s => { const [p, t] = s.
 // battery → resistor → LED → back, the smallest real circuit
 const ledLoop = () => ({
   parts: [
-    part('b1', 'vsource', ['pos', 'neg'], { volts: 9 }),
+    part('b1', 'vsource', ['pos', 'neg'], { volts: 4.5 }),
     part('r1', 'resistor', ['a', 'b'], { ohms: 470 }),
     part('d1', 'led', ['anode', 'cathode']),
   ],
@@ -60,8 +60,11 @@ test('vcc and gnd posts merge into one supply and one ground, fed by a battery',
   ];
   const nl = extractStudNetlist(parts, nets, { vcc: 6 });
   assert.equal(nl.convertible, true);
-  const battery = nl.modules.find(m => m.synthetic);
-  assert.equal(battery.params.volts, 6);
+  // 6 V is two 2×AA holders in series: the posts' supply runs pos → join → neg
+  const packs = nl.modules.filter(m => m.part.startsWith('supply_'));
+  assert.deepEqual(packs.map(m => m.mod.id), ['holder_2aa', 'holder_2aa']);
+  assert.equal(packs[0].terminals.neg, packs[1].terminals.pos, 'the holders are in series');
+  const battery = { terminals: { pos: packs[0].terminals.pos, neg: packs[1].terminals.neg } };
   const r1 = nl.modules.find(m => m.part === 'r1');
   const r2 = nl.modules.find(m => m.part === 'r2');
   assert.equal(r1.terminals.a, r2.terminals.a);
@@ -72,7 +75,7 @@ test('vcc and gnd posts merge into one supply and one ground, fed by a battery',
 });
 
 test('a board with too many leads is refused, a small bridge is accepted', () => {
-  const many = Array.from({ length: 8 }, (_, i) => `d${i}`);
+  const many = Array.from({ length: 20 }, (_, i) => `d${i}`);
   const parts = [part('u', 'arduino_uno', many), ...many.map(t => part(`r${t}`, 'resistor', ['a', 'b']))];
   const nets = many.map(t => net(t, `u.${t}`, `r${t}.a`));
   const big = extractStudNetlist(parts, nets);
@@ -87,17 +90,34 @@ test('a board with too many leads is refused, a small bridge is accepted', () =>
   assert.equal(r.layout.pieces.filter(p => p.type === 'clip').length, 2);
 });
 
-test('DIP carriers keep the chip pin order round the perimeter', () => {
+test('chips go on a breadboard: one lead per net, same-net pins joined there', () => {
   assert.deepEqual(dipPinOrder(FOOTPRINTS['555']),
     ['gnd', 'trigger', 'output', 'reset', 'control', 'threshold', 'discharge', 'vcc']);
-  const c8 = carrierFor(['1', '2', '3', '4', '5', '6', '7', '8']);
-  assert.equal(c8.w, 3); assert.equal(c8.h, 4);
-  assert.deepEqual(c8.body, [[1, 0]]);                        // plastic only at the notch
-  assert.deepEqual(c8.snaps[0], [0, 0, '1']);                 // pin 1 top-left
-  assert.deepEqual(c8.snaps[3], [0, 3, '4']);                 // pin 4 bottom-left
-  assert.deepEqual(c8.snaps[4], [2, 3, '5']);                 // pin 5 bottom-right
-  assert.deepEqual(c8.snaps[7], [2, 0, '8']);                 // pin 8 across from pin 1
-  assert.ok(moduleForKind('w65c02').reason, 'a 40-pin CPU is not a plate module');
+  assert.ok(moduleForKind('timer_555').breadboard, 'no 555 kit piece');
+  // a 555 astable: trigger and threshold share the timing net, reset sits on vcc
+  const parts = [
+    part('b1', 'vsource', ['pos', 'neg'], { volts: 9 }),
+    part('u1', 'timer_555', ['gnd', 'trigger', 'output', 'reset', 'control', 'threshold', 'discharge', 'vcc']),
+    part('r1', 'resistor', ['a', 'b']), part('r2', 'resistor', ['a', 'b']), part('c1', 'capacitor', ['a', 'b']),
+    part('led1', 'led', ['anode', 'cathode']), part('r3', 'resistor', ['a', 'b']),
+  ];
+  const nets = [
+    net('vcc', 'b1.pos', 'u1.vcc', 'u1.reset', 'r1.a'),
+    net('dis', 'u1.discharge', 'r1.b', 'r2.a'),
+    net('tim', 'u1.trigger', 'u1.threshold', 'r2.b', 'c1.a'),
+    net('out', 'u1.output', 'r3.a'),
+    net('ld', 'r3.b', 'led1.anode'),
+    net('gnd', 'b1.neg', 'u1.gnd', 'c1.b', 'led1.cathode'),
+  ];
+  const r = convertToStudGrid(parts, nets);
+  assert.equal(r.ok, true, r.reasons.join('; '));
+  const leads = r.layout.pieces.filter(p => p.type === 'clip' && p.role === 'bridge');
+  assert.equal(leads.length, 5, 'vcc, discharge, timing, output, ground: control is unconnected');
+  assert.deepEqual(leads.find(l => l.taps.some(t => t.terminal === 'trigger')).taps.map(t => t.terminal).sort(), ['threshold', 'trigger']);
+  assert.ok(!r.layout.pieces.some(p => p.part === 'u1' && p.type === 'part'), 'the chip is not on the plate');
+  const svg = renderStudGridSvg(r.layout);
+  assert.ok(svg.includes('class="bb-chip" data-part="u1"'), 'the breadboard shows the chip');
+  assert.equal((svg.match(/class="bb-lead"/g) ?? []).length, 5);
 });
 
 // ── the verifier must catch what it claims to catch ──────────────────────────
@@ -139,25 +159,36 @@ test('layout: parts and rigid wires stay below the top level', () => {
 
 // Wires cannot cross: a point carries one net at every level. A bridge wire
 // (studs at its ends only) passes one level up over whatever is between.
-test('router: a net walled off by another crosses it with a bridge wire, never a bus wire', () => {
+test('router: a walled-off net crosses a part on a raised bar, resting on its middle', () => {
+  // A wall of net 2 down x = 2, except the middle: a part's plastic at (2, 2).
   const b = new Board(5, 5, 4);
-  for (let y = 0; y < 5; y++) b.putSnap(b.idx(2, y), 1, 2, 1); // net 2: a wall down x = 2
-  b.putSnap(b.idx(0, 2), 1, 1, 2);
-  b.putSnap(b.idx(4, 2), 1, 1, 3);
-  const from = new Set([b.idx(0, 2)]), to = new Set([b.idx(4, 2)]);
-  assert.equal(routeWires(b, 1, from, to), null, 'with no bridging allowed the wall is impassable');
-  const r = routeWires(b, 1, from, to, () => true);
-  assert.ok(r, 'a bridge gets across');
-  const crossing = r.wires.filter(w => w.bridge);
-  assert.equal(crossing.length, 1);
-  const c = crossing[0];
-  assert.ok(c.level >= 2, 'the bridge runs above the wall');
-  // the wall's point is under the bridge body, not under a stud
-  const covered = Array.from({ length: c.len - 1 }, (_, i) => c.rot === 0 ? [c.x + 1 + i, c.y] : [c.x, c.y + 1 + i]);
-  assert.ok(covered.some(([x]) => x === 2), `the span covers the wall: ${JSON.stringify(c)}`);
+  for (const y of [0, 1, 3, 4]) b.putSnap(b.idx(2, y), 1, 2, 1);
+  b.putBody(b.idx(2, 2), 1, 2);
+  b.putSnap(b.idx(0, 2), 1, 1, 3);
+  b.putSnap(b.idx(4, 2), 1, 1, 4);
+  const pieces = [{ type: 'wire' }, { type: 'part' }, { type: 'part' }, { type: 'part' }];
+  const r = routeWires(b, 1, new Set([b.idx(0, 2)]), new Set([b.idx(4, 2)]), pieces);
+  assert.ok(r, 'a raised bar gets across');
+  const over = r.wires.find(w => w.rot === 0 && w.y === 2 && w.x <= 2 && w.x + w.len >= 2);
+  assert.ok(over, `a wire passes the part's middle: ${JSON.stringify(r.wires)}`);
+  assert.equal(over.level, 2, 'it rests directly on the plastic, one level up');
+  // nothing is a stud under the plastic, and nothing stud-free in between
+  assert.equal(b.canSnap(b.idx(2, 2), 3, 1), false, 'no gap between a stud and the plastic it rests on');
 });
 
-test('supplies: real packs, USB for 5 V, nearest pack otherwise and reported', () => {
+test('router: a wire never lies along a part', () => {
+  // A 3-long part across the only gap; laying a 3-bar along it would hide it.
+  const b = new Board(5, 1, 4);
+  b.putSnap(b.idx(1, 0), 1, 1, 1);
+  b.putBody(b.idx(2, 0), 1, 1);
+  b.putSnap(b.idx(3, 0), 1, 1, 1); // same net: only the hiding rule stops a bar along it
+  b.putSnap(b.idx(0, 0), 1, 1, 2);
+  b.putSnap(b.idx(4, 0), 1, 1, 3);
+  const pieces = [{ type: 'part' }, { type: 'part' }, { type: 'part' }];
+  assert.equal(routeWires(b, 1, new Set([b.idx(0, 0)]), new Set([b.idx(4, 0)]), pieces), null);
+});
+
+test('supplies: kit holders (in series for more), the wall plug for 5 V, nearest otherwise and reported', () => {
   const run = (volts) => {
     const { parts, nets } = ledLoop();
     parts[0].params.volts = volts;
@@ -167,15 +198,19 @@ test('supplies: real packs, USB for 5 V, nearest pack otherwise and reported', (
     return { pack: svg.match(/data-pack="([^"]*)"/)[1], changes: r.netlist.voltageChanges, svg };
   };
   assert.equal(run(4.5).pack, '3×AA');
-  assert.equal(run(9).pack, '9 V block');
-  const usb = run(5);
-  assert.equal(usb.pack, 'USB 5 V');
-  assert.deepEqual(usb.changes, []);
+  const nine = run(9);
+  assert.deepEqual([...nine.svg.matchAll(/data-pack="([^"]*)"/g)].map(m => m[1]), ['3×AA', '3×AA'], 'two 3×AA in series');
+  assert.deepEqual(nine.changes, []);
+  const plug = run(5);
+  assert.equal(plug.pack, 'wall plug 5 V');
+  assert.deepEqual(plug.changes, []);
   const odd = run(3.3);
   assert.equal(odd.pack, '2×AA');
   assert.deepEqual(odd.changes, [{ part: 'b1', requested: 3.3, volts: 3, name: '2×AA' }]);
-  assert.ok(odd.svg.includes('circuit: 3.3 V'), 'the pack says what the circuit asked for');
-  assert.equal(run(12).pack, '9 V block');
+  assert.ok(odd.svg.includes('circuit 3.3 V'), 'the holder says what the circuit asked for');
+  assert.ok(!/9 V block|USB/.test(nine.svg + plug.svg + odd.svg), 'no 9 V block, no USB box');
+  assert.equal(supplyPlan(1.5).name, '2×AA', 'no single-cell holder');
+  assert.equal(supplyPlan(7.5).name, '3×AA + 2×AA');
 });
 
 test('verifier: a hand-built layout passes, and removing its wire is an open', () => {
@@ -211,10 +246,24 @@ test('verifier: a stud standing on another piece\'s body is refused', () => {
   const nl = extractStudNetlist(ledLoop().parts, ledLoop().nets);
   const pieces = [
     { type: 'part', part: 'b1', module: 'vsource', x: 0, y: 0, rot: 0, level: 1 }, // body at (1,0)
-    { type: 'part', part: 'r1', module: 'resistor', x: 1, y: 0, rot: 1, level: 2 },  // stud at (1,0) L2
+    { type: 'part', part: 'r1', module: 'resistor', x: 1, y: 0, rot: 1, level: 3 },  // stud at (1,0) L3: a gap
   ];
   const v = verifyLayout({ w: 10, h: 7, levels: 4, pieces }, nl);
   assert.ok(v.errors.some(e => /stands on the body/.test(e)), v.errors.join('; '));
+  // directly on the plastic (level 2) it rests on the body: supported
+  pieces[1] = { ...pieces[1], level: 2 };
+  const ok = verifyLayout({ w: 10, h: 7, levels: 4, pieces }, nl);
+  assert.ok(!ok.errors.some(e => /stands on the body/.test(e)), ok.errors.join('; '));
+});
+
+test('verifier: a piece lying along a part is refused', () => {
+  const nl = extractStudNetlist(ledLoop().parts, ledLoop().nets);
+  const pieces = [
+    { type: 'part', part: 'b1', module: 'vsource', x: 0, y: 0, rot: 0, level: 1 },
+    { type: 'wire', module: 'wire3', x: 1, y: 0, rot: 0, level: 2 }, // on b1's middle AND its end
+  ];
+  const v = verifyLayout({ w: 10, h: 7, levels: 4, pieces }, nl);
+  assert.ok(v.errors.some(e => /hides it/.test(e)), v.errors.join('; '));
 });
 
 test('verifier: a piece off the plate is refused', () => {

@@ -156,8 +156,12 @@ export function checkFile(file) {
   const { circuit: rebuiltJson, conventionJoins } = plateToCircuitJson(data, orig.resolvedNets, conv);
   const plate = quiet(() => Circuit.fromJSON(rebuiltJson));
 
+  // A source built as holders in series keeps its id on the FIRST holder,
+  // whose − is the join to the next one: not the original's − node.
+  const chained = new Set(Object.keys(conv.netlist.chains ?? {}));
   const shared = [...termNets(orig).keys()].filter(k => {
-    const part = k.split('.')[0];
+    const [part, terminal] = k.split('.');
+    if (chained.has(part) && terminal === 'neg') return false;
     return plate.parts.some(p => p.id === part) && orig.parts.find(p => p.id === part)?.kind !== 'gnd';
   });
   const diffs = [];

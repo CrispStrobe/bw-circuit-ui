@@ -19,7 +19,7 @@
  * @module
  */
 
-import { moduleById, placedGeometry, packFor } from './catalogue.js';
+import { moduleById, placedGeometry, HOLDERS, icPins } from './catalogue.js';
 import { fmtOhms, fmtFarads } from '../format.js';
 import { shapeFor } from '../schematic-symbols.js';
 
@@ -30,7 +30,7 @@ const SNAP_R = 7.5;
 const CAT_FILL = {
   power: '#2b3038', passive: '#d9c79c', semi: '#3d6fb6', light: '#e0a526',
   sensor: '#4f9a5b', control: '#5960c4', sound: '#8a4fb8', motion: '#d0662a',
-  meter: '#1f8f8f', ic: '#262b33', wire: '#7d8ea3', bridge: '#4d5d73', spacer: '#c9d0d7',
+  meter: '#1f8f8f', ic: '#262b33', wire: '#7d8ea3', spacer: '#c9d0d7',
 };
 const RIM = '#f3f1ec';
 const DARK_INK = new Set(['passive', 'spacer']);
@@ -132,6 +132,43 @@ const PLATE_SYMBOLS = {
 };
 
 /** Text that must fit a length: shrink the font, never overflow the plate. */
+/**
+ * Symbols drawn differently ON A PLATE than in the schematic. A pot's three
+ * studs are in a line, so its schematic shape (wiper at right angles) would
+ * be squeezed off the axis over its own label: here it is the resistor run
+ * along the plate through the wiper stud, with the tap arrow pointing at it.
+ */
+const PLATE_OVERRIDES = {
+  potentiometer: {
+    paths: [
+      'M -56 0 L -42 0 L -39 -5 L -33 5 L -27 -5 L -21 5 L -18 0 L -8 0',
+      'M 8 0 L 18 0 L 21 -5 L 27 5 L 33 -5 L 39 5 L 42 0 L 56 0',
+      'M 0 17 L 0 9 M -3.5 12.5 L 0 9 L 3.5 12.5',
+    ],
+    anchors: { a: { x: -56, y: 0 }, wiper: { x: 0, y: 0 }, b: { x: 56, y: 0 } },
+  },
+};
+
+/** Points of a symbol, for its extent (absolute path coordinates and circles). */
+function symbolPoints(art) {
+  const pts = [];
+  for (const p of art.paths ?? []) {
+    const d = typeof p === 'string' ? p : p.d;
+    let cmd = 'M', nums = [];
+    const flush = () => {
+      if ('MLQCTS'.includes(cmd)) for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+      nums = [];
+    };
+    for (const tok of d.match(/[A-Za-z]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? []) {
+      if (/[A-Za-z]/.test(tok)) { flush(); cmd = tok; } else nums.push(Number(tok));
+    }
+    flush();
+  }
+  for (const c of art.circles ?? []) pts.push([c.cx - c.r, c.cy], [c.cx + c.r, c.cy], [c.cx, c.cy - c.r], [c.cx, c.cy + c.r]);
+  for (const t of art.texts ?? []) pts.push([t.x, t.y - (t.size ?? 8)], [t.x, t.y]);
+  return pts;
+}
+
 function fitFont(s, avail, max = 7.5) {
   return fmt(Math.max(5, Math.min(max, avail / (String(s).length * 0.6))));
 }
@@ -242,34 +279,35 @@ function batteryFace(pc, g, out) {
   const angle = Math.atan2(uy, ux) * 180 / Math.PI;
   const cx = (ax + bx) / 2, cy = (ay + by) / 2;
   const volts = Number(pc.params?.volts ?? 0);
-  const usb = pc.module === 'usb_supply';
-  const pack = usb ? null : packFor(volts);
+  const plug = pc.module === 'wall_plug';
+  const holder = HOLDERS.find(h => h.module === pc.module);
   const local = (u, v) => [cx + ux * u - uy * v, cy + uy * u + ux * v];
   const inner = len - 2 * SNAP_R - 14;
   const requested = pc.params?.requested;
-  out.push(`<g class="pack" data-pack="${usb ? 'USB 5 V' : pack ? esc(pack.name) : 'none'}"${requested != null && requested !== volts ? ` data-requested="${requested}"` : ''}>`);
-  if (usb) {
-    // A USB supply module: a receptacle on the plate, 5 V out.
-    const rot = angle ? ` transform="rotate(${fmt(angle)} ${fmt(cx)} ${fmt(cy)})"` : '';
-    out.push(`<g${rot}><rect x="${fmt(cx - 17)}" y="${fmt(cy - 9)}" width="34" height="13" rx="2" fill="#c7cdd3" stroke="#6b737c"/>`
-      + `<rect x="${fmt(cx - 12)}" y="${fmt(cy - 5)}" width="24" height="5" rx="1" fill="#1a1d22"/></g>`);
-    const [lx, ly] = local(0, 15);
-    out.push(axisText(lx, ly, angle, 8, '#ffffff', 'USB 5 V'));
-  } else if (!pack) {
-    // No pack exists for this voltage: an empty dashed holder that says so.
-    out.push(`<rect x="${fmt(cx - inner / 2)}" y="${fmt(cy - 14)}" width="${fmt(inner)}" height="28" rx="4" fill="none" stroke="#ff6b6b" stroke-width="1.6" stroke-dasharray="4 3"${angle ? ` transform="rotate(${fmt(angle)} ${fmt(cx)} ${fmt(cy)})"` : ''}/>`);
+  const runs = Number(pc.params?.chainVolts ?? volts);
+  const rot = (x, y) => (angle ? ` transform="rotate(${fmt(angle)} ${fmt(x)} ${fmt(y)})"` : '');
+  out.push(`<g class="pack" data-pack="${plug ? 'wall plug 5 V' : holder ? holder.name : 'none'}"${requested != null && requested !== runs ? ` data-requested="${requested}"` : ''}>`);
+  if (plug) {
+    // The wall plug's box fills its second column: a socket with two pins
+    // and the cord leaving it; the stud column carries + and −.
+    const side = g.body.filter(b => (ux ? b.y !== pos.y : b.x !== pos.x));
+    const bx0 = side.reduce((a, b) => a + px(b.x), 0) / side.length, by0 = side.reduce((a, b) => a + px(b.y), 0) / side.length;
+    out.push(`<g${rot(bx0, by0)}><rect x="${fmt(bx0 - 44)}" y="${fmt(by0 - 18)}" width="88" height="36" rx="7" fill="#e9ecef" stroke="#8a929b" stroke-width="1.2"/>`
+      + `<rect x="${fmt(bx0 - 14)}" y="${fmt(by0 - 9)}" width="5" height="18" rx="1.5" fill="#3b3f46"/>`
+      + `<rect x="${fmt(bx0 + 9)}" y="${fmt(by0 - 9)}" width="5" height="18" rx="1.5" fill="#3b3f46"/>`
+      + `<path d="M${fmt(bx0 + 44)} ${fmt(by0)} q 14 0 18 12" fill="none" stroke="#3b3f46" stroke-width="4" stroke-linecap="round"/></g>`);
+    out.push(axisText(cx, cy, angle, 9, '#ffffff', '5 V'));
+  } else if (!holder) {
+    // Not a kit supply (a fruit battery, a part with no voltage): say so.
+    out.push(`<rect x="${fmt(cx - inner / 2)}" y="${fmt(cy - 14)}" width="${fmt(inner)}" height="28" rx="4" fill="none" stroke="#ff6b6b" stroke-width="1.6" stroke-dasharray="4 3"${rot(cx, cy)}/>`);
     const [x1, y1] = local(0, -5), [x2, y2] = local(0, 7);
-    out.push(axisText(x1, y1, angle, 9.5, '#ffffff', `${volts} V`));
-    out.push(axisText(x2, y2, angle, 7, '#ffb4b4', 'no such pack', 600));
-  } else if (pack.cell === '9V') {
-    out.push(`<g${angle ? ` transform="rotate(${fmt(angle)} ${fmt(cx)} ${fmt(cy)})"` : ''}><rect x="${fmt(cx - inner / 2)}" y="${fmt(cy - 16)}" width="${fmt(inner)}" height="32" rx="3" fill="#1d4f8c" stroke="#0f2f57"/>`
-      + `<rect x="${fmt(cx - inner / 2 - 6)}" y="${fmt(cy - 9)}" width="7" height="7" rx="1" fill="#b9c0c8"/><rect x="${fmt(cx - inner / 2 - 6)}" y="${fmt(cy + 2)}" width="7" height="7" rx="3.5" fill="#b9c0c8"/></g>`);
-    out.push(axisText(cx, cy, angle, 10, '#ffffff', '9 V'));
+    out.push(axisText(x1, y1, angle, 9.5, '#ffffff', volts ? `${volts} V` : '? V'));
+    out.push(axisText(x2, y2, angle, 7, '#ffb4b4', 'not a kit supply', 600));
   } else {
     // AA cells side by side across the holder, + nub toward the + snap.
-    const w = Math.min(16, (inner + 2) / pack.cells - 2);
-    const total = pack.cells * (w + 2) - 2;
-    for (let i = 0; i < pack.cells; i++) {
+    const w = Math.min(16, (inner + 2) / holder.cells - 2);
+    const total = holder.cells * (w + 2) - 2;
+    for (let i = 0; i < holder.cells; i++) {
       const [x, y] = local(-total / 2 + i * (w + 2) + w / 2, 0);
       // a cell lies across the holder: its own long axis is the holder's normal
       out.push(`<g transform="rotate(${fmt(angle + 90)} ${fmt(x)} ${fmt(y)})">`
@@ -277,14 +315,20 @@ function batteryFace(pc, g, out) {
         + `<rect x="${fmt(x + 7)}" y="${fmt(y - w / 2)}" width="10" height="${fmt(w)}" rx="${fmt(w / 2.6)}" fill="#3b3f46"/>`
         + `<rect x="${fmt(x - 19.5)}" y="${fmt(y - 2)}" width="2.5" height="4" fill="#b9c0c8"/></g>`);
     }
-    const [lx, ly] = local(0, 22);
-    out.push(axisText(lx, ly, angle, 7.5, '#ffffff', `${pack.volts} V · ${pack.name}`));
-  }
-  // The circuit asked for a voltage no real supply gives: say so on the pack.
-  if (requested != null && requested !== volts) {
-    const [wx, wy] = local(0, -22);
-    out.push(`<g class="voltage-change"><title>the circuit asks for ${requested} V; no real supply gives that, so it runs on ${volts} V here</title>`
-      + axisText(wx, wy, angle, 7, '#ffb547', `circuit: ${requested} V`) + '</g>');
+    // Text goes in the free run between the cells and the studs, inside the
+    // holder: the voltage toward +, the holder's name toward −.
+    const gap = (len / 2 - SNAP_R - total / 2);
+    const mid = total / 2 + gap / 2;
+    const changed = requested != null && requested !== runs;
+    const [vx, vy] = local(-mid, changed ? -5 : 0), [nx, ny] = local(mid, 0);
+    out.push(axisText(vx, vy, 0, fitFont(`${holder.volts} V`, gap, 8.5), '#ffffff', `${holder.volts} V`));
+    out.push(axisText(nx, ny, 0, fitFont(holder.name, gap, 7.5), '#ffffff', holder.name));
+    if (changed) {
+      // The circuit asked for a voltage the kit cannot give: say so on the holder.
+      const [wx, wy] = local(-mid, 6);
+      out.push(`<g class="voltage-change"><title>the circuit asks for ${requested} V; the kit's holders give ${runs} V, so it runs on that here</title>`
+        + axisText(wx, wy, 0, fitFont(`circuit ${requested} V`, gap, 6.5), '#ffb547', `circuit ${requested} V`) + '</g>');
+    }
   }
   // polarity marks beside the snaps
   const [x1, y1] = local(-len / 2, -SNAP_R - 8), [x2, y2] = local(len / 2, -SNAP_R - 8);
@@ -293,14 +337,123 @@ function batteryFace(pc, g, out) {
   out.push('</g>');
 }
 
+// ── breadboard for the chips ────────────────────────────────────────────────
+// The kit has no IC pieces. A chip sits on a small breadboard beside the
+// plate, straddling its centre channel, and each of its nets that the plate
+// needs runs over a snap-to-pin lead: snap on a stud, pin in the chip's
+// column. Pins of one net on one chip are joined on the breadboard.
+
+const HP = 14; // breadboard hole pitch in the drawing
+const LEAD_COLOURS = ['#d64545', '#2f6fd6', '#e0a11b', '#2e9e5b', '#8e44ad', '#e06a1b', '#1b9aa8', '#7a5230'];
+
+function breadboardPlan(layout, W, plateH) {
+  const clips = layout.pieces.filter(pc => pc.type === 'clip' && pc.role === 'bridge');
+  if (clips.length === 0) return null;
+  const tapsOf = (c) => c.taps ?? [{ part: c.part, kind: c.kind, terminal: c.terminal }];
+  const chips = [];
+  for (const c of clips) {
+    for (const t of tapsOf(c)) {
+      if (chips.some(k => k.part === t.part)) continue;
+      const pins = icPins(t.kind) ?? [...new Set(clips.flatMap(tapsOf).filter(u => u.part === t.part).map(u => u.terminal))];
+      chips.push({ part: t.part, kind: t.kind ?? c.kind, pins });
+    }
+  }
+  let col = 2;
+  for (const chip of chips) {
+    chip.half = Math.ceil(chip.pins.length / 2);
+    chip.col0 = col;
+    col += chip.half + 3;
+  }
+  const cols = col - 1;
+  const w = (cols + 1) * HP, h = 15 * HP;
+  const x0 = W + 28, y0 = Math.max(10, (plateH - h) / 2);
+  return { chips, leads: clips.map(c => ({ clip: c, taps: tapsOf(c) })), x0, y0, w, h, cols };
+}
+
+/** Hole centre: column c (0..cols), row r (0..4 top half, 5..9 bottom half). */
+function bbHole(bb, c, r) {
+  return [bb.x0 + HP * (c + 0.5), bb.y0 + HP * (r < 5 ? 1.5 + r : 3.5 + r)];
+}
+
+/** Column and side of pin i: pins 1..N/2 along the bottom left to right, the rest back along the top. */
+function pinSpot(chip, i) {
+  return i < chip.half ? { c: chip.col0 + i, bottom: true } : { c: chip.col0 + (chip.pins.length - 1 - i), bottom: false };
+}
+
+function drawBreadboard(bb, out) {
+  out.push(`<g class="breadboard"><rect x="${fmt(bb.x0)}" y="${fmt(bb.y0)}" width="${fmt(bb.w)}" height="${fmt(bb.h)}" rx="8" fill="#f6f3ea" stroke="#c9c2ae"/>`);
+  const [, gy] = bbHole(bb, 0, 4), [, gy2] = bbHole(bb, 0, 5);
+  out.push(`<rect x="${fmt(bb.x0 + 4)}" y="${fmt((gy + gy2) / 2 - 3)}" width="${fmt(bb.w - 8)}" height="6" fill="#e2dccb"/>`);
+  for (let c = 0; c <= bb.cols; c++) {
+    for (let r = 0; r < 10; r++) {
+      const [x, y] = bbHole(bb, c, r);
+      out.push(`<rect x="${fmt(x - 2)}" y="${fmt(y - 2)}" width="4" height="4" rx="0.8" fill="#8d8676"/>`);
+    }
+  }
+  for (const chip of bb.chips) {
+    const [xa, ya] = bbHole(bb, chip.col0, 4), [xb, yb] = bbHole(bb, chip.col0 + chip.half - 1, 5);
+    out.push(`<g class="bb-chip" data-part="${esc(chip.part)}">`);
+    out.push(`<rect x="${fmt(xa - HP / 2 + 1)}" y="${fmt(ya + 2)}" width="${fmt(xb - xa + HP - 2)}" height="${fmt(yb - ya - 4)}" rx="2" fill="#1d2127"/>`);
+    out.push(`<path d="M${fmt(xa - HP / 2 + 1)} ${fmt((ya + yb) / 2 - 4)} a 4 4 0 0 1 0 8" fill="#4a5059"/>`);
+    out.push(axisText((xa + xb) / 2 + 2, (ya + yb) / 2, 0, 7.5, '#e9ecef', `${NAMES.get(chip.part) ?? chip.part} ${String(chip.kind).replace(/^timer_/, '')}`.slice(0, 18)));
+    chip.pins.forEach((name, i) => {
+      const { c, bottom } = pinSpot(chip, i);
+      // the pin name runs up the column, between the chip and the lead's hole
+      const [x, y] = bbHole(bb, c, bottom ? 7 : 2);
+      out.push(`<text x="${fmt(x)}" y="${fmt(y)}" font-size="6" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#5d574a" transform="rotate(-90 ${fmt(x)} ${fmt(y)})">${i + 1} ${esc(String(name).slice(0, 5))}</text>`);
+    });
+    out.push('</g>');
+  }
+  out.push('</g>');
+}
+
+function drawLeads(bb, out) {
+  let k = 0;
+  for (const { clip: lead, taps } of bb.leads) {
+    {
+      const colour = LEAD_COLOURS[k++ % LEAD_COLOURS.length];
+      const pins = taps.map(t => `${t.part}.${t.terminal}`);
+      const spots = taps.map(t => {
+        const chip = bb.chips.find(c => c.part === t.part);
+        const i = chip.pins.indexOf(t.terminal);
+        return i < 0 ? null : pinSpot(chip, i);
+      }).filter(Boolean);
+      if (spots.length === 0) continue;
+      const first = spots[0];
+      const [hx, hy] = bbHole(bb, first.c, first.bottom ? 9 : 0);
+      const sx = px(lead.x), sy = px(lead.y);
+      const dx = Math.max(60, (hx - sx) * 0.5);
+      out.push(`<g class="bb-lead" data-part="${esc(lead.part)}" data-pins="${esc(pins.join(' '))}">`);
+      out.push(snap(lead.x, lead.y));
+      out.push(`<path d="M${fmt(sx)} ${fmt(sy)} C ${fmt(sx + dx * 0.4)} ${fmt(sy - 40)}, ${fmt(hx)} ${fmt(first.bottom ? hy + 60 : hy - 60)}, ${fmt(hx)} ${fmt(hy)}" fill="none" stroke="${colour}" stroke-width="3" stroke-linecap="round" opacity="0.92"/>`);
+      out.push(`<circle cx="${fmt(sx)}" cy="${fmt(sy)}" r="4.5" fill="${colour}" stroke="#ffffff" stroke-width="1.2"/>`);
+      out.push(`<rect x="${fmt(hx - 2.5)}" y="${fmt(hy - 2.5)}" width="5" height="5" fill="${colour}"/>`);
+      // further pins of this net: a short breadboard jumper from the first
+      for (const sp of spots.slice(1)) {
+        const [ax, ay] = bbHole(bb, first.c, first.bottom ? 8 : 1);
+        const [bx2, by2] = bbHole(bb, sp.c, sp.bottom ? 8 : 1);
+        const bend = (first.bottom === sp.bottom) ? (first.bottom ? 14 : -14) : 0;
+        const midX = first.bottom === sp.bottom ? (ax + bx2) / 2 : bb.x0 + bb.w - 6;
+        out.push(`<path d="M${fmt(ax)} ${fmt(ay)} Q ${fmt(midX)} ${fmt((ay + by2) / 2 + bend)} ${fmt(bx2)} ${fmt(by2)}" fill="none" stroke="${colour}" stroke-width="2" stroke-linecap="round"/>`);
+        out.push(`<rect x="${fmt(ax - 2)}" y="${fmt(ay - 2)}" width="4" height="4" fill="${colour}"/><rect x="${fmt(bx2 - 2)}" y="${fmt(by2 - 2)}" width="4" height="4" fill="${colour}"/>`);
+      }
+      out.push('</g>');
+    }
+  }
+}
+
 export function renderStudGridSvg(layout) {
   NAMES = designators(layout.pieces);
   const W = PAD * 2 + (layout.w - 1) * PITCH;
-  const H = PAD * 2 + (layout.h - 1) * PITCH;
+  const plateH = PAD * 2 + (layout.h - 1) * PITCH;
+  const bb = breadboardPlan(layout, W, plateH);
+  const H = Math.max(plateH, bb ? bb.y0 + bb.h + 12 : 0);
+  const totalW = bb ? bb.x0 + bb.w + 12 : W;
   const out = [];
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Helvetica, Arial, sans-serif">`);
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${H}" width="${totalW}" height="${H}" font-family="Helvetica, Arial, sans-serif">`);
   out.push('<defs><radialGradient id="sg-metal" cx="0.38" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#cfd5db"/><stop offset="1" stop-color="#7b838c"/></radialGradient></defs>');
-  out.push(`<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="#e6eaee" stroke="#b8c0c8"/>`);
+  out.push(`<rect x="0" y="0" width="${W}" height="${plateH}" rx="14" fill="#e6eaee" stroke="#b8c0c8"/>`);
+  if (bb) drawBreadboard(bb, out);
   for (let y = 0; y < layout.h; y++) {
     for (let x = 0; x < layout.w; x++) {
       out.push(`<circle class="hole" cx="${px(x)}" cy="${px(y)}" r="4.5" fill="#c3cad1" stroke="#a7b0b9"/>`);
@@ -325,47 +478,22 @@ export function renderStudGridSvg(layout) {
     const mod = moduleById(pc.module);
     const g = placedGeometry(mod, pc.x, pc.y, pc.rot);
     const l = pc.level ?? 1;
-    const fill = mod.bridge ? CAT_FILL.bridge : (CAT_FILL[mod.cat] ?? '#888');
+    const fill = CAT_FILL[mod.cat] ?? '#888';
     const ink = DARK_INK.has(mod.cat) ? '#2a2f36' : '#ffffff';
     const pts = [...g.snaps, ...g.body].map(p => [px(p.x), px(p.y)]);
-    const isBattery = pc.type === 'part' && ['battery', 'vsource', 'usb_supply'].includes(mod.kind);
+    const isBattery = pc.type === 'part' && ['battery', 'vsource', 'holder_2aa', 'holder_3aa', 'wall_plug'].includes(mod.kind);
     const R = isBattery ? 24 : pc.type === 'wire' ? 14 : 19;
     out.push(`<g class="piece ${pc.type}" data-part="${esc(pc.part ?? '')}" data-level="${l}">`);
-    if (mod.cat === 'ic') {
-      // The carrier is a U: down one pin column, across the notch, up the
-      // other; the channel between the columns stays open.
-      const half = Math.ceil(g.snaps.length / 2);
-      const u = [g.snaps[half - 1], g.snaps[0], g.snaps[g.snaps.length - 1], g.snaps[half]].map(s => [px(s.x), px(s.y)]);
-      plate(pathOf(u, false), R, fill, l, out);
-    } else {
-      plate(pathOf(hull(pts)), R, fill, l, out);
-    }
+    plate(pathOf(hull(pts)), R, fill, l, out);
 
     if (pc.type === 'wire') {
       const ends = [...g.snaps].sort((a, b) => a.x - b.x || a.y - b.y);
       out.push(`<path class="trace" d="M${px(ends[0].x)} ${px(ends[0].y)} L${px(ends.at(-1).x)} ${px(ends.at(-1).y)}" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>`);
-      if (mod.bridge) {
-        // A bridge passes over the points between its ends: mark each with
-        // a small arch, so it is plain that nothing below connects there.
-        const [a, b] = [ends[0], ends.at(-1)];
-        const ux = Math.sign(b.x - a.x), uy = Math.sign(b.y - a.y);
-        for (const m of g.body) {
-          const cx = px(m.x), cy = px(m.y);
-          const d = ux ? `M${cx - 8} ${cy + 3} Q${cx} ${cy - 9} ${cx + 8} ${cy + 3}` : `M${cx + 3} ${cy - 8} Q${cx - 9} ${cy} ${cx + 3} ${cy + 8}`;
-          out.push(`<path class="bridge-mark" d="${d}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>`);
-        }
-      }
     } else if (isBattery) {
       batteryFace(pc, g, out);
-    } else if (mod.cat === 'ic') {
-      const b = g.body[0] ?? g.snaps[0];
-      out.push(`<rect x="${px(b.x) - 17}" y="${px(b.y) - 12}" width="34" height="24" rx="2" fill="#15181d" stroke="#000"/>`);
-      out.push(axisText(px(b.x), px(b.y), 0, 7, '#e6e6e6', String(pc.kind ?? mod.kind ?? 'IC').slice(0, 6)));
-      for (const s of g.snaps) {
-        out.push(`<text x="${px(s.x)}" y="${px(s.y) - SNAP_R - 3}" font-size="6" text-anchor="middle" fill="#cfd5db">${esc(String(s.terminal).slice(0, 4))}</text>`);
-      }
     } else {
-      const art = shapeFor(pc.kind ?? mod.kind, pc.params ?? {}) ?? PLATE_SYMBOLS[pc.kind ?? mod.kind] ?? null;
+      const kindOf = pc.kind ?? mod.kind;
+      const art = PLATE_OVERRIDES[mod.kind] ?? shapeFor(kindOf, pc.params ?? {}) ?? PLATE_SYMBOLS[kindOf] ?? null;
       const fit = art ? printSymbol(art, g.snaps, ink, out) : null;
       // Designator and value, printed beside the symbol on the plate.
       const name = shortLabel(pc), val = valueText(pc);
@@ -392,10 +520,31 @@ export function renderStudGridSvg(layout) {
           dx = nx; dy = ny;
         }
         const dl = Math.hypot(dx, dy) || 1;
-        const off = mod.squares.length ? 24 : R - 6.5;
-        const x = cx + dx / dl * off, y = cy + dy / dl * off;
-        const axis = Math.atan2(dy, dx) * 180 / Math.PI - 90;
-        out.push(axisText(x, y, mod.squares.length ? 0 : axis, fitFont(label, mod.squares.length ? 2 * R : span + R), ink, label));
+        let nx = dx / dl, ny = dy / dl;
+        let off = 24;
+        let size = fitFont(label, mod.squares.length ? 2 * R : span + R);
+        if (!mod.squares.length) {
+          // Across the plate: where the printed symbol actually reaches, and
+          // which side leaves the label more room. The label goes in the gap
+          // between the symbol and the plate's rim, never over the symbol.
+          let lo = 0, hi = 0;
+          for (const q of symbolPoints(art)) {
+            const [mx, my] = fit.map(q);
+            const t = (mx - cx) * nx + (my - cy) * ny;
+            if (t < lo) lo = t; if (t > hi) hi = t;
+          }
+          const inner = R - 2.5;
+          const roomPos = inner - hi, roomNeg = inner + lo;
+          const side = roomPos >= roomNeg ? 1 : -1;
+          const room = Math.max(roomPos, roomNeg);
+          size = fmt(Math.max(5, Math.min(Number(size), room - 1)));
+          off = side * (inner - Math.max(room, Number(size) + 1) / 2);
+          // off is measured along +n; flip the frame so `off` is positive
+          if (side < 0) { nx = -nx; ny = -ny; off = -off; }
+        }
+        const x = cx + nx * off, y = cy + ny * off;
+        const axis = Math.atan2(ny, nx) * 180 / Math.PI - 90;
+        out.push(axisText(x, y, mod.squares.length ? 0 : axis, size, ink, label));
       } else {
         const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
         out.push(axisText(cx, cy, 0, fitFont(label, span + R, 8), ink, label));
@@ -403,13 +552,8 @@ export function renderStudGridSvg(layout) {
     }
     for (const s of g.snaps) out.push(snap(s.x, s.y));
     if (pc.type === 'wire' && g.snaps.length === 2) {
-      // The wire's span in points: 2 for a short bus wire, the full length
-      // for a bridge (its middle points have no studs to count). On a bridge
-      // the label goes beside the first arch, not on it.
       const [a, b] = g.snaps;
-      const span = g.snaps.length + g.body.length;
-      const at = mod.bridge ? { x: (px(a.x) + px(g.body[0].x)) / 2, y: (px(a.y) + px(g.body[0].y)) / 2 } : { x: (px(a.x) + px(b.x)) / 2, y: (px(a.y) + px(b.y)) / 2 };
-      out.push(`<text x="${fmt(at.x)}" y="${fmt(at.y)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">${span}</text>`);
+      out.push(`<text x="${fmt((px(a.x) + px(b.x)) / 2)}" y="${fmt((px(a.y) + px(b.y)) / 2)}" font-size="8" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">2</text>`);
     }
     // Stacking level, not a part: a small dark tag "▴2" by the first snap.
     if (l > 1) {
@@ -426,11 +570,12 @@ export function renderStudGridSvg(layout) {
       const [a, b] = pc.ends;
       const mx = (px(a.x) + px(b.x)) / 2, my = (px(a.y) + px(b.y)) / 2 - 34;
       out.push(`<g class="jumper"><path d="M${px(a.x)} ${px(a.y)} Q${fmt(mx)} ${fmt(my)} ${px(b.x)} ${px(b.y)}" fill="none" stroke="#b3261e" stroke-width="4.5" stroke-linecap="round"/>${snap(a.x, a.y)}${snap(b.x, b.y)}</g>`);
-    } else if (pc.type === 'clip') {
-      const colour = pc.role === 'bridge' ? '#7a3fb0' : '#127a5b';
+    } else if (pc.type === 'clip' && pc.role !== 'bridge') {
+      const colour = '#127a5b';
       out.push(`<g class="clip">${snap(pc.x, pc.y)}<circle cx="${px(pc.x)}" cy="${px(pc.y)}" r="4" fill="${colour}"/><text x="${px(pc.x) + 10}" y="${px(pc.y) - 9}" font-size="8" fill="${colour}">${esc(`${pc.part}.${pc.terminal}`)}</text></g>`);
     }
   }
+  if (bb) drawLeads(bb, out);
   out.push('</svg>');
   return out.join('\n');
 }

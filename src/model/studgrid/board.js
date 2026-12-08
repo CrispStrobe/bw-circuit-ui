@@ -8,11 +8,15 @@
  *  1. A cell holds at most one thing.
  *  2. A point carries at most ONE net. Everything stacked on a point touches
  *     everything else stacked there, so two nets on one point is a short.
- *  3. A snap at level L needs support: levels 1..L-1 at its point are snaps.
- *     Where no module provides one, a SPACER (an inert single stud) fills in.
- *     So a snap may never sit above a body at the same point.
- *  4. A body at level L may bridge over anything lower, but nothing may snap
- *     above it at that point: `top(point) < L`.
+ *  3. A snap at level L needs support. Either levels 1..L-1 at its point are
+ *     snaps (where no module provides one, a SPACER, an inert single stud,
+ *     fills in), or it RESTS ON A BODY: the cell just below is the plastic of
+ *     another piece and nothing below that point is a snap. That is how a bar
+ *     raised on pins crosses a part: its stud over the part's middle touches
+ *     only plastic. So a point's snaps are one unbroken column, from its
+ *     FLOOR (1, or the level above the body it rests on) to its top.
+ *  4. A body at level L may pass over anything lower, but nothing may snap
+ *     into it from below: `top(point) < L`.
  *  5. A diagonal edge (the transistor chevrons) claims the unit square it
  *     crosses at its level, so two diagonals cannot cross each other.
  *
@@ -36,6 +40,7 @@ export class Board {
     if (src) {
       this.net = src.net.slice();
       this.top = src.top.slice();
+      this.floor = src.floor.slice();
       this.minBody = src.minBody.slice();
       this.snap = src.snap.slice();
       this.body = src.body.slice();
@@ -44,6 +49,7 @@ export class Board {
     } else {
       this.net = new Int32Array(n);              // 0 = no net
       this.top = new Int8Array(n);               // highest snap level, 0 = none
+      this.floor = new Int8Array(n);             // lowest level of the snap column, 0 = none
       this.minBody = new Int8Array(n).fill(levels + 1);
       this.snap = new Int32Array(n * levels);    // piece index + 1
       this.body = new Int32Array(n * levels);
@@ -52,7 +58,11 @@ export class Board {
     }
   }
 
-  clone() { return new Board(this.w, this.h, this.levels, this); }
+  clone() {
+    const b = new Board(this.w, this.h, this.levels, this);
+    b.clipNets = this.clipNets;
+    return b;
+  }
 
   idx(x, y) { return y * this.w + x; }
   inside(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h; }
@@ -62,9 +72,24 @@ export class Board {
   canSnap(p, level, net) {
     if (level < 1 || level > this.levels) return false;
     if (this.snap[this.cell(p, level)] !== 0) return false;
-    if (this.minBody[p] <= level) return false;           // rules 1 and 3
+    if (this.body[this.cell(p, level)] !== 0) return false; // rule 1
     const have = this.net[p];
-    return have === 0 || have === net;                      // rule 2
+    if (have !== 0 && have !== net) return false;           // rule 2
+    const top = this.top[p];
+    if (top === 0) {
+      if (this.minBody[p] > level) return true;             // on spacers
+      return level > 1 && this.body[this.cell(p, level - 1)] !== 0; // on a body
+    }
+    // rule 3: join the point's column, with no plastic in between
+    const floor = this.floor[p];
+    if (level < floor) return false;
+    for (let l = floor; l < level; l++) if (this.body[this.cell(p, l)] !== 0) return false;
+    return true;
+  }
+
+  /** Does a snap at (p, L) rest on a body rather than on spacers? */
+  restsOnBody(p, level) {
+    return this.top[p] === 0 ? this.minBody[p] < level : this.floor[p] > 1;
   }
 
   /** Can a body go at point p, level L? */
@@ -82,11 +107,13 @@ export class Board {
 
   /** Spacers a snap at (p, L) would need under it. */
   spacersFor(p, level) {
+    if (this.top[p] === 0) return this.minBody[p] < level ? 0 : level - 1;
     return Math.max(0, level - 1 - this.top[p]);
   }
 
   putSnap(p, level, net, owner) {
     this.snap[this.cell(p, level)] = owner;
+    if (this.top[p] === 0) this.floor[p] = this.minBody[p] < level ? level : 1;
     if (level > this.top[p]) this.top[p] = level;
     if (this.net[p] === 0) {
       this.net[p] = net;
@@ -112,7 +139,7 @@ export class Board {
   spacerCount() {
     let n = 0;
     for (let p = 0; p < this.w * this.h; p++) {
-      for (let l = 1; l < this.top[p]; l++) if (this.snap[this.cell(p, l)] === 0) n++;
+      for (let l = this.floor[p]; l < this.top[p]; l++) if (this.snap[this.cell(p, l)] === 0) n++;
     }
     return n;
   }
@@ -121,7 +148,7 @@ export class Board {
   spacers() {
     const out = [];
     for (let p = 0; p < this.w * this.h; p++) {
-      for (let l = 1; l < this.top[p]; l++) {
+      for (let l = this.floor[p]; l < this.top[p]; l++) {
         if (this.snap[this.cell(p, l)] === 0) out.push({ x: p % this.w, y: Math.floor(p / this.w), level: l });
       }
     }

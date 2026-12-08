@@ -7,7 +7,11 @@
  * only if
  *
  *   - every piece is on the plate and no cell is claimed twice,
- *   - every stud is supported (no stud above a body at its point),
+ *   - every stud is supported: a point's studs form one unbroken column that
+ *     stands either on the plate (gaps filled by spacers) or on the plastic
+ *     of a part below, with no stud under that plastic,
+ *   - no piece lies ALONG a part: a piece over a part shares at most one
+ *     point with it, so every part stays visible,
  *   - no point carries two different circuit nets (a short),
  *   - every circuit net's terminals end up in ONE conductor (no open), and
  *     no conductor joins terminals of two circuit nets (no short),
@@ -83,7 +87,9 @@ export function verifyLayout(layout, netlist) {
     }
   });
 
-  // Support: a stud's point may hold no body at or below the stud's level.
+  // Support. The studs of a point are one column from `floor` to `top`, with
+  // no plastic inside it. It stands on the plate (from level 1, gaps are
+  // spacers), or rests on a body directly below its floor.
   let spacers = 0;
   const byPoint = new Map();
   for (const s of studs) {
@@ -93,13 +99,35 @@ export function verifyLayout(layout, netlist) {
   }
   for (const [k, list] of byPoint) {
     const top = Math.max(...list.map(s => s.level));
-    for (let l = 1; l <= top; l++) {
+    const lowest = Math.min(...list.map(s => s.level));
+    const under = cells.get(`${k},${lowest - 1}`);
+    const floor = under && under.kind === 'body' ? lowest : 1;
+    for (let l = floor; l <= top; l++) {
       const c = cells.get(`${k},${l}`);
       if (c && c.kind === 'body') errors.push(`stud at (${k}) level ${top} stands on the body of ${c.owner}`);
       if (!c) spacers++;
     }
     // Everything stacked on one point is one node.
     for (let i = 1; i < list.length; i++) union(list[0].node, list[i].node);
+  }
+
+  // Visibility: a piece above a part shares at most one point with it.
+  const pieceAt = new Map(); // owner → {level, points: Set}
+  for (const [k, c] of cells) {
+    if (c.kind === 'square' || c.owner.startsWith('jumper') || c.owner.startsWith('clip')) continue;
+    const [x, y, l] = k.split(',').map(Number);
+    if (!pieceAt.has(c.owner)) pieceAt.set(c.owner, { level: l, points: new Set() });
+    pieceAt.get(c.owner).points.add(`${x},${y}`);
+  }
+  const all = [...pieceAt];
+  for (const [lo, a] of all) {
+    if (!lo.startsWith('part:')) continue;
+    for (const [hi, b] of all) {
+      if (b.level <= a.level) continue;
+      let n = 0;
+      for (const p of b.points) if (a.points.has(p)) n++;
+      if (n >= 2) errors.push(`${hi} lies along ${lo} (${n} points) and hides it`);
+    }
   }
 
   // ── electrical comparison ────────────────────────────────────────────────

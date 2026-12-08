@@ -7,8 +7,11 @@
  * A net on a stud plate is a set of points: every module snap on the point
  * belongs to it. Two terminals of one net join for free if they STACK on the
  * same point, and otherwise through a chain of straight wires (2..7 studs, a
- * stud at every point they cover). A wire one level up may bridge over
- * anything lower. Placement and routing are one problem: where a part sits
+ * stud at every point they cover). A wire raised on pins may cross a part:
+ * its stud over the part's middle rests on plastic and touches nothing.
+ * Nothing may lie along a part, though: a piece stacked over or under a part
+ * shares at most ONE point with it, so every part stays readable on the plate.
+ * Placement and routing are one problem: where a part sits
  * decides which joins come free, and which wires are needed at all.
  *
  * ── The algorithm ───────────────────────────────────────────────────────────
@@ -42,7 +45,7 @@
  */
 
 import { Board } from './board.js';
-import { placedGeometry, wireModule, bridgeModule, WIRE_MAX_STUDS } from './catalogue.js';
+import { placedGeometry, wireModule, WIRE_MAX_STUDS } from './catalogue.js';
 
 export const PLATE_SIZES = [[10, 7], [14, 10], [20, 14]];
 export const LEVELS = 4;
@@ -66,8 +69,7 @@ const COST = {
   highPart: 1.0,      // ...from level 3 up it is a tower: hard to build, hard to read
   coverBody: 0.9,     // a part bridging over another part's body hides it
   coverStud: 0.25,    // ...or over another part's stud it does not stand on
-  bridge: 0.3,
-  bridgeOverBody: 0.6, // ...per point of a part body it passes over        // a bridge wire: a rigid crossing, but no taps along it
+  crossBody: 0.6,     // a stud resting on a part's middle: legal, but it hides part of the face
   jumper: 5,
   walledIn: 3,        // a part still to come whose placed nets share no free area
   area: 0.006,
@@ -133,14 +135,53 @@ class Heap {
 
 // ── placing a piece ──────────────────────────────────────────────────────────
 
+/**
+ * Didactic rule: a part must stay readable. A piece stacked over or under a
+ * part may share at most ONE point with it: a stud stacked on one of its
+ * studs, or a bar crossing its middle. Two shared points means the piece
+ * lies along the part and hides it (a bar on top of a battery, a resistor
+ * stacked on a resistor).
+ */
+function hidesPart(board, pieces, geom, level, selfIsPart) {
+  let shared = null; // owner → points shared (+1000 when it lies below)
+  const check = (pt) => {
+    const p = board.idx(pt.x, pt.y);
+    for (let l = 1; l <= board.levels; l++) {
+      if (l === level) continue;
+      const c = board.cell(p, l);
+      const o = board.snap[c] || board.body[c];
+      if (!o || pieces[o - 1]?.type === 'jumper' || pieces[o - 1]?.type === 'clip') continue;
+      if (!shared) shared = new Map();
+      shared.set(o, (shared.get(o) ?? (l < level ? 1000 : 0)) + 1);
+    }
+  };
+  for (const pt of geom.snaps) check(pt);
+  for (const pt of geom.body) check(pt);
+  if (!shared) return false;
+  for (const [o, v] of shared) {
+    if (v % 1000 < 2) continue;
+    // Only the LOWER piece is hidden; a part on top of a wire hides a conductor.
+    const lowerIsPart = v >= 1000 ? pieces[o - 1]?.type === 'part' : selfIsPart;
+    if (lowerIsPart) return true;
+  }
+  return false;
+}
+
 /** Geometry check: does `mod` fit at (x, y, rot, level) with these nets? */
-function fits(board, geom, level, netOfTerminal) {
+function fits(board, geom, level, netOfTerminal, pieces = null, isPart = false) {
   for (const s of geom.snaps) {
     if (!board.inside(s.x, s.y)) return false;
-    if (!board.canSnap(board.idx(s.x, s.y), level, netOfTerminal(s.terminal))) return false;
+    const p = board.idx(s.x, s.y), n = netOfTerminal(s.terminal);
+    if (!board.canSnap(p, level, n)) return false;
+    // ...nor may a clip net's first stud slide in under plastic.
+    if (board.clipNets?.has(n) && board.minBody[p] <= board.levels && !board.pointsOf(n).some(q => q !== p)) return false;
   }
   for (const b of geom.body) {
     if (!board.inside(b.x, b.y) || !board.canBody(board.idx(b.x, b.y), level)) return false;
+    // Clips go on last, on top of a stud of their net. Plastic over the
+    // ONLY stud of such a net would leave the clip nowhere to go.
+    const p = board.idx(b.x, b.y), n = board.net[p];
+    if (n && board.clipNets?.has(n) && board.pointsOf(n).length < 2) return false;
   }
   for (const q of geom.squares) {
     if (!board.inside(q.x, q.y) || !board.inside(q.x + 1, q.y + 1)) return false;
@@ -153,6 +194,7 @@ function fits(board, geom, level, netOfTerminal) {
     if (seen.has(k)) return false;
     seen.add(k);
   }
+  if (pieces && hidesPart(board, pieces, geom, level, isPart)) return false;
   return true;
 }
 
@@ -174,12 +216,7 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
  * `to`, both point-index sets of `net`. Returns the wires (not yet committed)
  * or null.
  */
-/**
- * @param {(p: number, level: number) => number|false} [overOk]  whether a
- *   bridge may pass over point p at `level`: false = no, a number = yes, at
- *   that extra cost. Default: no bridges.
- */
-export function routeWires(board, net, from, to, overOk = () => false) {
+export function routeWires(board, net, from, to, pieces = null) {
   const { w, levels } = board;
   const toList = [...to];
   const toSet = new Set(toList);
@@ -202,7 +239,6 @@ export function routeWires(board, net, from, to, overOk = () => false) {
   const prevS = new Int32Array(N).fill(-1);
   const prevLen = new Int8Array(N);
   const prevDir = new Int8Array(N);
-  const prevBridge = new Uint8Array(N);
   const closed = new Uint8Array(N);
   const heap = new Heap();
   for (const p of from) {
@@ -227,7 +263,7 @@ export function routeWires(board, net, from, to, overOk = () => false) {
         const [dx, dy] = DIRS[prevDir[cur]];
         const from0 = q - (dx + dy * w) * len;
         const sx = Math.min(from0 % w, q % w), sy = Math.min(Math.floor(from0 / w), Math.floor(q / w));
-        wires.push({ x: sx, y: sy, rot: dx !== 0 ? 0 : 1, len, level: L, bridge: prevBridge[cur] === 1 });
+        wires.push({ x: sx, y: sy, rot: dx !== 0 ? 0 : 1, len, level: L });
         cur = prevS[cur];
       }
       return { wires: wires.reverse(), cost: g[st] };
@@ -239,43 +275,39 @@ export function routeWires(board, net, from, to, overOk = () => false) {
         if (L === used) continue;
         if (!board.canSnap(p, L, net)) continue;
         let spacers = board.spacersFor(p, L);
+        // Parts this wire passes over or under, and at how many points: a
+        // wire may share only one point with a part (see hidesPart).
+        const touch = pieces ? new Map() : null;
+        let hidden = false;
+        const touchAt = (pt) => {
+          for (let l = 1; l < L; l++) { // parts BELOW the wire are the ones it hides
+            const c = board.cell(pt, l);
+            const o = board.snap[c] || board.body[c];
+            if (o && pieces[o - 1]?.type === 'part') {
+              const n = (touch.get(o) ?? 0) + 1;
+              touch.set(o, n);
+              if (n > 1) hidden = true;
+            }
+          }
+        };
+        if (touch) touchAt(p);
+        let crossing = board.restsOnBody(p, L) ? COST.crossBody : 0;
         for (let len = 1; len < WIRE_MAX_STUDS; len++) {
           const x = x0 + dx * len, y = y0 + dy * len;
           if (!board.inside(x, y)) break;
           const q = board.idx(x, y);
           if (!board.canSnap(q, L, net)) break; // a longer wire would cover q too
+          if (touch) { touchAt(q); if (hidden) break; }
           spacers += board.spacersFor(q, L);
-          const step = COST.wire + COST.wireLen * len + COST.spacer * spacers + wireLevelCost(L);
+          if (board.restsOnBody(q, L)) crossing += COST.crossBody;
+          const step = COST.wire + COST.wireLen * len + COST.spacer * spacers + crossing + wireLevelCost(L);
           const ns = q * S + L;
           const ng = g[st] + step;
           if (ng < g[ns]) {
             g[ns] = ng;
-            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d; prevBridge[ns] = 0;
+            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d;
             // Reaching a target ends the route; it is finished lazily, so a
             // cheaper arrival found later still wins.
-            heap.push(ns, toSet.has(q) ? ng : ng + h(q));
-          }
-        }
-        // Bridge wires: studs at the two ends, body over the points between,
-        // so the span may pass over pieces of OTHER nets below level L.
-        const sp = board.spacersFor(p, L);
-        let over = 0;
-        for (let len = 2; len < WIRE_MAX_STUDS; len++) {
-          const x = x0 + dx * len, y = y0 + dy * len;
-          if (!board.inside(x, y)) break;
-          const mid = board.idx(x - dx, y - dy);
-          if (!board.canBody(mid, L)) break;
-          const extra = overOk(mid, L);
-          if (extra === false) break; // everything up to here is bridged
-          over += extra;
-          const q = board.idx(x, y);
-          if (!board.canSnap(q, L, net)) continue;
-          const step = COST.wire + COST.bridge + over + COST.wireLen * len + COST.spacer * (sp + board.spacersFor(q, L)) + wireLevelCost(L);
-          const ns = q * S + L;
-          const ng = g[st] + step;
-          if (ng < g[ns]) {
-            g[ns] = ng;
-            prevS[ns] = st; prevLen[ns] = len; prevDir[ns] = d; prevBridge[ns] = 1;
             heap.push(ns, toSet.has(q) ? ng : ng + h(q));
           }
         }
@@ -307,16 +339,16 @@ function routeJumper(board, net, from, to) {
 }
 
 /** Join point sets `from` and `to` of `net` in `state`. False if impossible. */
-function join(state, net, from, to, overOk) {
+function join(state, net, from, to) {
   const { board } = state;
-  const r = routeWires(board, net, from, to, overOk);
+  const r = routeWires(board, net, from, to, state.pieces);
   if (r) {
     let ok = true;
     for (const wr of r.wires) {
-      const mod = wr.bridge ? bridgeModule(wr.len + 1) : wireModule(wr.len + 1);
+      const mod = wireModule(wr.len + 1);
       const geom = placedGeometry(mod, wr.x, wr.y, wr.rot);
       const netOf = () => net;
-      if (!fits(board, geom, wr.level, netOf)) { ok = false; break; }
+      if (!fits(board, geom, wr.level, netOf, state.pieces, false)) { ok = false; break; }
       commit(state, {
         type: 'wire', module: mod.id, x: wr.x, y: wr.y, rot: wr.rot, level: wr.level, net,
         nets: { w: net }, geom,
@@ -537,13 +569,12 @@ function quickScore(board, pieces, geom, level, nets, remaining) {
   return s;
 }
 
-function placePart(state, m, x, y, rot, level, done = new Set(), bridgeEmptyMin = 2) {
+function placePart(state, m, x, y, rot, level) {
   const geom = placedGeometry(m.mod, x, y, rot);
   const nets = m.terminals;
-  const netsOfM = Object.fromEntries(Object.values(nets).map(n => [n, true]));
   const netOf = (t) => nets[t];
   const { board } = state;
-  if (!fits(board, geom, level, netOf)) return false;
+  if (!fits(board, geom, level, netOf, state.pieces, true)) return false;
   // Before committing: which nets already have points, and where.
   const before = new Map();
   for (const t of Object.keys(nets)) {
@@ -564,19 +595,7 @@ function placePart(state, m, x, y, rot, level, done = new Set(), bridgeEmptyMin 
       const comp = componentOf(state, net, p);
       const others = board.pointsOf(net).filter(q => !comp.has(q));
       if (others.length === 0) continue;
-      // A bridge may only pass over a COMPLETE net (all its terminals placed
-      // and joined) — or, with BRIDGE_OVER_EMPTY, an empty point. A point of
-      // an unfinished net under a bridge body could become a dead end that
-      // nothing above can ever reach.
-      const overOk = (q, L) => {
-        const n = board.net[q];
-        const ok = n === 0 ? L >= bridgeEmptyMin : (done.has(n) && !(n in netsOfM));
-        if (!ok) return false;
-        // Over a body (a part's face, another bridge's middle) is allowed, but
-        // it hides the part: priced, so a clear route wins when there is one.
-        return board.minBody[q] <= board.levels ? COST.bridgeOverBody : 0;
-      };
-      if (!join(state, net, comp, new Set(others), overOk)) return false;
+      if (!join(state, net, comp, new Set(others))) return false;
     }
   }
   return true;
@@ -606,21 +625,10 @@ export function layoutStudGrid(netlist, opts = {}) {
   const tries = opts.candidates;
   const levels = opts.levels ?? LEVELS;
   const order = placementOrder(netlist.modules);
-  // Bridge wires may pass over empty points from level 2 up: that removes
-  // most jumpers. Rarely a part later lands under such a bridge where nothing
-  // can reach it; a circuit that then fits no plate is retried once with
-  // bridges only over finished nets, which cannot strand anything.
-  const first = layoutWith(2);
-  if (first.ok || opts.bridgeEmptyMin != null) return first;
-  const safe = layoutWith(Infinity);
-  return safe.ok ? safe : first;
-
-  function layoutWith(bridgeEmptyMin) {
-  bridgeEmptyMin = opts.bridgeEmptyMin ?? bridgeEmptyMin;
   let lastReason = 'no plate size fits';
   let best = null;
   for (const [w, h] of sizes) {
-    const r = searchOnPlate(netlist, order, w, h, levels, beam, tries, bridgeEmptyMin);
+    const r = searchOnPlate(netlist, order, w, h, levels, beam, tries);
     if (!r.ok) { lastReason = r.reason; if (best) return best; continue; }
     if (best) return r.cost < best.cost ? r : best;
     // A clean plate is kept. One with jumpers or a four-high tower was
@@ -630,7 +638,6 @@ export function layoutStudGrid(netlist, opts = {}) {
     best = r;
   }
   return best ?? { ok: false, reason: lastReason };
-  }
 }
 
 const WINDOW_MARGIN = 3;
@@ -655,20 +662,17 @@ function searchWindow(board, margin) {
   };
 }
 
-function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries, bridgeEmptyMin) {
-  let beam = [{ board: new Board(w, h, levels), pieces: [], cost: 0 }];
+function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
+  const board0 = new Board(w, h, levels);
+  board0.clipNets = new Set((netlist.externals ?? []).map(e => e.net));
+  let beam = [{ board: board0, pieces: [], cost: 0 }];
   // nets → how many module terminals are still unplaced
   const remaining = new Map();
   for (const m of order) for (const n of Object.values(m.terminals)) remaining.set(n, (remaining.get(n) ?? 0) + 1);
 
-  const clipped = new Set((netlist.externals ?? []).map(e => e.net));
   for (const [k, m] of order.entries()) {
     const pending = order.slice(k + 1);
     for (const n of Object.values(m.terminals)) remaining.set(n, remaining.get(n) - 1);
-    // nets every terminal of which is already placed (and so joined)
-    // (A net with a clip or a breadboard bridge lead is never finished: the
-    // clip goes on last, on top of one of its studs.)
-    const done = new Set([...remaining].filter(([n, left]) => left === 0 && !clipped.has(n) && !Object.values(m.terminals).includes(n)).map(([n]) => n));
     const next = [];
     const seen = new Set();
     for (const state of beam) {
@@ -683,7 +687,7 @@ function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries, bridgeEmp
             const geom = placedGeometry(m.mod, x, y, rot);
             // The top level is kept for jumper ends and clips (see BUILD_LEVELS).
             for (let level = 1; level <= buildLevels(levels); level++) {
-              if (!fits(state.board, geom, level, (t) => m.terminals[t])) continue;
+              if (!fits(state.board, geom, level, (t) => m.terminals[t], state.pieces, true)) continue;
               cands.push({ x, y, rot, level, s: quickScore(state.board, state.pieces, geom, level, m.terminals, remaining) });
             }
           }
@@ -697,7 +701,7 @@ function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries, bridgeEmp
       for (let ci = 0; ci < cands.length && made < tries && ci < tries * 8; ci++) {
         const c = cands[ci];
         const st = cloneState(state);
-        if (!placePart(st, m, c.x, c.y, c.rot, c.level, done, bridgeEmptyMin)) continue;
+        if (!placePart(st, m, c.x, c.y, c.rot, c.level)) continue;
         made++;
         st.cost = stateCost(st, pending);
         const sig = signature(st);
@@ -749,6 +753,7 @@ function placeClips(state, externals) {
     board.putSnap(best.p, best.L, e.net, state.pieces.length + 1);
     state.pieces.push({
       type: 'clip', part: e.part, kind: e.kind, terminal: e.terminal, role: e.role, net: e.net,
+      ...(e.taps ? { taps: e.taps } : {}),
       x: best.p % board.w, y: Math.floor(best.p / board.w), level: best.L,
     });
   }
