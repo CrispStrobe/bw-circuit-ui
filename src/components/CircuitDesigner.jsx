@@ -1847,7 +1847,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           placing={placingPart}
           onPlacingDone={() => setPlacingPart(null)}
           onTerminalClickForProbe={handleTerminalClickForProbe}
-          onDuplicatePart={(id) => { const dup = duplicatePart(id); if (dup) handleSelectPart(dup.id); }}
+          onDuplicatePart={(id) => {
+            // A selection is duplicated as one undo step, and the copies become the selection.
+            const dup = duplicatePart(id);
+            if (Array.isArray(dup)) { if (dup.length) { setSelectedParts(new Set(dup.map(p => p.id))); setSelectedWire(null); } }
+            else if (dup) handleSelectPart(dup.id);
+          }}
           onRotatePart={rotatePart}
           onFlipPart={flipPart}
           onBindPhysicalPackage={bindPhysicalPackage}

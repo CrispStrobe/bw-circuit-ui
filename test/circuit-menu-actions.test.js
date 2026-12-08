@@ -44,8 +44,9 @@ test('available undo/redo/paste call the actual callbacks once each', () => {
 test('all transforms apply only to current real selected parts', () => {
   const {action, calls} = editor({selectedParts: new Set(['a', 'missing', 'b'])});
   for (const name of ['copy', 'duplicate', 'rotate', 'flip']) action(name).run();
-  assert.deepEqual(calls, [['onCopy', ['a', 'b']], ['onDuplicatePart', 'a'], ['onDuplicatePart', 'b'],
-    ['onRotatePart', 'a'], ['onRotatePart', 'b'], ['onFlipPart', 'a'], ['onFlipPart', 'b']]);
+  // One call per command with the whole (real) selection: one undo step each.
+  assert.deepEqual(calls, [['onCopy', ['a', 'b']], ['onDuplicatePart', ['a', 'b']],
+    ['onRotatePart', ['a', 'b']], ['onFlipPart', ['a', 'b']]]);
 });
 
 test('empty or stale selection disables selection commands', () => {

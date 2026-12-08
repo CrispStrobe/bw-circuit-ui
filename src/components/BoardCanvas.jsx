@@ -5060,12 +5060,12 @@ export function BoardCanvas({
     }
     // R → rotate selected parts
     if (e.key === 'r' && !e.ctrlKey && !e.metaKey && selectedParts && selectedParts.size > 0 && onRotatePart) {
-      for (const id of selectedParts) onRotatePart(id);
+      onRotatePart(selectedParts.size === 1 ? [...selectedParts][0] : [...selectedParts]);
     }
     // Ctrl+D → duplicate selected part
     if ((e.ctrlKey || e.metaKey) && e.key === 'd' && selectedParts && selectedParts.size > 0 && onDuplicatePart) {
       e.preventDefault();
-      for (const id of selectedParts) onDuplicatePart(id);
+      onDuplicatePart(selectedParts.size === 1 ? [...selectedParts][0] : [...selectedParts]);
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (selectedWire) {
@@ -5102,7 +5102,7 @@ export function BoardCanvas({
     }
     // H → flip selected part horizontally
     if (e.key === 'h' && !e.ctrlKey && !e.metaKey && selectedParts && selectedParts.size > 0 && onFlipPart) {
-      for (const id of selectedParts) onFlipPart(id);
+      onFlipPart(selectedParts.size === 1 ? [...selectedParts][0] : [...selectedParts]);
     }
     // Arrow keys nudge all selected parts (Shift = fine 5px bypass snap)
     if (selectedParts && selectedParts.size > 0 && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {

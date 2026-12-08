@@ -232,3 +232,26 @@ describe('deleting a selection', () => {
     assert.deepEqual(c.parts.map(p => p.id).sort(), [...ids].sort());
   });
 });
+
+describe('editing a selection', () => {
+  it('rotate, flip and duplicate of several parts are one undo step each', () => {
+    resetIds();
+    const c = new Circuit(5);
+    const ids = ['resistor', 'led'].map((kind, i) => c.addPart(kind, {}, 100 * i, 0).id);
+    for (const edit of [id => c.rotatePart(id), id => c.flipPart(id), id => c.duplicatePart(id)]) {
+      const before = c.history._cursor;
+      c.batch(() => ids.forEach(edit));
+      assert.equal(c.history._cursor, before + 1);
+    }
+    assert.equal(c.parts.length, 4);
+    assert.ok(c.undo());
+    assert.equal(c.parts.length, 2, 'one Undo removes both copies');
+  });
+
+  it('a batch with no structural change saves nothing', () => {
+    const c = new Circuit(5);
+    const before = c.history._cursor;
+    c.batch(() => {});
+    assert.equal(c.history._cursor, before);
+  });
+});

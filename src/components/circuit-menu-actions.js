@@ -22,7 +22,7 @@ export function circuitEditorActions({de = false, canEdit, canUndo, canRedo, can
     ['duplicate', 'Duplicate', 'Duplizieren', onDuplicatePart, 'Ctrl+D'],
     ['rotate', 'Rotate', 'Drehen', onRotatePart, 'R'],
     ['flip', 'Flip horizontally', 'Horizontal spiegeln', onFlipPart, 'H'],
-  ]) add(name, en, german, 'selection', canEdit && chosen && callback, () => ids.forEach(id => callback(id)), shortcut);
+  ]) add(name, en, german, 'selection', canEdit && chosen && callback, () => callback(ids.length === 1 ? ids[0] : ids), shortcut);
   add('delete', 'Delete selection', 'Auswahl löschen', 'selection', canEdit &&
     (selectedWire ? onRemoveWire : chosen && onRemovePart), () => {
       if (selectedWire) { onRemoveWire(selectedWire); onSelectWire?.(null); }

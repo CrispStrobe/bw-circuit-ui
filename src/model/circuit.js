@@ -496,8 +496,28 @@ export class Circuit {
     return true;
   }
 
+  /**
+   * Run several edits as ONE undo step: history saves inside `fn` are held
+   * and made once at the end (only if any edit asked for one).
+   * @template T
+   * @param {() => T} fn
+   * @returns {T}
+   */
+  batch(fn) {
+    this._historyHold = (this._historyHold ?? 0) + 1;
+    try {
+      return fn();
+    } finally {
+      if (--this._historyHold === 0 && this._historyPending) {
+        this._historyPending = false;
+        this._saveHistory();
+      }
+    }
+  }
+
   /** Save current state to history. Called after structural mutations. */
   _saveHistory() {
+    if (this._historyHold > 0) { this._historyPending = true; return; }
     // Save both circuit layout AND engine state (capacitor voltages, etc.)
     const engineSnap = this.board.snapshot ? this.board.snapshot() : null;
     this.history.save({
