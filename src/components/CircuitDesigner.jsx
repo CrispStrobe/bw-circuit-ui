@@ -438,12 +438,25 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const [showBoard, setShowBoard] = useState(false);
   // Plate view: the circuit as Stud Grid press-stud modules (read-only).
   const [showPlate, setShowPlate] = useState(false);
+  // The Plate view (Stud Grid) is opt-in for now: the host's settings turn it
+  // on with `bw-settings-change` {key: 'bw-plate-view', value: '1'}, kept in
+  // localStorage under the same key.
+  const [plateEnabled, setPlateEnabled] = useState(() => {
+    try { return localStorage.getItem('bw-plate-view') === '1'; } catch { return false; }
+  });
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('bw-circuit-theme') || 'light'; } catch { return 'light'; }
   });
   useEffect(() => {
     const onSettings = event => {
       const {key, value} = event.detail || {};
+      if (key === 'bw-plate-view') {
+        const on = value === '1';
+        setPlateEnabled(on);
+        if (!on) setShowPlate(false);
+        try { localStorage.setItem('bw-plate-view', on ? '1' : '0'); } catch { /* private mode */ }
+        return;
+      }
       if (key !== 'bw-circuit-theme' || (value !== 'light' && value !== 'dark')) return;
       setTheme(value);
       try { localStorage.setItem('bw-circuit-theme', value); } catch { /* private mode */ }
@@ -1658,8 +1671,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               style={{width: 34, height: 30, cursor: 'pointer', background: showSchematic && !showBoard ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>⌁</button>
             <button data-board-view-button onClick={() => { setShowSchematic(false); setShowBoard(true); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} aria-pressed={showBoard} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
               style={{width: 34, height: 30, cursor: 'pointer', background: showBoard ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>▦</button>
-            <button data-plate-view-button onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} aria-pressed={showPlate} title={t('plateView', lang)}
-              style={{width: 34, height: 30, cursor: 'pointer', background: showPlate ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>⠿</button>
+            {plateEnabled && <button data-plate-view-button onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} aria-pressed={showPlate} title={t('plateView', lang)}
+              style={{width: 34, height: 30, cursor: 'pointer', background: showPlate ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>⠿</button>}
           </div>
         )}
         {showBoard ? (
@@ -1670,7 +1683,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
             </div>
             <BoardPanel circuit={circuit} overrides={circuit.pcb} onOverridesChange={setPcbOverrides} />
           </div>
-        ) : showPlate ? (
+        ) : showPlate && plateEnabled ? (
           <div data-plate-view style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', overscrollBehavior: 'contain',
             background: '#16213e', borderRadius: 8, border: '1px solid #2c3e50', padding: 8 }}>
             <div style={{ color: '#7f8c8d', fontFamily: 'monospace', fontSize: 10, marginBottom: 4 }}>
@@ -1877,8 +1890,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                 style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showSchematic ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>⌁</button>
               <button data-circuit-toggle-state={showBoard ? 'selected' : 'unselected'} role="radio" aria-checked={showBoard} onClick={() => { setShowSchematic(false); setShowBoard(true); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
                 style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showBoard ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>▦</button>
-              <button data-circuit-toggle-state={showPlate ? 'selected' : 'unselected'} role="radio" aria-checked={showPlate} onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} title={t('plateView', lang)}
-                style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showPlate ? '#2563eb' : '#475569', color: '#fff', border: 'none', fontSize: 17}}>⠿</button>
+              <button hidden={!plateEnabled} data-circuit-toggle-state={showPlate ? 'selected' : 'unselected'} role="radio" aria-checked={showPlate} onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} title={t('plateView', lang)}
+                style={{display: plateEnabled ? undefined : 'none', width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showPlate ? '#2563eb' : '#475569', color: '#fff', border: 'none', fontSize: 17}}>⠿</button>
             </div>
           )}
         />))}

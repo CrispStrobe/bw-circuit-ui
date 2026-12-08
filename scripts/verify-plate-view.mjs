@@ -28,7 +28,7 @@ try {
   page.on('dialog', d => d.accept());
   await page.goto(BASE, {waitUntil: 'domcontentloaded'});
   await page.waitForFunction("document.querySelectorAll('[data-canvas]').length > 0", null, {timeout: 60000, polling: 200});
-  const plate = () => page.locator('[data-circuit-view-toggle] [aria-label^="Plate view"], [data-plate-view-button]').first();
+  const plate = () => page.locator('[data-circuit-view-toggle] [aria-label^="Plate view"], [data-plate-view-button]').locator('visible=true').first();
   const panel = async () => {
     await page.waitForSelector('[data-studgrid-panel]:not([data-state="busy"])', {timeout: 90000});
     return {
@@ -38,6 +38,10 @@ try {
   };
   const has = (t, code) => new RegExp(`(^|\\n)${code}\\s`).test(t);
 
+  // Opt-in: hidden until the host's setting turns it on.
+  check(await page.locator('[data-plate-view-button], [data-circuit-view-toggle] [aria-label^="Plate view"]').locator('visible=true').count() === 0,
+    'the plate view is hidden by default');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('bw-settings-change', {detail: {key: 'bw-plate-view', value: '1'}})));
   await plate().click();
   const before = await panel();
   check(before.state === 'ok' || before.state === 'refused', `the plate view answers for the starting circuit (${before.state})`);
