@@ -4334,6 +4334,8 @@ export function BoardCanvas({
   // nothing. Now the container captures every pointer, hits are pure math on
   // model data (src/interaction/), and the visual layers are inert.
   const partsRef = useRef(parts); partsRef.current = parts;
+  // Per-part running position of the drag in progress (see moveSelection).
+  const dragLiveRef = useRef(new Map());
   const wiresRef = useRef(wires); wiresRef.current = wires;
   const selectedPartsRef = useRef(null); selectedPartsRef.current = selectedParts || new Set();
   const apiRef = useRef({});
@@ -4369,6 +4371,7 @@ export function BoardCanvas({
       }),
       (part) => part.terminals.map(t => ({ terminal: t, ...terminalPos(part, t) }))
     );
+    hit.isSeated = (partId) => !!partsRef.current.find(q => q.id === partId)?.seat;
     // Jumper wires participate in wireAt via their arc endpoints.
     const baseWireAt = hit.wireAt;
     hit.wireAt = (wx, wy, radius) => {
@@ -4462,17 +4465,42 @@ export function BoardCanvas({
       moveSelection: (dx, dy) => {
         const api = apiRef.current;
         const ids = [...selectedPartsRef.current];
+        // The drag keeps its OWN running position per part. partsRef only
+        // refreshes when the canvas re-renders, and a drag does not re-render
+        // it on every move, so "partsRef x + this step" restarted every step
+        // from where the drag began: a seated part jumped one step out of its
+        // holes and stayed there, and the drop re-seated it next to where it
+        // started (owner, 2026-12-08: parts would not move on a breadboard).
+        const live = dragLiveRef.current;
         for (const id of ids) {
           const pp = partsRef.current.find(q => q.id === id);
           if (!pp) continue;
-          // A seated part leaves its holes the moment a real drag starts —
-          // the body follows the pointer, and the drop decides where it
-          // lives next (endMove re-seats or keeps it free).
-          if (pp.seat && api.onUnseatPart) api.onUnseatPart(id);
-          api.onMovePart(id, pp.x + dx, pp.y + dy);
+          let at = live.get(id);
+          if (!at) {
+            // The reference leg's REAL position at the start: for a seated part
+            // that is its hole, which the free-part offset table does not
+            // reproduce (a seated LED's body sits between holes 14 px apart,
+            // a free one's legs are 40 px apart), so the drop landed a column
+            // off. Carried along with the drag, the leg ends where the user
+            // put it.
+            const fpStart = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
+            const ref = fpStart?.refTerminal;
+            const seatedLeg = ref && pp._seatTerminals?.[ref];
+            at = { x: pp.x, y: pp.y,
+              legDx: seatedLeg ? seatedLeg.x - pp.x : null, legDy: seatedLeg ? seatedLeg.y - pp.y : null };
+            live.set(id, at);
+            // A seated part leaves its holes the moment a real drag starts —
+            // the body follows the pointer, and the drop decides where it
+            // lives next (endMove re-seats or keeps it free).
+            if (pp.seat && api.onUnseatPart) api.onUnseatPart(id);
+          }
+          at.x += dx; at.y += dy;
+          api.onMovePart(id, at.x, at.y);
         }
         if (ids.length === 1) {
-          const pp = partsRef.current.find(q => q.id === ids[0]);
+          const pp0 = partsRef.current.find(q => q.id === ids[0]);
+          const at0 = live.get(ids[0]);
+          const pp = pp0 && at0 ? { ...pp0, x: at0.x, y: at0.y, seat: undefined, _legDx: at0.legDx, _legDy: at0.legDy } : pp0;
           if (pp) {
             const snap = findSnapTarget(pp, partsRef.current, wiresRef.current);
             setSnapTarget(snap && snap.autoWire ? snap : null);
@@ -4483,7 +4511,7 @@ export function BoardCanvas({
             // drop does.
             if (pp.kind !== 'breadboard') {
               const fp = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
-              const anchor = fp && terminalOffsetsForPart(pp)[fp.refTerminal];
+              const anchor = fp && (pp._legDx != null ? { dx: pp._legDx, dy: pp._legDy } : terminalOffsetsForPart(pp)[fp.refTerminal]);
               const sg = snapGhost({ kind: pp.kind, x: pp.x, y: pp.y, anchorDx: anchor?.dx || 0, anchorDy: anchor?.dy || 0 }, partsRef.current);
               let g = sg.snapped ? ghostWithLegs(sg) : null;
               // Loose fallback: seatSnapHole finds the nearest valid seat
@@ -4512,11 +4540,16 @@ export function BoardCanvas({
         // The DROP decides where a part lives: over a board lattice it seats
         // (legs into holes, strips conduct); anywhere else it unseats and
         // takes the 20 px grid. Live drag stays free-moving.
+        const live = dragLiveRef.current;
         for (const id of selectedPartsRef.current) {
-          const pp = partsRef.current.find(q => q.id === id);
-          if (!pp) continue;
+          const pp0 = partsRef.current.find(q => q.id === id);
+          if (!pp0) continue;
+          // Where the drag left the part (see moveSelection), not where the
+          // last render saw it.
+          const at = live.get(id);
+          const pp = at ? { ...pp0, x: at.x, y: at.y, seat: undefined, _legDx: at.legDx, _legDy: at.legDy } : pp0;
           const fp = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
-          const anchor = fp && terminalOffsetsForPart(pp)[fp.refTerminal];
+          const anchor = fp && (pp._legDx != null ? { dx: pp._legDx, dy: pp._legDy } : terminalOffsetsForPart(pp)[fp.refTerminal]);
           const s = snapGhost({ kind: pp.kind, x: pp.x, y: pp.y, anchorDx: anchor?.dx || 0, anchorDy: anchor?.dy || 0 }, partsRef.current);
           if (s.snapped && api.onSeatPart && api.onSeatPart(id, s.boardId, s.hole)) {
             api.onMovePart(id, s.x, s.y);
@@ -4551,6 +4584,7 @@ export function BoardCanvas({
           return null;
         });
         setDragLegs(null);
+        live.clear();
         if (api.onSaveHistory) api.onSaveHistory();
       },
       createWire: (from, to) => { apiRef.current.onAddWire(from.partId, from.terminal, to.partId, to.terminal); },
