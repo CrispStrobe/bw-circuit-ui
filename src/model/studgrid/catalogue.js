@@ -51,6 +51,16 @@ const chevron = (top, mid, bottom) => ({
   squares: [[0, 0], [0, 1]],
 });
 
+// A right-triangle plate: the control stud at the square corner, the two ends
+// of a track at the other corners, two studs away along each edge. The long
+// edge runs diagonally through the middle point (1, 1), so the points it
+// covers are body and the squares it cuts are taken.
+const corner = (control, a, b) => ({
+  snaps: [[0, 0, control], [2, 0, a], [0, 2, b]],
+  body: [[1, 0], [0, 1], [1, 1]],
+  squares: [[0, 0], [1, 0], [0, 1]],
+});
+
 /**
  * Two-terminal modules. `len` is the length in studs, `cat` drives the
  * preview colour, `code` is OUR part code (deliberately not any other kit's).
@@ -94,7 +104,9 @@ const THREE_LEAD = {
   pnp:          { code: 'QP', cat: 'semi', ...chevron('emitter', 'base', 'collector') },
   nmos:         { code: 'FN', cat: 'semi', ...chevron('drain', 'gate', 'source') },
   pmos:         { code: 'FP', cat: 'semi', ...chevron('source', 'gate', 'drain') },
-  potentiometer: { code: 'RV', cat: 'control', ...line(3, 'a', 'b', 'wiper') },
+  // The slider pot is a triangle, not a bar: wiper at the square corner, the
+  // track across the long edge between the two ends.
+  potentiometer: { code: 'RV', cat: 'control', ...corner('wiper', 'a', 'b') },
   slide_switch:  { code: 'SS', cat: 'control', ...line(3, 'a', 'b', 'com') },
 };
 

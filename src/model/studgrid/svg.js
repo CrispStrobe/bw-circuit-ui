@@ -183,14 +183,16 @@ const PLATE_OVERRIDES = {
     anchors: { coil_a: { x: -56, y: -56 }, coil_b: { x: -56, y: 56 }, com: { x: 56, y: -56 }, nc: { x: 56, y: 0 }, no: { x: 56, y: 56 } },
     label: { x: 0, y: 40 },
   },
-  // ONE resistor track, end stud to end stud, drawn wide enough to read as
-  // one piece around the wiper stud in its middle; the arrow is the wiper.
+  // The triangle plate: ONE resistor track along the long edge, end stud to
+  // end stud, and the wiper's arrow from the square corner onto its middle.
   potentiometer: {
     paths: [
-      'M -56 0 L -44 0 L -40 -9 L -32 9 L -24 -9 L -16 9 L -8 -9 L 0 9 L 8 -9 L 16 9 L 24 -9 L 32 9 L 40 -9 L 44 0 L 56 0',
-      'M 0 24 L 0 13 M -4 17 L 0 13 L 4 17',
+      'M 56 -56 L 37.6 -37.6 L 25 -37.7 L 31.4 -18.7 L 12.4 -25.2 L 18.9 -6.2 L -0.1 -12.6 L 6.4 6.4 L -12.6 -0.1 L -6.2 18.9 L -25.2 12.4 L -18.7 31.4 L -37.7 25 L -37.6 37.6 L -56 56',
+      'M -56 -56 L -16 -16',
+      { d: 'M -9 -9 L -19 -12 L -12 -19 Z', fill: true, w: 1 },
     ],
-    anchors: { a: { x: -56, y: 0 }, wiper: { x: 0, y: 0 }, b: { x: 56, y: 0 } },
+    anchors: { wiper: { x: -56, y: -56 }, a: { x: 56, y: -56 }, b: { x: -56, y: 56 } },
+    label: { x: 0, y: -40 },
   },
 };
 
