@@ -395,3 +395,15 @@ test('the pot is a triangle plate: wiper at the square corner, track ends one pi
   assert.deepEqual(pot.body, [],
     'two points wide and high: no stud-less point');
 });
+
+test('2.4 V and 3.6 V run exactly on NiMH cells in the same holders; alkaline wins a tie', async () => {
+  const { supplyPlan } = await import('../src/model/studgrid/catalogue.js');
+  const p24 = supplyPlan(2.4), p36 = supplyPlan(3.6);
+  assert.equal(p24.exact, true); assert.equal(p24.volts, 2.4);
+  assert.deepEqual(p24.packs.map(p => [p.module, p.cell]), [['holder_2aa', 'nimh']]);
+  assert.equal(p36.exact, true);
+  assert.deepEqual(p36.packs.map(p => [p.module, p.cell, p.name]), [['holder_3aa', 'nimh', '3×AA NiMH']]);
+  assert.deepEqual(supplyPlan(3).packs.map(p => p.cell), ['alkaline']);
+  assert.deepEqual(supplyPlan(4.5).packs.map(p => p.cell), ['alkaline']);
+  assert.equal(supplyPlan(9).volts, 9);
+});

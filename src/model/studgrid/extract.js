@@ -79,7 +79,8 @@ export function extractStudNetlist(parts, nets, opts = {}) {
       const next = i === plan.packs.length - 1 ? negRaw : fresh();
       modules.push({
         part: ids[i], kind, label: i === 0 ? label : `${label} (${i + 1})`, mod: moduleById(pk.module),
-        params: { ...extra, volts: pk.volts, requested: plan.requested, supplyName: pk.name, chainVolts: plan.volts },
+        params: { ...extra, volts: pk.volts, requested: plan.requested, supplyName: pk.name, chainVolts: plan.volts,
+          ...(pk.cell && { cell: pk.cell }) },
         raw: { pos: prev, neg: next }, terminals: { pos: null, neg: null },
       });
       prev = next;

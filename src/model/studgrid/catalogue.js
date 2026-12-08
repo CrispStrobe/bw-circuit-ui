@@ -154,8 +154,10 @@ const BLOCKS = {
  * holders for 2×AA (3 V) and 3×AA (4.5 V), several in series for more
  * (two 3×AA = 9 V), and the wall plug for 5 V. No 9 V block, no single cell,
  * no USB box. Batteries come first: a 5 V circuit runs on 3×AA (4.5 V), and
- * the wall plug only when asked for (`wallPlug`). Any other voltage runs on the nearest holder combination, and
- * the change is reported, never silent.
+ * the wall plug only when asked for (`wallPlug`). The holders take alkaline
+ * cells (1.5 V) or rechargeable NiMH cells (1.2 V), never mixed in one chain;
+ * NiMH only where it is exact and alkaline is not (2.4 V, 3.6 V). Any other voltage runs on the nearest
+ * holder combination, and the change is reported, never silent.
  */
 export const HOLDERS = Object.freeze([
   { module: 'holder_3aa', volts: 4.5, cells: 3, name: '3×AA' },
@@ -163,6 +165,11 @@ export const HOLDERS = Object.freeze([
 ]);
 export const WALL_PLUG_VOLTS = 5;
 const MAX_HOLDERS = 3;
+/** Cells the holders take; alkaline first, so it wins a tie. */
+export const CELLS = Object.freeze([
+  { id: 'alkaline', volts: 1.5, tag: '' },
+  { id: 'nimh', volts: 1.2, tag: ' NiMH' },
+]);
 
 /** Every holder chain of 1..MAX_HOLDERS holders, biggest holders first. */
 const CHAINS = (() => {
@@ -191,16 +198,24 @@ export function supplyPlan(volts, { wallPlug = false } = {}) {
     return { volts: v, requested: v, exact: true, name: 'wall plug 5 V',
       packs: [{ module: 'wall_plug', volts: WALL_PLUG_VOLTS, name: 'wall plug 5 V' }] };
   }
-  let best = null;
-  for (const chain of CHAINS) {
-    const total = chain.reduce((a, h) => a + h.volts, 0);
-    const d = Math.abs(total - v);
-    if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) < 1e-9 && (total < best.total - 1e-9
-      || (Math.abs(total - best.total) < 1e-9 && chain.length < best.chain.length)))) {
-      best = { chain, total, d };
+  // NiMH only where it is exact (2.4 V, 3.6 V…) and alkaline is not; every
+  // other voltage takes the nearest alkaline chain (5 V -> 3×AA, the ruling).
+  const nearest = (cell) => {
+    let best = null;
+    for (const chain of CHAINS) {
+      const total = Math.round(chain.reduce((a, h) => a + h.cells * cell.volts, 0) * 1e6) / 1e6;
+      const d = Math.abs(total - v);
+      if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) < 1e-9 && (total < best.total - 1e-9
+        || (Math.abs(total - best.total) < 1e-9 && chain.length < best.chain.length)))) {
+        best = { chain, total, d, cell };
+      }
     }
-  }
-  const packs = best.chain.map(h => ({ module: h.module, volts: h.volts, name: h.name }));
+    return best;
+  };
+  const alkaline = nearest(CELLS[0]), nimh = nearest(CELLS[1]);
+  const best = alkaline.d > 1e-9 && nimh.d < 1e-9 ? nimh : alkaline;
+  const packs = best.chain.map(h => ({ module: h.module, volts: Math.round(h.cells * best.cell.volts * 1e6) / 1e6,
+    name: h.name + best.cell.tag, cell: best.cell.id }));
   return {
     volts: best.total, requested: v, exact: best.d < 1e-9,
     name: packs.map(p => p.name).join(' + '), packs,

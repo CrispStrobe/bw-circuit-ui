@@ -132,8 +132,11 @@ A plate uses the kit's supplies: battery holders for 2×AA (3 V) and 3×AA
 (4.5 V), up to three in series (two 3×AA = 9 V, 3×AA + 2×AA = 7.5 V), and the
 wall plug, a larger two-column piece, for 5 V. No 9 V block, no single cell,
 no USB box. Batteries come first: a 5 V circuit runs on 3×AA (4.5 V), and the
-wall plug is used only when the caller asks (`wallPlug: true`). Any other
-voltage runs on the NEAREST combination: 3.3 V on 2×AA. A single cell
+wall plug is used only when the caller asks (`wallPlug: true`). The holders
+take alkaline cells (1.5 V) or rechargeable NiMH cells (1.2 V), never mixed in
+one chain; NiMH is chosen only where it is exact and alkaline is not, so
+2.4 V runs on 2×AA NiMH and 3.6 V on 3×AA NiMH (green cells on the plate). Any
+other voltage runs on the NEAREST alkaline combination: 3.3 V on 2×AA. A single cell
 (under 2 V) is never swapped for a holder: in the circuits that have one it is
 what is studied (a cell under test, a reference, the weak source next to a
 strong one), so it stays off the plate and clips on with leads. That change is never silent: it is listed in

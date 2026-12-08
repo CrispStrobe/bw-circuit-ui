@@ -341,7 +341,9 @@ function holderFace(pc, g, holder, out) {
   const volts = Number(pc.params?.volts ?? holder.volts);
   const requested = pc.params?.requested;
   const runs = Number(pc.params?.chainVolts ?? volts);
-  out.push(`<g class="pack" data-pack="${esc(holder.name)}"${requested != null && requested !== runs ? ` data-requested="${requested}"` : ''}>`);
+  const name = pc.params?.supplyName ?? holder.name;
+  const nimh = pc.params?.cell === 'nimh';
+  out.push(`<g class="pack" data-pack="${esc(name)}"${requested != null && requested !== runs ? ` data-requested="${requested}"` : ''}>`);
   // cells, behind the stud edge
   const v0 = 30, v1 = depth + 4;
   const step = holder.cells > 1 ? (v1 - v0) / (holder.cells - 1) : 0;
@@ -350,7 +352,7 @@ function holderFace(pc, g, holder, out) {
     const [x, y] = at(0, holder.cells > 1 ? v0 + i * step : (v0 + v1) / 2);
     const flip = i % 2 ? -1 : 1;
     out.push(`<g transform="rotate(${fmt(angle + (flip < 0 ? 180 : 0))} ${fmt(x)} ${fmt(y)})">`
-      + `<rect x="${fmt(x - cellL / 2)}" y="${fmt(y - cellD / 2)}" width="${fmt(cellL)}" height="${fmt(cellD)}" rx="${fmt(cellD / 2.4)}" fill="#d9b33a" stroke="#8a6c12" stroke-width="0.8" opacity="0.9"/>`
+      + `<rect x="${fmt(x - cellL / 2)}" y="${fmt(y - cellD / 2)}" width="${fmt(cellL)}" height="${fmt(cellD)}" rx="${fmt(cellD / 2.4)}" fill="${nimh ? '#5aa469' : '#d9b33a'}" stroke="${nimh ? '#2f6b3c' : '#8a6c12'}" stroke-width="0.8" opacity="0.9"/>`
       + `<rect x="${fmt(x + cellL / 2 - cellL * 0.28)}" y="${fmt(y - cellD / 2)}" width="${fmt(cellL * 0.28)}" height="${fmt(cellD)}" rx="${fmt(cellD / 2.4)}" fill="#3b3f46" opacity="0.85"/>`
       + `<rect x="${fmt(x - cellL / 2 - 2.5)}" y="${fmt(y - 2.2)}" width="2.5" height="4.4" fill="#9aa3ad"/></g>`);
   }
@@ -364,9 +366,9 @@ function holderFace(pc, g, holder, out) {
   }
   out.push(`<path class="symbol" d="${segs.map(([u1, w1, u2, w2]) => { const [p1, q1] = at(u1, w1), [p2, q2] = at(u2, w2); return `M${fmt(p1)} ${fmt(q1)} L${fmt(p2)} ${fmt(q2)}`; }).join(' ')}" stroke="${ink}" stroke-width="2" stroke-linecap="round" fill="none"/>`);
   const [tx, ty] = at(0, 15);
-  out.push(axisText(tx, ty, angle, 8, ink, `${holder.volts} V`));
+  out.push(axisText(tx, ty, angle, 8, ink, `${volts} V`));
   const [nx, ny] = at(0, v1 + 13);
-  out.push(axisText(nx, ny, angle, 6.5, ink, `${holder.name}${runs !== volts ? ` · ${runs} V in series` : ''}`, 600));
+  out.push(axisText(nx, ny, angle, 6.5, ink, `${name}${runs !== volts ? ` · ${runs} V in series` : ''}`, 600));
   if (requested != null && requested !== runs) {
     const [wx, wy] = at(-len / 2 + 6, 15);
     out.push(`<g class="voltage-change"><title>the circuit asks for ${requested} V; the kit's holders give ${runs} V, so it runs on that here</title>`
