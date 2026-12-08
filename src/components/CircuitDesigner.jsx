@@ -89,6 +89,7 @@ import { microtronicDemoCircuit } from '../model/microtronic-demo.js';
 import { getEngine } from '../engine.js';
 import { FOOTPRINTS as BB_FOOTPRINTS, computeLeadMap } from '../model/footprints.js';
 import { breadboardFootprintForPart } from '../model/carriers.js';
+import { freeSeatHole } from '../model/auto-seat.js';
 import { buildSeatedFromDeclarations, makeCodeBoardFor } from '../model/infer-seated.js';
 import { isEsp32S040Device } from '../model/esp32-s040-face.js';
 import { runDrc } from '../model/drc.js';
@@ -1331,8 +1332,15 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       const bb = circuit.parts.find(p => p.kind === 'breadboard');
       const unseatMcu = circuit.parts.find(p => mcuKinds.has(p.kind) && !p.seat);
       const footprint = breadboardFootprintForPart(unseatMcu, BB_FOOTPRINTS);
-      if (bb && unseatMcu && footprint) {
-        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, 'e1'));
+      // Only into columns nothing else uses (model/auto-seat.js): the
+      // board's own parts keep their strips, and a full board leaves the
+      // MCU where the file put it.
+      const board = bb && circuit.breadboards?.get(bb.id);
+      const landing = (circuit.wires || []).flatMap(w => [w.from, w.to])
+        .filter(end => end && typeof end === 'object' && end.board === bb?.id).map(end => end.hole);
+      const ref = bb && unseatMcu && footprint ? freeSeatHole(board, footprint, { extraHoles: landing }) : null;
+      if (ref) {
+        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, ref));
       }
     } catch { /* seating failed — leave as-is */ }
     if (circuitData.bootWiredExample && onWiredBootReady) {
