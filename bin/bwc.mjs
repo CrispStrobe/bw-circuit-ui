@@ -9,7 +9,8 @@
  * it behaves across three hundred real boards.
  *
  *   bwc info      <file>                    what is in it, and what did not map
- *   bwc op        <file> [--kcl [--json]]    static DC operating point / conservation audit
+ *   bwc op        <file> [--kcl [--json]] [--derive-junctions]
+ *                                          static DC operating point / conservation audit
  *   bwc measure   <file> --scope <tip>[,<ref>] [--meter <mode>:<probe>] [--receipt <file>]
  *   bwc analyze   <file> --profile precision-v1 [--observations source-declared-v1|bounded-research-v1]
  *   bwc convert   <file> --to eagle|kicad-sch|kicad|spice|json [-o out]
@@ -145,6 +146,7 @@ if (opts.current !== undefined && cmd !== 'dc-sweep') die('--current is supporte
 if (opts.receipt && cmd !== 'measure') die('--receipt is supported only by measure');
 if (opts['expect-ac'] !== undefined && cmd !== 'analyze') die('--expect-ac is supported only by analyze');
 if (opts.kcl && cmd !== 'op') die('--kcl is supported only by static op');
+if (opts['derive-junctions'] && cmd !== 'op') die('--derive-junctions is supported only by static op');
 if (opts['max-step'] !== undefined && cmd !== 'measure') die('--max-step is supported only by measure');
 const adcKeys=['adc-bits','adc-low','adc-high'];
 const unknownAdc=Object.keys(opts).find(key=>key.startsWith('adc-')&&!adcKeys.includes(key));
@@ -196,7 +198,7 @@ if (couplingKeys.some(key=>Object.hasOwn(opts,key))) {
 const usage = () => {
   console.log('bwc — circuit workshop CLI\n'
     + '  bwc info    <file>\n'
-    + '  bwc op      <file> [--kcl [--json]]\n'
+    + '  bwc op      <file> [--kcl [--json]] [--derive-junctions]\n'
     + '  bwc dc-sweep <file> --source V1 --from -1 --to 1 --points 201\n'
     + '              [--observe <tip>[,<ref>]] [--current <part>.<terminal>] [--expect curve.json] [--json]\n'
     + '  bwc verify-receipt <receipt.json> --input <circuit> [--expect waveform.json]\n'
@@ -456,7 +458,12 @@ switch (cmd) {
     circ.setPower(true);
 
     let result;
-    try { result = circ.operatingPoint(); } catch (e) { die(e && e.message ? e.message : String(e)); }
+    // --derive-junctions: a diode/LED declaring only vf is solved with the
+    // card the transient stamps (bw-board operatingPoint junctions:'engine');
+    // every such card is printed, so the opt-in is never silent.
+    const opOptions = opts['derive-junctions'] ? {junctions: 'engine'} : {};
+    try { result = circ.operatingPoint(opOptions); } catch (e) { die(e && e.message ? e.message : String(e)); }
+    const derived = result?.analysis?.diodes?.derived ?? [];
     if (!result || result.converged !== true) {
       die('op did not converge' + (result && result.railConflicts && result.railConflicts.length
         ? ': ' + result.railConflicts.join('; ') : ''));
@@ -468,7 +475,8 @@ switch (cmd) {
     if (opts.kcl) {
       const {auditOperatingPointKcl} = await import(join(SRC, 'model/operating-point-kcl.js'));
       const kcl = auditOperatingPointKcl(circ, result);
-      if (opts.json) console.log(JSON.stringify({source: basename(file), format: c.format, kcl}, null, 2));
+      if (opts.json) console.log(JSON.stringify({source: basename(file), format: c.format, kcl,
+        ...(opts['derive-junctions'] ? {derivedJunctions: derived} : {})}, null, 2));
       else {
         console.log(`${basename(file)} [${c.format}] static OP KCL ${kcl.status.toUpperCase()}`);
         console.log(`  ${kcl.counts.nets} nets, ${kcl.counts.parts} parts, ${kcl.counts.terminals} terminal observations`);
@@ -480,6 +488,7 @@ switch (cmd) {
           console.log(`  ${row.id}: ${row.status} residual=${row.residualAmps} A allowance=${row.allowedAmps} A`);
         }
         for (const row of kcl.unavailable) console.log(`  refused: ${row.code}: ${row.detail}`);
+        for (const d of derived) console.log(`  derived junction ${d.part}: IS=${d.is} N=${d.n} RS=${d.rs} from ${d.from}`);
         console.log('  Native static conservation only; not an independent oracle or physical-device certificate.');
       }
       process.exitCode = kcl.status === 'pass' ? 0 : kcl.status === 'fail' ? 1 : 2;
@@ -494,6 +503,7 @@ switch (cmd) {
     console.log('  kinds    : ' + result.analysis.supportedKinds.join(', '));
     console.log('  capacitors: ' + result.analysis.capacitors);
     if (result.analysis.diodes?.temperatureModel === 'fixed') console.log('  diodes  : explicit Shockley IS/N/RS; fixed VT=' + result.analysis.diodes.thermalVoltage + ' V (26.8267934421 C profile)');
+    for (const d of derived) console.log('  derived  : ' + d.part + ' IS=' + d.is + ' N=' + d.n + ' RS=' + d.rs + ' from ' + d.from);
     console.log('  currents : ' + result.analysis.currentConvention);
     console.log('  nodes:');
     for (const [net, volts] of [...result.nodeVoltages].sort(([a], [b]) => a.localeCompare(b))) {

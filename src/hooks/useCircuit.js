@@ -31,8 +31,9 @@ export function useCircuit(vcc = 5.0) {
     return p;
   }, [circuit, bump]);
 
+  // An array removes a selection as one undo step.
   const removePart = useCallback((partId) => {
-    const ok = circuit.removePart(partId);
+    const ok = Array.isArray(partId) ? circuit.removeParts(partId) > 0 : circuit.removePart(partId);
     if (ok) bump();
     return ok;
   }, [circuit, bump]);
@@ -48,20 +49,27 @@ export function useCircuit(vcc = 5.0) {
     if (circuit.nudgeSeated(partId, dcol, drow)) bump();
   }, [circuit, bump]);
 
+  // Each takes one id, or an array: a selection edited as one undo step.
   const duplicatePart = useCallback((partId) => {
-    const p = circuit.duplicatePart(partId);
-    if (p) bump();
+    const p = Array.isArray(partId)
+      ? circuit.batch(() => partId.map(id => circuit.duplicatePart(id)).filter(Boolean))
+      : circuit.duplicatePart(partId);
+    if (Array.isArray(p) ? p.length : p) bump();
     return p;
   }, [circuit, bump]);
 
   const rotatePart = useCallback((partId) => {
-    const ok = circuit.rotatePart(partId);
+    const ok = Array.isArray(partId)
+      ? circuit.batch(() => partId.map(id => circuit.rotatePart(id)).some(Boolean))
+      : circuit.rotatePart(partId);
     if (ok) bump();
     return ok;
   }, [circuit, bump]);
 
   const flipPart = useCallback((partId) => {
-    const ok = circuit.flipPart(partId);
+    const ok = Array.isArray(partId)
+      ? circuit.batch(() => partId.map(id => circuit.flipPart(id)).some(Boolean))
+      : circuit.flipPart(partId);
     if (ok) bump();
     return ok;
   }, [circuit, bump]);

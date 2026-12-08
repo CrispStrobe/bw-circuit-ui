@@ -496,8 +496,28 @@ export class Circuit {
     return true;
   }
 
+  /**
+   * Run several edits as ONE undo step: history saves inside `fn` are held
+   * and made once at the end (only if any edit asked for one).
+   * @template T
+   * @param {() => T} fn
+   * @returns {T}
+   */
+  batch(fn) {
+    this._historyHold = (this._historyHold ?? 0) + 1;
+    try {
+      return fn();
+    } finally {
+      if (--this._historyHold === 0 && this._historyPending) {
+        this._historyPending = false;
+        this._saveHistory();
+      }
+    }
+  }
+
   /** Save current state to history. Called after structural mutations. */
   _saveHistory() {
+    if (this._historyHold > 0) { this._historyPending = true; return; }
     // Save both circuit layout AND engine state (capacitor voltages, etc.)
     const engineSnap = this.board.snapshot ? this.board.snapshot() : null;
     this.history.save({
@@ -579,6 +599,29 @@ export class Circuit {
    * @returns {boolean} true if found and removed
    */
   removePart(partId) {
+    if (!this._dropPart(partId)) return false;
+    this._syncNetlist();
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * Remove several parts as ONE undo step (a selection deleted at once): one
+   * netlist rebuild, one history entry, so one Undo brings them all back.
+   * @param {Iterable<string>} partIds
+   * @returns {number} how many were removed
+   */
+  removeParts(partIds) {
+    let removed = 0;
+    for (const id of new Set(partIds)) if (this._dropPart(id)) removed++;
+    if (!removed) return 0;
+    this._syncNetlist();
+    this._saveHistory();
+    return removed;
+  }
+
+  /** Take a part and its wires out, without rebuilding or saving history. */
+  _dropPart(partId) {
     const idx = this.parts.findIndex(p => p.id === partId);
     if (idx === -1) return false;
     this.unseatPart(partId);
@@ -595,8 +638,6 @@ export class Circuit {
     this.wires = this.wires.filter(
       w => w.from.part !== partId && w.to.part !== partId
     );
-    this._syncNetlist();
-    this._saveHistory();
     return true;
   }
 

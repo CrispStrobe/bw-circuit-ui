@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * All three circuit views can be chosen.
+ * All four circuit views (Realistic, Schematic, Board, Plate) can be chosen.
  *
  * The toggle is an inline-flex of three 34px buttons in a flex row that
  * overflows. With the default flex-shrink it was squeezed from its declared
@@ -46,7 +46,7 @@ try {
         // each view as a labelled role="menuitemradio" row. So at 430 the
         // question is whether the same three views are REACHABLE as menu
         // commands — each present, visible, hittable, exactly one checked.
-        const VIEWS = ['Realistic view', 'Schematic view', 'Board view'];
+        const VIEWS = ['Realistic view', 'Schematic view', 'Board view', 'Plate view (press-stud modules)'];
         const inline = await page.evaluate(() =>
             document.querySelectorAll('[data-circuit-view-toggle]').length > 0);
         let viaMenu = false;
@@ -115,7 +115,7 @@ try {
             // condition under which `overflow: hidden` eats a button.
             check(r.scrollW <= r.clientW + 1,
                 `${v.label}: the toggle is not narrower than its buttons (client ${r.clientW}, content ${r.scrollW})`);
-            check(r.buttons.length === 3, `${v.label}: all three views are offered (${r.buttons.length})`);
+            check(r.buttons.length === 4, `${v.label}: all four views are offered (${r.buttons.length})`);
             for (const btn of r.buttons) {
                 check(btn.insideBox && btn.hittable,
                     `${v.label}: "${btn.name}" is inside the toggle and clickable`
