@@ -1782,7 +1782,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onNudgePart={handleNudgePart}
           onNudgeSeated={(id, dcol, drow) => {
             const before = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
-            nudgeSeated(id, dcol, drow);
+            // An occupied spot (a jumper end, another part's leg) is skipped:
+            // the part goes on to the next free position in that direction,
+            // up to the board's edge, instead of refusing the key outright
+            // (owner, 2026-12-08: "not even per arrow keys").
+            for (let k = 1; k <= 63; k++) {
+              if (circuit.nudgeSeated(id, dcol * k, drow * k)) break;
+              const probe = circuit.parts.find(q => q.id === id);
+              if (!probe?.seat) break;
+            }
+            nudgeSeated(id, 0, 0);
             const after = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
             if (before && after && JSON.stringify(before) === JSON.stringify(after)) {
               // Refused for a reason the user cannot see: the target holes are
