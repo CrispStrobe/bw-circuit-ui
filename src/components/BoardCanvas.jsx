@@ -4168,13 +4168,31 @@ export function BoardCanvas({
   // (Build/Sim, Power, status, Undo/Redo, ⋯) always stay on the one row.
   const toolbarRef = React.useRef(null);
   const [toolbarCramped, setToolbarCramped] = useState(false);
+  // Between roomy and cramped, the panel and view groups shrink to one
+  // dropdown each instead of four and three buttons (owner, 2026-12-08).
+  // Measured by what overflows: compact once the row scrolls, roomy again
+  // once the toolbar is as wide as the full row needed.
+  const toolbarScrollRef = React.useRef(null);
+  const [toolbarCompact, setToolbarCompact] = useState(false);
+  const [panelMenuOpen, setPanelMenuOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const toolbarCompactRef = React.useRef({ on: false, need: 0 });
+  const fitToolbar = React.useCallback(() => {
+    const el = toolbarRef.current; const row = toolbarScrollRef.current;
+    if (!el || !row) return;
+    const width = el.clientWidth || 0; const state = toolbarCompactRef.current;
+    const over = row.scrollWidth - row.clientWidth;
+    if (!state.on && over > 1) { state.on = true; state.need = width + over; setToolbarCompact(true); }
+    else if (state.on && width >= state.need) { state.on = false; setToolbarCompact(false); }
+  }, []);
+  React.useLayoutEffect(() => { fitToolbar(); });
   React.useEffect(() => {
     const el = toolbarRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setToolbarCramped((el.clientWidth || 999) < 560));
+      frame = requestAnimationFrame(() => { setToolbarCramped((el.clientWidth || 999) < 560); fitToolbar(); });
     };
     const ro = new ResizeObserver(update);
     ro.observe(el); update();
@@ -5186,7 +5204,7 @@ export function BoardCanvas({
         flexWrap: 'nowrap',
         overflow: 'hidden', width: '100%', boxSizing: 'border-box', flexShrink: 0,
       }}>
-        <div data-circuit-toolbar-scroll role="group" aria-label={t('toolbarLabel', lang)}
+        <div ref={toolbarScrollRef} data-circuit-toolbar-scroll role="group" aria-label={t('toolbarLabel', lang)}
           onFocus={(event) => {
             // Keep a focused control fully in view (keyboard users tab along the row).
             const box = event.currentTarget;
@@ -5207,18 +5225,16 @@ export function BoardCanvas({
           <button data-circuit-toggle-state={mode === 'simulate' ? 'selected' : 'unselected'} role="radio" aria-checked={mode === 'simulate'} onClick={() => onModeChange?.('simulate')} title={lang === 'de' ? 'Simulationsmodus' : 'Simulation mode'} aria-label={lang === 'de' ? 'Simulationsmodus' : 'Sim mode'}
             style={{width: 34, minWidth: 34, height: 34, padding: 0, background: mode === 'simulate' ? '#16a34a' : '#475569', border: 'none', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>▶</button>
         </div>
-        <div role="radiogroup" aria-label={lang === 'de' ? 'Stromversorgung' : 'Power state'} data-power-toggle data-circuit-control-group style={{display: 'inline-flex', flex: '0 0 auto', width: 70, height: 34, boxSizing: 'border-box', border: '1px solid #64748b', borderRadius: 5, overflow: 'hidden', background: '#0f172a'}}>
-          <button data-circuit-toggle-state={powered ? 'selected' : 'unselected'} role="radio" aria-checked={powered} onClick={() => onPowerToggle?.(true)}
-            title={lang === 'de' ? 'Strom ein — VCC- und GND-Schienen versorgen die Bauteile. LEDs leuchten, Chips arbeiten, die Simulation löst den Stromkreis.' : 'Power on — VCC and GND rails energise the circuit. LEDs light, chips run, the simulation solves voltages and currents.'}
-            aria-label={lang === 'de' ? 'Strom ein' : 'Power on'}
-            style={{width: 34, minWidth: 34, height: 34, padding: 0, background: powered ? '#16a34a' : '#475569', border: 'none', borderRight: '1px solid #cbd5e1', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>⏻</button>
-          <button data-circuit-toggle-state={!powered ? 'selected' : 'unselected'} role="radio" aria-checked={!powered} onClick={() => onPowerToggle?.(false)}
-            title={lang === 'de' ? 'Strom aus — alle Schienen spannungslos. Bauteile behalten ihre Position, aber nichts leuchtet oder rechnet. Im Baumodus ist Strom immer aus.' : 'Power off — all rails de-energised. Parts keep their positions but nothing lights or computes. In Build mode power is always off.'}
-            aria-label={lang === 'de' ? 'Strom aus' : 'Power off'}
-            style={{width: 34, minWidth: 34, height: 34, padding: 0, background: !powered ? '#dc2626' : '#475569', border: 'none', color: '#fff', fontSize: '16px', fontWeight: 700, cursor: 'pointer'}}>◯</button>
-        </div>
+        {/* No separate power switch: Build is unpowered, SIM is powered
+            (owner, 2026-12-08). The mode toggle above is the power. */}
 
-        {!toolbarCramped && panelNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 150, height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{panelNav}</div> : null}
+        {!toolbarCramped && !toolbarCompact && panelNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 150, height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{panelNav}</div> : null}
+        {!toolbarCramped && toolbarCompact && React.isValidElement(panelNav) ? (
+          <CircuitMenuPopup data-circuit-panel-dropdown open={panelMenuOpen} onOpenChange={setPanelMenuOpen} lang={lang}
+            label={/^de/i.test(lang) ? 'Bereich wählen' : 'Choose panel'}
+            trigger={<span style={{display: 'inline-flex', alignItems: 'center', gap: 2}}>▤<span aria-hidden="true" style={{fontSize: 9}}>▾</span></span>}>
+            {React.cloneElement(panelNav, { menu: true, onPick: () => setPanelMenuOpen(false) })}
+          </CircuitMenuPopup>) : null}
         {/* width AUTO, not a number. This wrapper was 70px around a toggle that is
             104px wide — it was sized when the toggle offered two views and was not
             revisited when a third (Board/PCB) was added. The toggle overflowed its
@@ -5227,7 +5243,23 @@ export function BoardCanvas({
             third button. Board view was not clickable at ANY width measured:
             430x930, 930x430, 1024x768, 1440x900. A hard-coded width here can only
             ever drift again; auto cannot. */}
-        {!toolbarCramped && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
+        {!toolbarCramped && !toolbarCompact && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
+        {!toolbarCramped && toolbarCompact && React.isValidElement(viewNav) ? (() => {
+          const views = React.Children.toArray(viewNav.props.children).filter(React.isValidElement);
+          const current = views.find(item => item.props['aria-checked']) || views[0];
+          return <CircuitMenuPopup data-circuit-view-dropdown open={viewMenuOpen} onOpenChange={setViewMenuOpen} lang={lang}
+            label={/^de/i.test(lang) ? 'Ansicht wählen' : 'Choose view'}
+            trigger={<span style={{display: 'inline-flex', alignItems: 'center', gap: 2}}>{current?.props.children}<span aria-hidden="true" style={{fontSize: 9}}>▾</span></span>}>
+            {views.map(item => (
+              <button key={item.key ?? item.props['aria-label']} type="button" className="circuit-menu-row" role="menuitemradio"
+                aria-checked={item.props['aria-checked']} title={item.props.title}
+                onClick={event => { item.props.onClick(event); setViewMenuOpen(false); }}>
+                <span aria-hidden="true" style={{width: 18, textAlign: 'center'}}>{item.props.children}</span>
+                <span className="circuit-menu-label">{item.props['aria-label']}</span>
+                {item.props['aria-checked'] && <span aria-hidden="true">✓</span>}
+              </button>))}
+          </CircuitMenuPopup>;
+        })() : null}
         {/* Mode indicator */}
         <span style={{
           flex: '0 0 auto', whiteSpace: 'nowrap',
@@ -5380,12 +5412,10 @@ export function BoardCanvas({
               </button>
             ))}
           </>}
-          <CircuitMenuHeading>{/^de/i.test(lang) ? 'Modus und Strom' : 'Mode and power'}</CircuitMenuHeading>
+          <CircuitMenuHeading>{/^de/i.test(lang) ? 'Modus' : 'Mode'}</CircuitMenuHeading>
           {[
             ['▦', /^de/i.test(lang) ? 'Bauen' : 'Build mode', mode === 'build', onModeChange && (() => onModeChange('build'))],
             ['▶', /^de/i.test(lang) ? 'Simulieren' : 'Simulate', mode === 'simulate', onModeChange && (() => onModeChange('simulate'))],
-            ['⏻', /^de/i.test(lang) ? 'Strom ein' : 'Power on', powered, onPowerToggle && (() => onPowerToggle(true))],
-            ['◯', /^de/i.test(lang) ? 'Strom aus' : 'Power off', !powered, onPowerToggle && (() => onPowerToggle(false))],
           ].map(([icon, label, selected, run]) => (
             <button key={label} type="button" className="circuit-menu-row" role="menuitemradio"
               aria-checked={selected} disabled={!run}

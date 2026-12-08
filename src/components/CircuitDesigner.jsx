@@ -272,6 +272,20 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     });
     setSelectedWire(null);
   }, []);
+  // The mode is the power switch (owner, 2026-12-08): SIM powers the board,
+  // Build switches it off. Leaving SIM goes through setPower(false), whose
+  // bw-power-off ends anything still running; the first Build on load is
+  // silent, so opening a circuit stops nothing.
+  const powerSynced = useRef(false);
+  useEffect(() => {
+    const on = mode === 'simulate';
+    if (!powerSynced.current) {
+      powerSynced.current = true;
+      if (circuit.powered !== on) { circuit.setPower(on); }
+      return;
+    }
+    if (circuit.powered !== on) setPower(on);
+  }, [mode, circuit, setPower]);
   const lastRunToken = useRef(0);
   const lastStopToken = useRef(0);
   useEffect(() => {
@@ -654,6 +668,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       // again — on the mode change, or on the external board's release.
       const live = liveRef.current;
       simClock.current?.pause(); // discard any target from the previous run
+      // SIM is the power: switch it on before arming, so the program's first
+      // write lands on a powered board (the mode effect follows after render).
+      if (live.circuit && !live.circuit.powered) live.circuit.setPower(true);
       if (greenFlagArmsOwnBoard({ ownBoard: live.board, externalBoard: live.externalBoard })) {
         const armed = armBoardForRun({ board: live.board, parts: live.parts, wires: live.wires, setPin: live.setPin });
         runArmedRef.current = live.mode === 'simulate' && !live.externalBoard ? null : { board: live.board, armed };
@@ -725,7 +742,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // What the green-flag handler (above) reads synchronously, and the run it
   // already armed — consumed by the next run of the effect below.
   const liveRef = useRef({});
-  liveRef.current = { board: circuit.board, parts, wires, setPin, externalBoard, mode };
+  liveRef.current = { board: circuit.board, circuit, parts, wires, setPin, externalBoard, mode };
   const runArmedRef = useRef(null);
   // Whether the previous run of the effect below had an external board: its
   // release is a hand-back mid-run, not a fresh start (designerClockPlan).
@@ -1431,7 +1448,19 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const drcWarningsMemo = React.useMemo(() => {
     try {
-      const drc = runDrc(circuit, circuit.board);
+      // Build is unpowered (the mode is the power switch), but Circuit Check
+      // reads a powered board: check a powered copy, settled like the DRC
+      // tests settle theirs, instead of reporting nothing while editing.
+      let drc;
+      if (circuit.board?.powered) drc = runDrc(circuit, circuit.board);
+      else {
+        try {
+          const copy = Circuit.fromJSON(circuit.toJSON());
+          copy.setPower(true);
+          copy.advanceTo(25_000_000n);
+          drc = runDrc(copy, copy.board);
+        } catch { drc = []; }
+      }
       if (circuit.netlistError) {
         drc.unshift({
           severity: 'error',

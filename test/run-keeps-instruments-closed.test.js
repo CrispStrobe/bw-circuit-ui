@@ -40,3 +40,22 @@ test('the Microtronic and the circuit run and halt together', () => {
   assert.match(src, /if \(nextMode === 'simulate'\) pressMicrotronics\('run'\);/, 'SIM presses RUN');
   assert.match(src, /else if \(mode === 'simulate'\) pressMicrotronics\('halt'\);/, 'leaving SIM presses HALT');
 });
+
+test('the mode is the power switch and Circuit Check still reports in Build', () => {
+  const canvas = readFileSync(new URL('../src/components/BoardCanvas.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(canvas, /data-power-toggle/, 'no separate power switch in the toolbar');
+  assert.doesNotMatch(canvas, /'Power on'/, 'no power rows in the ⋯ menu');
+  assert.match(src, /const on = mode === 'simulate';[\s\S]{0,300}setPower\(on\)/, 'SIM powers, Build switches off');
+  assert.match(src, /if \(live\.circuit && !live\.circuit\.powered\) live\.circuit\.setPower\(true\);/,
+    'the green flag powers the board before arming it');
+  assert.match(src, /const copy = Circuit\.fromJSON\(circuit\.toJSON\(\)\);[\s\S]{0,120}copy\.setPower\(true\)/,
+    'Circuit Check runs on a powered copy while Build is unpowered');
+});
+
+test('a narrow toolbar shows the panel and view groups as dropdowns', () => {
+  const canvas = readFileSync(new URL('../src/components/BoardCanvas.jsx', import.meta.url), 'utf8');
+  assert.match(canvas, /toolbarCompact && React\.isValidElement\(panelNav\)[\s\S]{0,200}data-circuit-panel-dropdown/);
+  assert.match(canvas, /toolbarCompact && React\.isValidElement\(viewNav\)[\s\S]{0,600}data-circuit-view-dropdown/);
+  const menu = readFileSync(new URL('../src/components/CircuitMenu.jsx', import.meta.url), 'utf8');
+  assert.match(menu, /data-toolbar-more-menu=\{trigger \? undefined : ''\}/, 'only the ⋯ menu is the more-menu');
+});
