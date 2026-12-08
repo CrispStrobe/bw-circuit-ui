@@ -48,7 +48,9 @@ import { Board } from './board.js';
 import { placedGeometry, wireModule, WIRE_MAX_STUDS } from './catalogue.js';
 
 export const PLATE_SIZES = [[10, 7], [14, 10], [20, 14]];
-export const LEVELS = 4;
+// Five levels: single snaps raise a piece as high as a build needs, and the
+// top level stays free for lead ends and clips (see buildLevels).
+export const LEVELS = 5;
 const EXPANSION_CAP = 6000;
 /**
  * Parts and rigid wires stop one level below the top. The top level is kept
@@ -70,7 +72,10 @@ const COST = {
   coverBody: 0.9,     // a part bridging over another part's body hides it
   coverStud: 0.25,    // ...or over another part's stud it does not stand on
   crossBody: 0.6,     // a stud resting on a part's middle: legal, but it hides part of the face
-  jumper: 5,
+  // A flexible lead is the last resort: a route of bars and single snaps is
+  // what a builder reaches for first, even when it takes three or four pieces
+  // (a long bar along an empty edge and short bars onto it).
+  jumper: 12,
   walledIn: 3,        // a part still to come whose placed nets share no free area
   area: 0.006,
 };
@@ -173,15 +178,15 @@ function fits(board, geom, level, netOfTerminal, pieces = null, isPart = false) 
     if (!board.inside(s.x, s.y)) return false;
     const p = board.idx(s.x, s.y), n = netOfTerminal(s.terminal);
     if (!board.canSnap(p, level, n)) return false;
-    // ...nor may a clip net's first stud slide in under plastic.
-    if (board.clipNets?.has(n) && board.minBody[p] <= board.levels && !board.pointsOf(n).some(q => q !== p)) return false;
+    // ...nor may the first stud of such a net slide in under plastic.
+    if (board.needsAccess?.(n) && board.minBody[p] <= board.levels && !board.pointsOf(n).some(q => q !== p)) return false;
   }
   for (const b of geom.body) {
     if (!board.inside(b.x, b.y) || !board.canBody(board.idx(b.x, b.y), level)) return false;
-    // Clips go on last, on top of a stud of their net. Plastic over the
-    // ONLY stud of such a net would leave the clip nowhere to go.
+    // A net with something still to join (a part to come, a clip) must keep
+    // a stud open above. Plastic over its ONLY stud would wall it off.
     const p = board.idx(b.x, b.y), n = board.net[p];
-    if (n && board.clipNets?.has(n) && board.pointsOf(n).length < 2) return false;
+    if (n && board.needsAccess?.(n) && board.pointsOf(n).length < 2) return false;
   }
   for (const q of geom.squares) {
     if (!board.inside(q.x, q.y) || !board.inside(q.x + 1, q.y + 1)) return false;
@@ -663,11 +668,12 @@ function searchWindow(board, margin) {
 }
 
 function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
-  const board0 = new Board(w, h, levels);
-  board0.clipNets = new Set((netlist.externals ?? []).map(e => e.net));
-  let beam = [{ board: board0, pieces: [], cost: 0 }];
   // nets → how many module terminals are still unplaced
   const remaining = new Map();
+  const clipNets = new Set((netlist.externals ?? []).map(e => e.net));
+  const board0 = new Board(w, h, levels);
+  board0.needsAccess = (n) => clipNets.has(n) || (remaining.get(n) ?? 0) > 0;
+  let beam = [{ board: board0, pieces: [], cost: 0 }];
   for (const m of order) for (const n of Object.values(m.terminals)) remaining.set(n, (remaining.get(n) ?? 0) + 1);
 
   for (const [k, m] of order.entries()) {
@@ -710,7 +716,9 @@ function searchOnPlate(netlist, order, w, h, levels, beamWidth, tries) {
         next.push(st);
       }
     }
-    if (next.length === 0) return { ok: false, reason: `no room for ${m.part} on a ${w}×${h} plate` };
+    if (next.length === 0) {
+      return { ok: false, reason: `no room for ${m.part} on a ${w}×${h} plate` };
+    }
     next.sort((a, b) => a.cost - b.cost);
     beam = next.slice(0, beamWidth);
   }

@@ -20,6 +20,7 @@
  */
 
 import { moduleById, placedGeometry, HOLDERS, icPins } from './catalogue.js';
+import { BB_PITCH, bbFootprint, bbHoleOrigin, bbRows } from '../../interaction/breadboard-snap.js';
 import { fmtOhms, fmtFarads } from '../format.js';
 import { shapeFor } from '../schematic-symbols.js';
 
@@ -138,7 +139,35 @@ const PLATE_SYMBOLS = {
  * be squeezed off the axis over its own label: here it is the resistor run
  * along the plate through the wiper stud, with the tap arrow pointing at it.
  */
+// Transistors on the chevron piece: collector/drain and emitter/source studs
+// in one column, the control stud one column over. Their leads run straight
+// into those studs (a short diagonal from the bar, then along the column), so
+// no printed trace has to bend to reach a stud.
+const BJT = (arrow) => ({
+  paths: [
+    'M 56 0 L 14 0', { d: 'M 14 -12 L 14 12', w: 2.4 },
+    'M 14 -5 L 0 -16 L 0 -56', 'M 14 5 L 0 16 L 0 56',
+    { d: arrow, fill: true, w: 1 },
+  ],
+  circles: [{ cx: 7, cy: 0, r: 20 }],
+  label: { x: 40, y: -13 }, // inside the triangle, beside the base lead
+});
+const FET = (arrow) => ({
+  paths: [
+    'M 56 0 L 19 0', { d: 'M 19 -12 L 19 12', w: 2 }, { d: 'M 13 -13 L 13 13', w: 2 },
+    'M 13 -8 L 0 -8 L 0 -56', 'M 13 8 L 0 8 L 0 56',
+    { d: arrow, fill: true, w: 1 },
+  ],
+  circles: [{ cx: 8, cy: 0, r: 20 }],
+  label: { x: 40, y: -13 },
+});
 const PLATE_OVERRIDES = {
+  // emitter at the bottom, arrow pointing out of the bar
+  npn: { ...BJT('M 3 13.6 L 9.55 12.26 L 5.85 7.54 Z'), anchors: { collector: { x: 0, y: -56 }, base: { x: 56, y: 0 }, emitter: { x: 0, y: 56 } } },
+  // emitter at the top, arrow pointing into the bar
+  pnp: { ...BJT('M 11 -7.35 L 4.43 -8.7 L 8.13 -13.42 Z'), anchors: { emitter: { x: 0, y: -56 }, base: { x: 56, y: 0 }, collector: { x: 0, y: 56 } } },
+  nmos: { ...FET('M 12 8 L 5 5 L 5 11 Z'), anchors: { drain: { x: 0, y: -56 }, gate: { x: 56, y: 0 }, source: { x: 0, y: 56 } } },
+  pmos: { ...FET('M 1 -8 L 8 -11 L 8 -5 Z'), anchors: { source: { x: 0, y: -56 }, gate: { x: 56, y: 0 }, drain: { x: 0, y: 56 } } },
   potentiometer: {
     paths: [
       'M -56 0 L -42 0 L -39 -5 L -33 5 L -27 -5 L -21 5 L -18 0 L -8 0',
@@ -272,7 +301,69 @@ function axisText(x, y, angle, size, ink, s, weight = 700) {
   return `<text x="${fmt(x)}" y="${fmt(y)}" font-size="${size}" font-weight="${weight}" text-anchor="middle" dominant-baseline="middle" fill="${ink}"${rot}>${esc(s)}</text>`;
 }
 
+/**
+ * A battery holder seen from above: a clear smoky plate, the studs on its
+ * front edge with the battery symbol printed between them, and the cells
+ * lying behind that edge, parallel to it, alternating in direction (they are
+ * in series). Our own colours; the form is the holder's, not any kit's art.
+ */
+function holderFace(pc, g, holder, out) {
+  const pos = g.snaps.find(s => s.terminal === 'pos'), neg = g.snaps.find(s => s.terminal === 'neg');
+  const [ax, ay, bx, by] = [px(pos.x), px(pos.y), px(neg.x), px(neg.y)];
+  const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
+  // v points from the stud edge into the holder, where its body lies
+  const bodyC = g.body.reduce((a, b) => [a[0] + px(b.x) / g.body.length, a[1] + px(b.y) / g.body.length], [0, 0]);
+  const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+  let vx = -uy, vy = ux;
+  if ((bodyC[0] - cx) * vx + (bodyC[1] - cy) * vy < 0) { vx = -vx; vy = -vy; }
+  const depth = Math.max(...g.body.map(b => (px(b.x) - cx) * vx + (px(b.y) - cy) * vy));
+  const at = (u, v) => [cx + ux * u + vx * v, cy + uy * u + vy * v];
+  const angle = Math.atan2(uy, ux) * 180 / Math.PI;
+  const ink = '#24303d';
+  const volts = Number(pc.params?.volts ?? holder.volts);
+  const requested = pc.params?.requested;
+  const runs = Number(pc.params?.chainVolts ?? volts);
+  out.push(`<g class="pack" data-pack="${esc(holder.name)}"${requested != null && requested !== runs ? ` data-requested="${requested}"` : ''}>`);
+  // cells, behind the stud edge
+  const v0 = 30, v1 = depth + 4;
+  const step = holder.cells > 1 ? (v1 - v0) / (holder.cells - 1) : 0;
+  const cellL = len - 4, cellD = Math.min(17, step ? step - 3 : 17);
+  for (let i = 0; i < holder.cells; i++) {
+    const [x, y] = at(0, holder.cells > 1 ? v0 + i * step : (v0 + v1) / 2);
+    const flip = i % 2 ? -1 : 1;
+    out.push(`<g transform="rotate(${fmt(angle + (flip < 0 ? 180 : 0))} ${fmt(x)} ${fmt(y)})">`
+      + `<rect x="${fmt(x - cellL / 2)}" y="${fmt(y - cellD / 2)}" width="${fmt(cellL)}" height="${fmt(cellD)}" rx="${fmt(cellD / 2.4)}" fill="#d9b33a" stroke="#8a6c12" stroke-width="0.8" opacity="0.9"/>`
+      + `<rect x="${fmt(x + cellL / 2 - cellL * 0.28)}" y="${fmt(y - cellD / 2)}" width="${fmt(cellL * 0.28)}" height="${fmt(cellD)}" rx="${fmt(cellD / 2.4)}" fill="#3b3f46" opacity="0.85"/>`
+      + `<rect x="${fmt(x - cellL / 2 - 2.5)}" y="${fmt(y - 2.2)}" width="2.5" height="4.4" fill="#9aa3ad"/></g>`);
+  }
+  // battery symbol between the studs: one long/short plate pair per cell
+  const pairs = holder.cells, pitch = 7, half = (pairs * pitch) / 2;
+  const segs = [];
+  segs.push([-len / 2 + SNAP_R + 2, 0, -half, 0], [half - pitch + 3, 0, len / 2 - SNAP_R - 2, 0]);
+  for (let i = 0; i < pairs; i++) {
+    const u = -half + i * pitch;
+    segs.push([u, -8, u, 8], [u + 3, -4.5, u + 3, 4.5]);
+  }
+  out.push(`<path class="symbol" d="${segs.map(([u1, w1, u2, w2]) => { const [p1, q1] = at(u1, w1), [p2, q2] = at(u2, w2); return `M${fmt(p1)} ${fmt(q1)} L${fmt(p2)} ${fmt(q2)}`; }).join(' ')}" stroke="${ink}" stroke-width="2" stroke-linecap="round" fill="none"/>`);
+  const [tx, ty] = at(0, 15);
+  out.push(axisText(tx, ty, angle, 8, ink, `${holder.volts} V`));
+  const [nx, ny] = at(0, v1 + 13);
+  out.push(axisText(nx, ny, angle, 6.5, ink, `${holder.name}${runs !== volts ? ` · ${runs} V in series` : ''}`, 600));
+  if (requested != null && requested !== runs) {
+    const [wx, wy] = at(-len / 2 + 6, 15);
+    out.push(`<g class="voltage-change"><title>the circuit asks for ${requested} V; the kit's holders give ${runs} V, so it runs on that here</title>`
+      + axisText(wx, wy, angle, 6, '#b5520b', `circuit ${requested} V`) + '</g>');
+  }
+  // polarity marks just outside the studs, on the front edge
+  const [x1, y1] = at(-len / 2 + SNAP_R + 7, -9), [x2, y2] = at(len / 2 - SNAP_R - 7, -9);
+  out.push(`<text x="${fmt(x1)}" y="${fmt(y1)}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#c0392b">+</text>`);
+  out.push(`<text x="${fmt(x2)}" y="${fmt(y2)}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#2f5fa8">−</text>`);
+  out.push('</g>');
+}
+
 function batteryFace(pc, g, out) {
+  const holderOf = HOLDERS.find(h => h.module === pc.module);
+  if (holderOf) { holderFace(pc, g, holderOf, out); return; }
   const pos = g.snaps.find(s => s.terminal === 'pos'), neg = g.snaps.find(s => s.terminal === 'neg');
   const [ax, ay, bx, by] = [px(pos.x), px(pos.y), px(neg.x), px(neg.y)];
   const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
@@ -338,13 +429,16 @@ function batteryFace(pc, g, out) {
 }
 
 // ── breadboard for the chips ────────────────────────────────────────────────
-// The kit has no IC pieces. A chip sits on a small breadboard beside the
-// plate, straddling its centre channel, and each of its nets that the plate
-// needs runs over a snap-to-pin lead: snap on a stud, pin in the chip's
-// column. Pins of one net on one chip are joined on the breadboard.
+// The kit has no IC pieces. A chip sits on a breadboard beside the plate,
+// straddling its centre gutter, and each of its nets that the plate needs
+// runs over a snap-to-pin lead: snap on a stud, pin in the chip's column.
+// Pins of one net are joined on the breadboard with jumpers. The board is
+// the circuit editor's own (same sizes, lattice, colours and chip face, from
+// breadboard-snap.js and BreadboardView/BoardCanvas), so a plate and a
+// breadboard circuit look like one product.
 
-const HP = 14; // breadboard hole pitch in the drawing
-const LEAD_COLOURS = ['#d64545', '#2f6fd6', '#e0a11b', '#2e9e5b', '#8e44ad', '#e06a1b', '#1b9aa8', '#7a5230'];
+// the editor's wire colours (ContextMenu WIRE_COLORS), white left out
+const LEAD_COLOURS = ['#e74c3c', '#3498db', '#2ecc71', '#e67e22', '#f1c40f', '#1a1a1a', '#9b59b6', '#16a085'];
 
 function breadboardPlan(layout, W, plateH) {
   const clips = layout.pieces.filter(pc => pc.type === 'clip' && pc.role === 'bridge');
@@ -355,53 +449,102 @@ function breadboardPlan(layout, W, plateH) {
     for (const t of tapsOf(c)) {
       if (chips.some(k => k.part === t.part)) continue;
       const pins = icPins(t.kind) ?? [...new Set(clips.flatMap(tapsOf).filter(u => u.part === t.part).map(u => u.terminal))];
-      chips.push({ part: t.part, kind: t.kind ?? c.kind, pins });
+      chips.push({ part: t.part, kind: t.kind ?? c.kind, pins, half: Math.ceil(pins.length / 2) });
     }
   }
-  let col = 2;
-  for (const chip of chips) {
-    chip.half = Math.ceil(chip.pins.length / 2);
-    chip.col0 = col;
-    col += chip.half + 3;
-  }
-  const cols = col - 1;
-  const w = (cols + 1) * HP, h = 15 * HP;
-  const x0 = W + 28, y0 = Math.max(10, (plateH - h) / 2);
-  return { chips, leads: clips.map(c => ({ clip: c, taps: tapsOf(c) })), x0, y0, w, h, cols };
+  // columns: one free column before, between and after the chips
+  const need = chips.reduce((a, k) => a + k.half + 2, 1);
+  const size = need <= 17 ? 'mini' : need <= 30 ? 'half' : 'full';
+  const fp = bbFootprint({ params: { size } });
+  const board = { x: W + 28 + fp.w / 2, y: Math.max(fp.h / 2 + 10, plateH / 2), params: { size } };
+  const origin = bbHoleOrigin(board);
+  const rows = new Map(bbRows(board).map(r => [r.name, r.y]));
+  let col = 1 + Math.floor((origin.cols - need) / 2) + 1; // 1-based breadboard column of the first pin
+  for (const chip of chips) { chip.col0 = col; col += chip.half + 2; }
+  return { chips, leads: clips.map(c => ({ clip: c, taps: tapsOf(c) })), board, fp, origin, rows };
 }
 
-/** Hole centre: column c (0..cols), row r (0..4 top half, 5..9 bottom half). */
-function bbHole(bb, c, r) {
-  return [bb.x0 + HP * (c + 0.5), bb.y0 + HP * (r < 5 ? 1.5 + r : 3.5 + r)];
+/** World position of hole `row`+`col` (row 'a'..'j', col 1-based). */
+function bbAt(bb, row, col) {
+  return [bb.origin.x + (col - 1) * BB_PITCH, bb.rows.get(row)];
 }
 
-/** Column and side of pin i: pins 1..N/2 along the bottom left to right, the rest back along the top. */
+/** Pin i of a chip: pins 1..N/2 on row f left to right, the rest back along row e. */
 function pinSpot(chip, i) {
-  return i < chip.half ? { c: chip.col0 + i, bottom: true } : { c: chip.col0 + (chip.pins.length - 1 - i), bottom: false };
+  return i < chip.half ? { col: chip.col0 + i, bottom: true } : { col: chip.col0 + (chip.pins.length - 1 - i), bottom: false };
 }
 
 function drawBreadboard(bb, out) {
-  out.push(`<g class="breadboard"><rect x="${fmt(bb.x0)}" y="${fmt(bb.y0)}" width="${fmt(bb.w)}" height="${fmt(bb.h)}" rx="8" fill="#f6f3ea" stroke="#c9c2ae"/>`);
-  const [, gy] = bbHole(bb, 0, 4), [, gy2] = bbHole(bb, 0, 5);
-  out.push(`<rect x="${fmt(bb.x0 + 4)}" y="${fmt((gy + gy2) / 2 - 3)}" width="${fmt(bb.w - 8)}" height="6" fill="#e2dccb"/>`);
-  for (let c = 0; c <= bb.cols; c++) {
-    for (let r = 0; r < 10; r++) {
-      const [x, y] = bbHole(bb, c, r);
-      out.push(`<rect x="${fmt(x - 2)}" y="${fmt(y - 2)}" width="4" height="4" rx="0.8" fill="#8d8676"/>`);
+  const { board, fp, origin } = bb;
+  const used = new Set();
+  for (const { taps } of bb.leads) {
+    taps.forEach((t) => {
+      const chip = bb.chips.find(c => c.part === t.part);
+      const i = chip?.pins.indexOf(t.terminal) ?? -1;
+      if (i < 0) return;
+      const sp = pinSpot(chip, i);
+      used.add(`${sp.bottom ? 'j' : 'a'}${sp.col}`);
+      if (taps.length > 1) used.add(`${sp.bottom ? 'i' : 'b'}${sp.col}`);
+    });
+  }
+  for (const chip of bb.chips) chip.pins.forEach((_, i) => { const sp = pinSpot(chip, i); used.add(`${sp.bottom ? 'f' : 'e'}${sp.col}`); });
+  const lastX = origin.x + (origin.cols - 1) * BB_PITCH;
+  out.push(`<g class="breadboard" data-size="${board.params.size}">`);
+  out.push(`<rect x="${fmt(board.x - fp.w / 2)}" y="${fmt(board.y - fp.h / 2)}" width="${fmt(fp.w)}" height="${fmt(fp.h)}" rx="10" fill="#e8e4d8" stroke="#b8b4a8" stroke-width="2"/>`);
+  if (origin.hasRails) {
+    const tp = bb.rows.get('t+'), bm = bb.rows.get('b-');
+    for (const [y, c] of [[tp - 8, '#e74c3c'], [tp + BB_PITCH + 8, '#3498db'], [bm - BB_PITCH - 8, '#e74c3c'], [bm + 8, '#3498db']]) {
+      out.push(`<line x1="${fmt(origin.x - 8)}" y1="${fmt(y)}" x2="${fmt(lastX + 8)}" y2="${fmt(y)}" stroke="${c}" stroke-width="2" opacity="0.6"/>`);
     }
   }
+  const ey = bb.rows.get('e'), fy = bb.rows.get('f');
+  out.push(`<circle cx="${fmt((origin.x + lastX) / 2)}" cy="${fmt((ey + fy) / 2)}" r="8" fill="#c5b99b"/>`);
+  for (const name of 'abcdefghij') {
+    const y = bb.rows.get(name);
+    out.push(`<text x="${fmt(origin.x - 14)}" y="${fmt(y + 4)}" font-size="8" fill="#7f8c8d" font-family="monospace">${name}</text>`);
+    out.push(`<text x="${fmt(lastX + 10)}" y="${fmt(y + 4)}" font-size="8" fill="#7f8c8d" font-family="monospace">${name}</text>`);
+  }
+  const rowsAll = bbRows(board);
+  for (let c = 1; c <= origin.cols; c++) {
+    if (c !== 1 && c % 5 !== 0) continue;
+    const x = origin.x + (c - 1) * BB_PITCH;
+    out.push(`<text x="${fmt(x)}" y="${fmt(rowsAll[0].y - 10)}" text-anchor="middle" font-size="7" fill="#7f8c8d" font-family="monospace">${c}</text>`);
+    out.push(`<text x="${fmt(x)}" y="${fmt(rowsAll.at(-1).y + 14)}" text-anchor="middle" font-size="7" fill="#7f8c8d" font-family="monospace">${c}</text>`);
+  }
+  for (const r of rowsAll) {
+    for (let c = 1; c <= origin.cols; c++) {
+      const x = origin.x + (c - 1) * BB_PITCH;
+      const occ = used.has(`${r.name}${c}`);
+      out.push(`<circle cx="${fmt(x)}" cy="${fmt(r.y)}" r="2.5" fill="${occ ? '#b0b8c0' : '#2c3e50'}"${occ ? ' stroke="#8090a0" stroke-width="1"' : ''} opacity="0.75"/>`);
+    }
+  }
+  // chips: the editor's chip face across the gutter
   for (const chip of bb.chips) {
-    const [xa, ya] = bbHole(bb, chip.col0, 4), [xb, yb] = bbHole(bb, chip.col0 + chip.half - 1, 5);
-    out.push(`<g class="bb-chip" data-part="${esc(chip.part)}">`);
-    out.push(`<rect x="${fmt(xa - HP / 2 + 1)}" y="${fmt(ya + 2)}" width="${fmt(xb - xa + HP - 2)}" height="${fmt(yb - ya - 4)}" rx="2" fill="#1d2127"/>`);
-    out.push(`<path d="M${fmt(xa - HP / 2 + 1)} ${fmt((ya + yb) / 2 - 4)} a 4 4 0 0 1 0 8" fill="#4a5059"/>`);
-    out.push(axisText((xa + xb) / 2 + 2, (ya + yb) / 2, 0, 7.5, '#e9ecef', `${NAMES.get(chip.part) ?? chip.part} ${String(chip.kind).replace(/^timer_/, '')}`.slice(0, 18)));
+    const [x0] = bbAt(bb, 'e', chip.col0), [x1] = bbAt(bb, 'e', chip.col0 + chip.half - 1);
+    const bx = x0 - 10, bw = x1 - x0 + 20, by = ey + 5, bh = fy - ey - 10;
+    const title = String(chip.kind).replace(/^timer_/, '').toUpperCase();
+    const fit = Math.min(8, Math.max(4, (bw - 6) / Math.max(1, title.length) / 0.62));
+    const cyc = by + bh / 2;
+    out.push(`<g class="bb-chip" data-part="${esc(chip.part)}" data-package="DIP-${chip.pins.length}">`);
+    for (let i = 0; i < chip.pins.length; i++) {
+      const sp = pinSpot(chip, i);
+      const [px1, py1] = bbAt(bb, sp.bottom ? 'f' : 'e', sp.col);
+      out.push(`<line x1="${fmt(px1)}" y1="${fmt(py1)}" x2="${fmt(px1)}" y2="${fmt(sp.bottom ? by + bh : by)}" stroke="#aab2ba" stroke-width="1.4" stroke-linecap="round"/>`);
+    }
+    out.push(`<rect x="${fmt(bx)}" y="${fmt(by)}" width="${fmt(bw)}" height="${fmt(bh)}" rx="2" fill="#171717" stroke="#555" stroke-width="1.5"/>`);
+    out.push(`<path d="M${fmt(bx)} ${fmt(cyc - 5)} A 5 5 0 0 1 ${fmt(bx)} ${fmt(cyc + 5)}" fill="#0d0d0d" stroke="#555" stroke-width="1"/>`);
+    out.push(`<circle cx="${fmt(x0)}" cy="${fmt(by + bh - 4)}" r="1.6" fill="#888"/>`);
+    out.push(`<text x="${fmt(bx + bw / 2 + 2)}" y="${fmt(cyc + fit / 3 - 2)}" text-anchor="middle" fill="#ddd" font-size="${fmt(fit)}" font-family="monospace" font-weight="bold">${esc(title)}</text>`);
+    out.push(`<text x="${fmt(bx + bw / 2 + 2)}" y="${fmt(cyc + fit / 3 + 6)}" text-anchor="middle" fill="#888" font-size="5" font-family="monospace">DIP-${chip.pins.length}</text>`);
+    // pin names up the columns, in the rows the leads and jumpers leave free
     chip.pins.forEach((name, i) => {
-      const { c, bottom } = pinSpot(chip, i);
-      // the pin name runs up the column, between the chip and the lead's hole
-      const [x, y] = bbHole(bb, c, bottom ? 7 : 2);
-      out.push(`<text x="${fmt(x)}" y="${fmt(y)}" font-size="6" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#5d574a" transform="rotate(-90 ${fmt(x)} ${fmt(y)})">${i + 1} ${esc(String(name).slice(0, 5))}</text>`);
+      const sp = pinSpot(chip, i);
+      const [lx] = bbAt(bb, 'a', sp.col);
+      const ly = sp.bottom ? (bb.rows.get('g') + bb.rows.get('h')) / 2 : (bb.rows.get('c') + bb.rows.get('d')) / 2;
+      out.push(`<text x="${fmt(lx)}" y="${fmt(ly)}" font-size="5.5" text-anchor="middle" dominant-baseline="middle" fill="#5d6d7e" font-family="monospace" transform="rotate(-90 ${fmt(lx)} ${fmt(ly)})">${i + 1} ${esc(String(name).slice(0, 5))}</text>`);
     });
+    const name = NAMES.get(chip.part) ?? chip.part;
+    out.push(`<text x="${fmt(bx + bw / 2)}" y="${fmt(bb.rows.get('j') + 24)}" text-anchor="middle" fill="#7f8c8d" font-size="7" font-family="monospace">${esc(name)}</text>`);
     out.push('</g>');
   }
   out.push('</g>');
@@ -410,35 +553,39 @@ function drawBreadboard(bb, out) {
 function drawLeads(bb, out) {
   let k = 0;
   for (const { clip: lead, taps } of bb.leads) {
-    {
-      const colour = LEAD_COLOURS[k++ % LEAD_COLOURS.length];
-      const pins = taps.map(t => `${t.part}.${t.terminal}`);
-      const spots = taps.map(t => {
-        const chip = bb.chips.find(c => c.part === t.part);
-        const i = chip.pins.indexOf(t.terminal);
-        return i < 0 ? null : pinSpot(chip, i);
-      }).filter(Boolean);
-      if (spots.length === 0) continue;
-      const first = spots[0];
-      const [hx, hy] = bbHole(bb, first.c, first.bottom ? 9 : 0);
-      const sx = px(lead.x), sy = px(lead.y);
-      const dx = Math.max(60, (hx - sx) * 0.5);
-      out.push(`<g class="bb-lead" data-part="${esc(lead.part)}" data-pins="${esc(pins.join(' '))}">`);
-      out.push(snap(lead.x, lead.y));
-      out.push(`<path d="M${fmt(sx)} ${fmt(sy)} C ${fmt(sx + dx * 0.4)} ${fmt(sy - 40)}, ${fmt(hx)} ${fmt(first.bottom ? hy + 60 : hy - 60)}, ${fmt(hx)} ${fmt(hy)}" fill="none" stroke="${colour}" stroke-width="3" stroke-linecap="round" opacity="0.92"/>`);
-      out.push(`<circle cx="${fmt(sx)}" cy="${fmt(sy)}" r="4.5" fill="${colour}" stroke="#ffffff" stroke-width="1.2"/>`);
-      out.push(`<rect x="${fmt(hx - 2.5)}" y="${fmt(hy - 2.5)}" width="5" height="5" fill="${colour}"/>`);
-      // further pins of this net: a short breadboard jumper from the first
-      for (const sp of spots.slice(1)) {
-        const [ax, ay] = bbHole(bb, first.c, first.bottom ? 8 : 1);
-        const [bx2, by2] = bbHole(bb, sp.c, sp.bottom ? 8 : 1);
-        const bend = (first.bottom === sp.bottom) ? (first.bottom ? 14 : -14) : 0;
-        const midX = first.bottom === sp.bottom ? (ax + bx2) / 2 : bb.x0 + bb.w - 6;
-        out.push(`<path d="M${fmt(ax)} ${fmt(ay)} Q ${fmt(midX)} ${fmt((ay + by2) / 2 + bend)} ${fmt(bx2)} ${fmt(by2)}" fill="none" stroke="${colour}" stroke-width="2" stroke-linecap="round"/>`);
-        out.push(`<rect x="${fmt(ax - 2)}" y="${fmt(ay - 2)}" width="4" height="4" fill="${colour}"/><rect x="${fmt(bx2 - 2)}" y="${fmt(by2 - 2)}" width="4" height="4" fill="${colour}"/>`);
+    const colour = LEAD_COLOURS[k++ % LEAD_COLOURS.length];
+    const spots = taps.map(t => {
+      const chip = bb.chips.find(c => c.part === t.part);
+      const i = chip ? chip.pins.indexOf(t.terminal) : -1;
+      return i < 0 ? null : pinSpot(chip, i);
+    }).filter(Boolean);
+    if (spots.length === 0) continue;
+    const first = spots[0];
+    const [hx, hy] = bbAt(bb, first.bottom ? 'j' : 'a', first.col);
+    const sx = px(lead.x), sy = px(lead.y);
+    out.push(`<g class="bb-lead" data-part="${esc(lead.part)}" data-pins="${esc(taps.map(t => `${t.part}.${t.terminal}`).join(' '))}">`);
+    out.push(snap(lead.x, lead.y));
+    // the snap-to-pin lead: a flexible cable from the stud to the hole
+    out.push(`<path d="M${fmt(sx)} ${fmt(sy)} C ${fmt(sx + 50)} ${fmt(sy - 30)}, ${fmt(hx)} ${fmt(first.bottom ? hy + 70 : hy - 70)}, ${fmt(hx)} ${fmt(hy)}" fill="none" stroke="${colour}" stroke-width="3" stroke-linecap="round" opacity="0.92"/>`);
+    out.push(`<circle cx="${fmt(sx)}" cy="${fmt(sy)}" r="4.5" fill="${colour}" stroke="#ffffff" stroke-width="1.2"/>`);
+    out.push(`<rect x="${fmt(hx - 2)}" y="${fmt(hy - 2)}" width="4" height="4" fill="#d8dee4" stroke="#8090a0" stroke-width="0.3"/>`);
+    // further pins of this net: breadboard jumpers, drawn as staples
+    for (const sp of spots.slice(1)) {
+      const [ax, ay] = bbAt(bb, first.bottom ? 'i' : 'b', first.col);
+      const [bx2, by2] = bbAt(bb, sp.bottom ? 'i' : 'b', sp.col);
+      let d;
+      if (first.bottom === sp.bottom) {
+        const lift = first.bottom ? 7 : -7;
+        d = `M${fmt(ax)} ${fmt(ay)} L${fmt(ax)} ${fmt(ay + lift)} L${fmt(bx2)} ${fmt(by2 + lift)} L${fmt(bx2)} ${fmt(by2)}`;
+      } else {
+        // round the chip's far end, beyond its last column
+        const chip = bb.chips.find(c => c.col0 <= Math.max(first.col, sp.col) && c.col0 + c.half > Math.min(first.col, sp.col)) ?? bb.chips[0];
+        const [ex] = bbAt(bb, 'a', chip.col0 + chip.half);
+        d = `M${fmt(ax)} ${fmt(ay)} L${fmt(ax)} ${fmt(ay + (first.bottom ? 7 : -7))} L${fmt(ex)} ${fmt(ay + (first.bottom ? 7 : -7))} L${fmt(ex)} ${fmt(by2 + (sp.bottom ? 7 : -7))} L${fmt(bx2)} ${fmt(by2 + (sp.bottom ? 7 : -7))} L${fmt(bx2)} ${fmt(by2)}`;
       }
-      out.push('</g>');
+      out.push(`<path d="${d}" fill="none" stroke="${colour}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
+    out.push('</g>');
   }
 }
 
@@ -447,8 +594,8 @@ export function renderStudGridSvg(layout) {
   const W = PAD * 2 + (layout.w - 1) * PITCH;
   const plateH = PAD * 2 + (layout.h - 1) * PITCH;
   const bb = breadboardPlan(layout, W, plateH);
-  const H = Math.max(plateH, bb ? bb.y0 + bb.h + 12 : 0);
-  const totalW = bb ? bb.x0 + bb.w + 12 : W;
+  const H = Math.max(plateH, bb ? bb.board.y + bb.fp.h / 2 + 10 : 0);
+  const totalW = bb ? bb.board.x + bb.fp.w / 2 + 12 : W;
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${H}" width="${totalW}" height="${H}" font-family="Helvetica, Arial, sans-serif">`);
   out.push('<defs><radialGradient id="sg-metal" cx="0.38" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#cfd5db"/><stop offset="1" stop-color="#7b838c"/></radialGradient></defs>');
@@ -478,7 +625,7 @@ export function renderStudGridSvg(layout) {
     const mod = moduleById(pc.module);
     const g = placedGeometry(mod, pc.x, pc.y, pc.rot);
     const l = pc.level ?? 1;
-    const fill = CAT_FILL[mod.cat] ?? '#888';
+    const fill = mod.kind === 'holder_2aa' || mod.kind === 'holder_3aa' ? '#cdd6e2' : (CAT_FILL[mod.cat] ?? '#888');
     const ink = DARK_INK.has(mod.cat) ? '#2a2f36' : '#ffffff';
     const pts = [...g.snaps, ...g.body].map(p => [px(p.x), px(p.y)]);
     const isBattery = pc.type === 'part' && ['battery', 'vsource', 'holder_2aa', 'holder_3aa', 'wall_plug'].includes(mod.kind);
@@ -502,7 +649,11 @@ export function renderStudGridSvg(layout) {
       const label = !val || squash(name).includes(squash(val)) ? name : `${name} ${val}`;
       const ends = g.snaps.map(s => [px(s.x), px(s.y)]);
       const span = Math.max(...ends.flatMap(a => ends.map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))));
-      if (fit) {
+      if (fit && art.label) {
+        // A symbol that names its own free spot for the label.
+        const [lx, ly] = fit.map([art.label.x, art.label.y]);
+        out.push(axisText(lx, ly, 0, fitFont(label, 34, 7.5), ink, label));
+      } else if (fit) {
         // The symbol's "below" side, as a direction on the page.
         const [sx, sy] = fit.map([0, 0]), [lx, ly] = fit.map([0, 1]);
         let dx = lx - sx, dy = ly - sy;

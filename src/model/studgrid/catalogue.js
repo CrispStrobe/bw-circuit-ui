@@ -86,8 +86,6 @@ const TWO_LEAD = {
   ammeter:         { code: 'MA', len: 3, cat: 'meter',   terms: ['a', 'b'] },
   battery:         { code: 'B',  len: 3, cat: 'power',   terms: ['pos', 'neg'] },
   vsource:         { code: 'B',  len: 3, cat: 'power',   terms: ['pos', 'neg'] },
-  holder_2aa:      { code: 'B2', len: 3, cat: 'power',   terms: ['pos', 'neg'] },
-  holder_3aa:      { code: 'B3', len: 4, cat: 'power',   terms: ['pos', 'neg'] },
 };
 
 /** Three-terminal modules. */
@@ -111,6 +109,19 @@ const BLOCKS = {
     code: 'RGB', cat: 'light',
     snaps: [[0, 0, 'r_anode'], [1, 0, 'g_anode'], [0, 1, 'b_anode'], [1, 1, 'cathode']],
     body: [], squares: [],
+  },
+  // Battery holders as the kit's are built: a flat plate with both studs on
+  // one edge and the cells lying behind that edge, parallel to it. 2×AA is
+  // 3 points wide and 2 deep; 3×AA is square, 3 × 3.
+  holder_2aa: {
+    code: 'AA2', cat: 'power',
+    snaps: [[0, 0, 'pos'], [2, 0, 'neg']],
+    body: [[1, 0], [0, 1], [1, 1], [2, 1]], squares: [],
+  },
+  holder_3aa: {
+    code: 'AA3', cat: 'power',
+    snaps: [[0, 0, 'pos'], [2, 0, 'neg']],
+    body: [[1, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]], squares: [],
   },
   // The wall plug's 5 V box is bigger than a battery holder: two columns.
   wall_plug: {

@@ -133,7 +133,7 @@ const STRINGS = {
   plateRefusedParts:   { en: 'This circuit has parts with no plate module yet — build it on a breadboard:', de: 'Diese Schaltung enthält Bauteile ohne Steckplatten-Modul — bitte auf dem Steckbrett aufbauen:' },
   plateRefusedLayout:  { en: 'No plate layout found:', de: 'Keine Anordnung auf der Steckplatte gefunden:' },
   plateRefusedVerify:  { en: 'A layout was found but failed verification, so it is not shown:', de: 'Eine Anordnung wurde gefunden, aber nicht bestätigt — sie wird deshalb nicht gezeigt:' },
-  plateLevelLegend:    { en: '▴2, ▴3: the piece is stacked — it sits on that level, over the pieces beneath it. Small round grey plates are spacers.', de: '▴2, ▴3: das Teil ist gestapelt — es liegt auf dieser Ebene über den Teilen darunter. Kleine runde graue Plättchen sind Abstandshalter.' },
+  plateLevelLegend:    { en: '▴2, ▴3: the piece is stacked — it sits on that level, over the pieces beneath it. Small round grey pieces are single snaps: one-stud conductors that raise what sits on them.', de: '▴2, ▴3: das Teil ist gestapelt — es liegt auf dieser Ebene über den Teilen darunter. Kleine runde graue Teile sind Einzel-Druckknöpfe: leitende Ein-Knopf-Stücke, die anheben, was darauf sitzt.' },
   plateVerified:       { en: 'every connection verified', de: 'jede Verbindung geprüft' },
   platePiece:          { en: 'piece', de: 'Teil' },
   plateSupplyAdded:    { en: '{name} ({v} V) added for the supply posts', de: '{name} ({v} V) für die Versorgungsanschlüsse ergänzt' },

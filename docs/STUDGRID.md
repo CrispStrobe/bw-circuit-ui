@@ -32,13 +32,14 @@ written from datasheets and measurements are fine.
 
 ### Physical rules (`board.js`, re-checked by `verify.js`)
 
-The plate is W × H points × 4 levels. Each (point, level) cell is empty, a stud
+The plate is W × H points × 5 levels. Each (point, level) cell is empty, a stud
 (it carries a net) or a body.
 
 1. One thing per cell.
 2. One net per point. Everything stacked on a point touches, so two nets on one point is a short.
 3. A stud needs support. Either everything below it at its point is studs
-   (inert **spacers**, "pins", fill the gaps), or it **rests on a body**: the
+   (**single snaps**, one-stud conductors, fill the gaps; the code calls them
+   spacers), or it **rests on a body**: the
    cell just below is a part's plastic and there is no stud under that
    plastic. A point's studs are therefore one unbroken column.
 4. A body at level L may pass over lower things, but nothing may snap into it
@@ -70,8 +71,8 @@ of a stack.
 3. **Routing:** A* over (point, level used there). One move lays one straight
    wire at one level. It costs one piece, plus its spacers, plus a little per
    level, and steeply more from level 3 up (towers of wires on wires are hard
-   to build and hide the parts). Parts and rigid wires use levels 1–3 only:
-   level 4 is kept for jumper ends and clips, so a point a piece has capped
+   to build and hide the parts). Parts and rigid wires use levels 1–4 only:
+   level 5 is kept for jumper ends and clips, so a point a piece has capped
    can always still take a jumper. The heuristic is a lower bound on the wire count. A jumper lead is
    the fallback, and it is priced high enough that it only appears when the
    plate is truly blocked.

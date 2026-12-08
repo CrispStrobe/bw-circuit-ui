@@ -43,6 +43,6 @@ export function billOfMaterials(layout) {
     else if (pc.type === 'jumper') add('jumper lead');
     else if (pc.type === 'clip') add(pc.role === 'bridge' ? 'breadboard bridge lead' : 'clip lead');
   }
-  for (let i = 0; i < (layout.spacers?.length ?? 0); i++) add('spacer');
+  for (let i = 0; i < (layout.spacers?.length ?? 0); i++) add('single snap');
   return Object.fromEntries([...counts].sort());
 }

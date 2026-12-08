@@ -9,7 +9,7 @@
  *  2. A point carries at most ONE net. Everything stacked on a point touches
  *     everything else stacked there, so two nets on one point is a short.
  *  3. A snap at level L needs support. Either levels 1..L-1 at its point are
- *     snaps (where no module provides one, a SPACER, an inert single stud,
+ *     snaps (where no module provides one, a SINGLE SNAP, a one-stud conductor,
  *     fills in), or it RESTS ON A BODY: the cell just below is the plastic of
  *     another piece and nothing below that point is a snap. That is how a bar
  *     raised on pins crosses a part: its stud over the part's middle touches
@@ -60,7 +60,7 @@ export class Board {
 
   clone() {
     const b = new Board(this.w, this.h, this.levels, this);
-    b.clipNets = this.clipNets;
+    b.needsAccess = this.needsAccess;
     return b;
   }
 
