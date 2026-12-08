@@ -12,7 +12,7 @@ const breadboardSource = readFileSync(new URL('../src/components/BreadboardView.
 const designerSource = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
 const boardHookSource = readFileSync(new URL('../src/hooks/useBoard.js', import.meta.url), 'utf8');
 const paletteSource = readFileSync(new URL('../src/components/PartPalette.jsx', import.meta.url), 'utf8');
-const seatGeneratorSource = readFileSync(new URL('../scripts/seat-examples.mjs', import.meta.url), 'utf8');
+const seatGeneratorSource = readFileSync(new URL('../src/model/auto-seat.js', import.meta.url), 'utf8');
 
 test('successful file loads clear starter annotations on both netlist paths', () => {
   const handler = /const handleLoad = useCallback\(\(data, \{ fileAuthority = true \} = \{\}\) => \{([\s\S]*?)\}, \[circuit, replaceMachineResult\]\);/.exec(designerSource);
