@@ -86,7 +86,30 @@ function wiringOrder(flat, wires, parts) {
     return out;
 }
 
-export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, invalidControllersOnly = false, id = '' } = {}) {
+/** Total column span of the generated part-to-part jumpers. */
+function jumperSpan(result) {
+    let span = 0;
+    for (const j of result.circuit?.holeWires || []) {
+        if (!/:gen_/.test(j.ref || '')) continue;
+        const a = /^[a-j](\d+)$/.exec(j.a); const b = /^[a-j](\d+)$/.exec(j.b);
+        if (a && b) span += Math.abs(Number(a[1]) - Number(b[1]));
+    }
+    return span;
+}
+
+export function autoSeatCircuit(data, options = {}) {
+    // Wiring order keeps chains of flat parts side by side, but on a bench
+    // dominated by one chip's fan-out the authored width order can be
+    // tighter. Lay out both and keep the shorter jumpers; ties keep wiring
+    // order.
+    if (options.order) return seatInOrder(data, options);
+    const wiring = seatInOrder(data, {...options, order: 'wiring'});
+    if (!wiring.circuit) return wiring;
+    const width = seatInOrder(data, {...options, order: 'width'});
+    return width.circuit && jumperSpan(width) < jumperSpan(wiring) ? width : wiring;
+}
+
+function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidControllersOnly = false, id = '', order = 'wiring' } = {}) {
     const c = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(c.parts) || !Array.isArray(c.wires)) return { id, skip: 'format' };
     if (invalidControllersOnly && !c.parts.some(q =>
@@ -164,7 +187,9 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
     const isFlat = p => p.kind !== 'mcu' && !FOOTPRINTS[p.kind].straddlesGutter;
     const chips = seatable.filter(p => !isFlat(p)).sort((a, b) =>
         ((b.kind === 'mcu') - (a.kind === 'mcu')) || (widthOf(b) - widthOf(a)));
-    seatable.splice(0, seatable.length, ...chips, ...wiringOrder(seatable.filter(isFlat), c.wires, c.parts));
+    const flat = seatable.filter(isFlat);
+    seatable.splice(0, seatable.length, ...chips, ...(order === 'wiring' ? wiringOrder(flat, c.wires, c.parts) :
+        flat.sort((a, b) => widthOf(b) - widthOf(a))));
     const seats = new Map();        // part id → leadMap
     const seatBoard = new Map();    // part id → board
     let board = openBoard();
