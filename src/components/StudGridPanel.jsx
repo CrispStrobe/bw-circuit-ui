@@ -224,7 +224,8 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
       <div data-studgrid-panel data-state="refused" data-studgrid-stage={result.stage} style={mono}>
         <div style={{ color: '#fbbf24', marginBottom: 6 }}>
           {result.stage === 'parts' ? t('plateRefusedParts', lang)
-            : result.stage === 'verify' ? t('plateRefusedVerify', lang) : t('plateRefusedLayout', lang)}
+            : result.stage === 'size' ? t('plateTooLarge', lang)
+              : result.stage === 'verify' ? t('plateRefusedVerify', lang) : t('plateRefusedLayout', lang)}
         </div>
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {result.reasons.slice(0, 12).map((r, i) => <li key={i}>{r}</li>)}

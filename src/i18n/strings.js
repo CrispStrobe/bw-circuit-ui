@@ -131,6 +131,7 @@ const STRINGS = {
   plateCaptionLive:    { en: 'Plate — the circuit as press-stud modules, converted automatically and verified. In SIM the pieces show the simulation; press buttons and switches here. Edit the circuit in Realistic view.', de: 'Steckplatte — die Schaltung als Druckknopf-Module, automatisch umgesetzt und geprüft. In SIM zeigen die Teile die Simulation; Taster und Schalter lassen sich hier bedienen. Bearbeitung in der realistischen Ansicht.' },
   plateSim:            { en: 'SIM', de: 'SIM' },
   plateBuild:          { en: 'Build', de: 'Build' },
+  plateTooLarge:       { en: 'This circuit stays on the breadboard — it is too large for a sensible plate:', de: 'Diese Schaltung bleibt auf dem Steckbrett — für eine sinnvolle Steckplatte ist sie zu groß:' },
   plateView:           { en: 'Plate view (press-stud modules)', de: 'Steckplatten-Ansicht (Druckknopf-Module)' },
   plateConverting:     { en: 'converting to a plate…', de: 'wird auf die Steckplatte umgesetzt…' },
   plateRefusedParts:   { en: 'This circuit has parts with no plate module yet — build it on a breadboard:', de: 'Diese Schaltung enthält Bauteile ohne Steckplatten-Modul — bitte auf dem Steckbrett aufbauen:' },

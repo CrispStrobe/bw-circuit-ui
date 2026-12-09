@@ -5,7 +5,7 @@ import './_setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { convertToStudGrid } from '../src/model/studgrid/index.js';
+import { convertToStudGrid, STUDGRID_LIMITS } from '../src/model/studgrid/index.js';
 import { readPlateLive, plateNetIds, plateConductors, flowDuration } from '../src/model/studgrid/live.js';
 import { Circuit } from '../src/model/circuit.js';
 
@@ -74,5 +74,33 @@ test('live: current dots follow the editor\'s rule, on bars and jumper leads onl
   assert.equal(flowDuration(null), null);
   assert.equal(flowDuration(5), 0.5);
   assert.ok(flowDuration(4) > flowDuration(5));
+});
+
+test('size limit: one named constant; a too-large circuit stays on the breadboard and says why', () => {
+  assert.ok(STUDGRID_LIMITS.maxModules >= 20 && STUDGRID_LIMITS.maxJumpers >= 1);
+  const parts = [{ id: 'b1', kind: 'vsource', terminals: ['pos', 'neg'], params: { volts: 4.5 } }];
+  const nets = [];
+  let prev = 'b1.pos';
+  for (let i = 0; i < STUDGRID_LIMITS.maxModules + 2; i++) {
+    parts.push({ id: `r${i}`, kind: 'resistor', terminals: ['a', 'b'], params: { ohms: 100 } });
+    nets.push({ id: `n${i}`, terminals: [prev, `r${i}.a`].map(s => ({ part: s.split('.')[0], terminal: s.split('.')[1] })) });
+    prev = `r${i}.b`;
+  }
+  nets.push({ id: 'nz', terminals: [prev, 'b1.neg'].map(s => ({ part: s.split('.')[0], terminal: s.split('.')[1] })) });
+  const t0 = Date.now();
+  const r = convertToStudGrid(parts, nets);
+  assert.equal(r.ok, false);
+  assert.equal(r.stage, 'size');
+  assert.match(r.reasons[0], /plate modules/);
+  assert.ok(Date.now() - t0 < 500, 'refused before any layout search');
+  // The jumper limit is the same stage, after the layout.
+  const tight = convertToStudGrid(parts.slice(0, 4), [
+    { id: 'a', terminals: [{ part: 'b1', terminal: 'pos' }, { part: 'r0', terminal: 'a' }] },
+    { id: 'b', terminals: [{ part: 'r0', terminal: 'b' }, { part: 'r1', terminal: 'a' }] },
+    { id: 'c', terminals: [{ part: 'r1', terminal: 'b' }, { part: 'r2', terminal: 'a' }] },
+    { id: 'd', terminals: [{ part: 'r2', terminal: 'b' }, { part: 'b1', terminal: 'neg' }] },
+  ], { limits: { maxJumpers: -1 } });
+  assert.equal(tight.stage, 'size');
+  assert.match(tight.reasons[0], /jumper leads/);
 });
 
