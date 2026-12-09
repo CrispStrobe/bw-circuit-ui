@@ -8,7 +8,8 @@
  *     gutter (computeLeadMap's convention)
  *   - part-to-part wires between seated parts on the same board become colored
  *     hole jumpers; cross-board connections stay logical wires
- *   - vcc/gnd wires become rail jumpers on the pin's own board
+ *   - vcc/gnd wires become rail jumpers on the pin's own board, on the
+ *     rail pair beside the pin
  *   - anything unseatable stays a floating part with logical wires
  *
  * Pure: takes circuit JSON, returns {circuit, seated, boards, jumpers, kept,
@@ -41,7 +42,75 @@ function widthOf(part) {
 }
 
 
-export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, invalidControllersOnly = false, id = '' } = {}) {
+/**
+ * The rail a supply jumper lands on: the pair nearest the pin. Rows a–e
+ * drop to the top rails, rows f–j to the bottom ones, so neither a GND
+ * drop nor the symbol's tap crosses the board (owner, 22-series-parallel:
+ * the ground tap ran down through every part to the bottom rail).
+ */
+function railFor(kind, hole) {
+    const side = 'abcde'.includes(String(hole)[0]) ? 't' : 'b';
+    return side + (kind === 'vcc' ? '+' : '-');
+}
+
+/**
+ * Flat parts in wiring order: walk each chain from the part nearest a
+ * supply symbol, following part-to-part wires, so connected parts land in
+ * neighbouring columns. Parts keep their authored order among equals, and
+ * every part appears exactly once.
+ */
+function wiringOrder(flat, wires, parts) {
+    const ids = new Set(flat.map(p => p.id));
+    const supply = new Set(parts.filter(p => p.kind === 'vcc').map(p => p.id));
+    const adj = new Map(flat.map(p => [p.id, []]));
+    const fedBySupply = new Set();
+    for (const w of wires || []) {
+        const a = wireEndpoint(w, 'from')?.part; const b = wireEndpoint(w, 'to')?.part;
+        if (ids.has(a) && ids.has(b) && a !== b) { adj.get(a).push(b); adj.get(b).push(a); }
+        if (supply.has(a) && ids.has(b)) fedBySupply.add(b);
+        if (supply.has(b) && ids.has(a)) fedBySupply.add(a);
+    }
+    const byId = new Map(flat.map(p => [p.id, p]));
+    const seen = new Set(); const out = [];
+    const walk = start => {
+        const stack = [start];
+        while (stack.length) {
+            const id = stack.pop();
+            if (seen.has(id)) continue;
+            seen.add(id); out.push(byId.get(id));
+            // Push in reverse so the first authored neighbour is visited next.
+            for (const n of [...adj.get(id)].reverse()) if (!seen.has(n)) stack.push(n);
+        }
+    };
+    for (const p of flat) if (fedBySupply.has(p.id)) walk(p.id);
+    for (const p of flat) walk(p.id);
+    return out;
+}
+
+/** Total column span of the generated part-to-part jumpers. */
+function jumperSpan(result) {
+    let span = 0;
+    for (const j of result.circuit?.holeWires || []) {
+        if (!/:gen_/.test(j.ref || '')) continue;
+        const a = /^[a-j](\d+)$/.exec(j.a); const b = /^[a-j](\d+)$/.exec(j.b);
+        if (a && b) span += Math.abs(Number(a[1]) - Number(b[1]));
+    }
+    return span;
+}
+
+export function autoSeatCircuit(data, options = {}) {
+    // Wiring order keeps chains of flat parts side by side, but on a bench
+    // dominated by one chip's fan-out the authored width order can be
+    // tighter. Lay out both and keep the shorter jumpers; ties keep wiring
+    // order.
+    if (options.order) return seatInOrder(data, options);
+    const wiring = seatInOrder(data, {...options, order: 'wiring'});
+    if (!wiring.circuit) return wiring;
+    const width = seatInOrder(data, {...options, order: 'width'});
+    return width.circuit && jumperSpan(width) < jumperSpan(wiring) ? width : wiring;
+}
+
+function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidControllersOnly = false, id = '', order = 'wiring' } = {}) {
     const c = JSON.parse(JSON.stringify(data));
     if (!Array.isArray(c.parts) || !Array.isArray(c.wires)) return { id, skip: 'format' };
     if (invalidControllersOnly && !c.parts.some(q =>
@@ -110,11 +179,18 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
         return board;
     };
 
-    // Pack left → right; MCU-ish first, then widest-first so the big
-    // DIPs claim whole boards before the small parts fill the gaps.
-    seatable.sort((a, b) =>
-        ((b.kind === 'mcu') - (a.kind === 'mcu')) ||
-        (widthOf(b) - widthOf(a)));
+    // Pack left → right; MCU-ish first, then gutter DIPs widest-first so the
+    // big chips claim whole boards before the small parts fill the gaps.
+    // Flat parts follow the WIRING, not their width: a resistor then sits
+    // beside the LED it feeds and every generated jumper stays a short hop.
+    // Widest-first had placed all resistors, then all LEDs, so each R→LED
+    // jumper arced over the rest of the rank (owner, 22-series-parallel).
+    const isFlat = p => p.kind !== 'mcu' && !FOOTPRINTS[p.kind].straddlesGutter;
+    const chips = seatable.filter(p => !isFlat(p)).sort((a, b) =>
+        ((b.kind === 'mcu') - (a.kind === 'mcu')) || (widthOf(b) - widthOf(a)));
+    const flat = seatable.filter(isFlat);
+    seatable.splice(0, seatable.length, ...chips, ...(order === 'wiring' ? wiringOrder(flat, c.wires, c.parts) :
+        flat.sort((a, b) => widthOf(b) - widthOf(a))));
     const seats = new Map();        // part id → leadMap
     const seatBoard = new Map();    // part id → board
     let board = openBoard();
@@ -138,14 +214,17 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
         // is at least as wide, and the measured collisions are all with the
         // narrow wide-bodied parts (servo, motor) that follow it.
         gap += KNOBBED.has(part.kind) ? KNOB_PAD : 0;
+        // Wiring order no longer guarantees that a wider part precedes a
+        // pot, so its knob gets the same clearance on the leading side.
+        const lead = KNOBBED.has(part.kind) ? KNOB_PAD : 0;
         // Where does this part go? Gutter DIPs need the top cursor. Flat
         // parts take the top cursor while it fits, then the BOTTOM block
         // of any open board, and only then a new board.
         let target = null, useBottom = false;
-        if (board.col + w <= 62) { target = board; }
+        if (board.col + lead + w <= 62) { target = board; }
         if (!target && !straddles) {
             for (const b2 of boards) {
-                if (b2.colBot + w <= 62) { target = b2; useBottom = true; break; }
+                if (b2.colBot + lead + w <= 62) { target = b2; useBottom = true; break; }
             }
         }
         if (!target) {
@@ -159,6 +238,7 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
         // the sidecar's rowSpanPitches. Flat parts keep row a territory
         // on top, row f when they overflow to the bottom block.
         const refRow = straddles ? straddleRefRow(fp) : (useBottom ? 'f' : 'a');
+        if (useBottom) target.colBot += lead; else if (target.col > 3) target.col += lead;
         const col = useBottom ? target.colBot : target.col;
         let leadMap;
         try { leadMap = computeLeadMap(fp, `${refRow}${col}`); } catch { floating.push(part); continue; }
@@ -232,7 +312,7 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
             const pinBoard = aBoard || bBoard;
             const bbId = pinBoard.bb.id;
             const a = freeHole(bbId, pinHole);
-            const railRow = pk === 'vcc' ? 't+' : 'b-';
+            const railRow = railFor(pk, pinHole);
             const rail = `${railRow}${pinHole.slice(1)}`;
             if (a) {
                 holeWires.push({ ref: `bbw:${bbId}:gen_${wireN++}`, boardId: bbId, a, b: rail, color: pk === 'vcc' ? 'red' : 'black' });
@@ -298,7 +378,7 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
             // would tie the 5 V input to the 3.3 V supply.
             const supplies = isTop ? POWER_TOP : POWER_BOT;
             if (devPower && [...supplies].some(pin => wiredPower.has(`${pid}:${pin}`))) continue;
-            const railRow = isTop ? 't+' : 'b-';
+            const railRow = railFor(isTop ? 'vcc' : 'gnd', hole);
             const a = freeHole(bId, hole);
             if (!a) continue;
             holeWires.push({ ref: `bbw:${bId}:gen_${wireN++}`, boardId: bId, a, b: `${railRow}${hole.slice(1)}`, color: isTop ? 'red' : 'black' });
@@ -360,8 +440,8 @@ export function autoSeatCircuit(data, { sidecarOf = getSidecar, reseat = false, 
 
     // Symbols feed the rails they serve. genPower marks these wires so a
     // --reseat run can strip and regenerate them.
-    for (const sym of symbols) {
-        const railRow = sym.kind === 'vcc' ? 't+' : 'b-';
+    for (const sym of symbols) for (const side of ['t', 'b']) {
+        const railRow = side + (sym.kind === 'vcc' ? '+' : '-');
         for (const b2 of boards) {
             const bId = b2.bb.id;
             // Tap every rail that carries EITHER a chip's power pin or any

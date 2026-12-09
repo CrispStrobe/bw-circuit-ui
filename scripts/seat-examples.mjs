@@ -16,8 +16,8 @@
  *     BOARD into colored hole jumpers in the pins' own column groups;
  *     cross-board connections stay logical wires (they render anchored
  *     at the seated holes, arcing board to board like real hookup wire)
- *   - vcc/gnd wires become rail jumpers (t+ / b-) on the pin's own
- *     board, red/black
+ *   - vcc/gnd wires become rail jumpers on the pin's own board, red/black,
+ *     on the rail pair beside the pin (rows a–e: top rails, f–j: bottom)
  *   - anything unseatable (no footprint, or wider than a board) stays
  *     a floating part with logical wires — degraded, not broken
  *
