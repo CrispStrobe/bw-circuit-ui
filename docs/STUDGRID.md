@@ -117,6 +117,35 @@ be caught.
   such parts and 16 leads; anything bigger stays a breadboard circuit.
 - **Clip-on instruments:** oscilloscope, function generator, logic and field
   probes, and AC signal sources.
+- **Sound modules:** a melody module (`MEL`, 2 × 2: + and − down one edge,
+  OUT beside +) and a sound-effect module (`SFX`, 3 × 2: +, OUT, − along the
+  front, the effect selects S1 and S2 at the back corners). With S1 and S2
+  open the sound-effect module is the siren; tied to + they pick the other
+  three effects. Both behave as the engine's behavioural models
+  (`bw-board` `devices/audio-parts.js`: written from the public datasheets,
+  the tune a public-domain melody written out note by note, no chip ROM),
+  and both drive a speaker or piezo from OUT. In the palette they are
+  "Melody module" and "Siren module"; plate codes and faces are our own,
+  and no chip marking is printed on the plate.
+
+### Size limit
+
+A plate is a build, not a puzzle. `STUDGRID_LIMITS` (in
+`src/model/studgrid/index.js`, one named constant) says where it stops:
+
+| limit | value | checked |
+|---|---|---|
+| `maxModules` | 32 plate modules (parts and the supply holders added for them) | before the layout search, so a big circuit costs nothing |
+| `maxJumpers` | 8 flexible jumper leads | after the layout |
+
+A circuit over either limit is refused with stage `size` and a plain reason
+("34 plate modules; a plate stays easy to build up to 32"); the Plate view
+says the circuit stays on the breadboard, and why. The values come from
+`scripts/studgrid-metrics.mjs` over the example corpus (2026-12-09): up to
+about 30 modules a layout needed at most 5 jumpers and a few seconds; from 34
+modules on every sampled circuit needed 9–13 jumpers and 9–15 s. Both numbers
+can be overridden per call (`opts.limits`) and should be re-measured when the
+layout costs change.
 
 ## Running it
 
@@ -196,9 +225,12 @@ node scripts/studgrid-equivalence.mjs --examples <brickwright checkout> [--ngspi
 
 ## Next
 
-- Large circuits (40+ parts) still need many jumpers and several seconds; a
-  size limit that sends them to the breadboard instead may be the honest
-  answer.
+- Own tunes for the melody module: the engine's model plays one fixed
+  public-domain melody. More tunes (ours) need a `tune` parameter on the
+  bw-board model.
+- Moving several pieces as one (a part with the bars that join it), so a
+  move that is only valid as a group can be made; see "Editing on the plate".
+- Plate → circuit as a second editing mode (the owner's item 5).
 
 ## In the designer
 
@@ -208,6 +240,46 @@ sends plain parts and nets plus the part sidecars they use (the parts registry
 is filled at runtime on the main thread). Where no worker can run, the same
 conversion runs on the main thread; `data-studgrid-engine` on the panel says
 which one did.
-- Interactive editor view and simulation on the plate (nets are already exact).
-- Behavioural sound modules (melody / siren / sound effects), written from
-  public datasheets and with our own tunes.
+
+### Simulation on the plate
+
+The plate is never simulated on its own. Its nets are the circuit's nets
+(`verifyLayout` proves that), and every part piece keeps its circuit
+component id, so the Plate view reads the same board the editor reads
+(`studgrid/live.js`, drawn in an overlay with the plate's own viewBox):
+
+- LEDs and the RGB LED glow with the editor's brightness reading, a lamp with
+  its device brightness;
+- a motor's rotor turns at its device speed (held to what the eye can follow);
+- a buzzer, piezo, speaker, earphone, melody or sound-effect module shows
+  sound rings while its tone is on (the designer already plays the audio);
+- buttons are pressed and released, switches and slide switches toggled,
+  right on the plate, through the designer's own handlers, so a press on the
+  plate IS the editor's press;
+- current dots run along the bars and jumper leads in SIM only, with the
+  editor's rule (speed from the net's distance to mid-rail).
+
+A SIM / Build button on the Plate view is the designer's own mode switch.
+
+### Editing on the plate (default, revisable)
+
+The owner has not decided how far plate editing should go, so this is the
+conservative default; it can change.
+
+- The **circuit stays the source of truth.** Parts are added and removed in
+  the editor, not on the plate.
+- In Build, a piece (a part or a bar) may be **dragged** to another point,
+  or the selected piece **rotated** or moved a **level** up or down. The move
+  is accepted only if the re-verified plate keeps exactly the circuit's nets
+  (`verifyLayout`); otherwise the piece snaps back and a short message names
+  the connection that would break ("r1.a would lose its connection to b1.pos").
+- Accepted moves are stored with the circuit as **layout overrides**
+  (`circuit.studgrid.overrides`, saved in the circuit file), and each move is
+  ONE step of the editor's undo history. A piece is named by where the
+  converter put it (a part by its component id, a bar by its module and
+  original position), so later conversions find it again and re-apply the
+  override while it still verifies; one that no longer does is left out, and
+  the view says how many were. A piece moved back to its converted place
+  drops its override; "reset moves" drops them all.
+- Each move must be valid on its own. Moving a part away from the bars that
+  join it is refused, even if moving the bars too would fix it (see Next).
