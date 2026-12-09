@@ -192,7 +192,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     seatable.splice(0, seatable.length, ...chips, ...(order === 'wiring' ? wiringOrder(flat, c.wires, c.parts) :
         flat.sort((a, b) => widthOf(b) - widthOf(a))));
     const seats = new Map();        // part id → leadMap
-    const seatBoard = new Map();    // part id → board
+    const boardByPart = new Map();    // part id → board
     let board = openBoard();
     for (const part of seatable) {
         const fp = FOOTPRINTS[part.kind];
@@ -254,7 +254,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
             part.x = Math.round(pos.x); part.y = Math.round(pos.y);
         } catch { part.x = target.bb.x; part.y = target.bb.y; }
         seats.set(part.id, leadMap);
-        seatBoard.set(part.id, target);
+        boardByPart.set(part.id, target);
         if (useBottom) target.colBot += w + gap;
         else target.col += w + gap;
         // A gutter-straddling DIP owns its f-row columns too — the bottom
@@ -269,7 +269,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     // Column-group jumper endpoints: same column, a free row in the block.
     // Occupancy is per board — the same hole name exists once per board.
     const used = new Set();
-    for (const [pid, lm] of seats) for (const h of Object.values(lm)) used.add(`${seatBoard.get(pid).bb.id}:${h}`);
+    for (const [pid, lm] of seats) for (const h of Object.values(lm)) used.add(`${boardByPart.get(pid).bb.id}:${h}`);
     const groupRows = { top: ['a', 'b', 'c', 'd', 'e'], bottom: ['f', 'g', 'h', 'i', 'j'] };
     const freeHole = (bbId, hole) => {
         const row = hole[0]; const colN = hole.slice(1);
@@ -297,7 +297,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
         const F = norm(w, 'from'); const T = norm(w, 'to');
         const A = seats.get(F.part); const B = seats.get(T.part);
         const aHole = A && A[F.terminal]; const bHole = B && B[T.terminal];
-        const aBoard = seatBoard.get(F.part); const bBoard = seatBoard.get(T.part);
+        const aBoard = boardByPart.get(F.part); const bBoard = boardByPart.get(T.part);
         const pk = powerKind(F.part) || powerKind(T.part);
         if (aHole && bHole && aBoard === bBoard) {
             const bbId = aBoard.bb.id;
@@ -364,7 +364,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
         }
     }
     for (const [pid, lm] of seats) {
-        const bId = seatBoard.get(pid).bb.id;
+        const bId = boardByPart.get(pid).bb.id;
         const part = c.parts.find(q => q.id === pid);
         const devPower = SEATED_DEV_POWER[part?.kind];
         for (const [term, hole] of Object.entries(lm)) {
