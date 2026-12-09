@@ -6,6 +6,8 @@ The full connector journey passed on shared Chromium 151.0.7922.34.
 Hosted follow-up: distinguish the breadboard fixture and the part-to-board map
 from BoardImpl receivers in source. The method-existence canary and 102
 focused seating checks pass.
+The upstream CARDIAC browser journey also now opens the instrument panel
+when needed. Its complete shared-Chromium run passed.
 
 ## Flyback rule: series chains and coils nothing switches — DONE CANDIDATE, 2026-12-03
 
