@@ -8,7 +8,8 @@
  *     gutter (computeLeadMap's convention)
  *   - part-to-part wires between seated parts on the same board become colored
  *     hole jumpers; cross-board connections stay logical wires
- *   - vcc/gnd wires become rail jumpers on the pin's own board
+ *   - vcc/gnd wires become rail jumpers on the pin's own board, on the
+ *     rail pair beside the pin
  *   - anything unseatable stays a floating part with logical wires
  *
  * Pure: takes circuit JSON, returns {circuit, seated, boards, jumpers, kept,
