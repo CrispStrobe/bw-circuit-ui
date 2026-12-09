@@ -82,7 +82,7 @@ test('live: current dots follow the editor\'s rule, on bars and jumper leads onl
 });
 
 test('size limit: one named constant; a too-large circuit stays on the breadboard and says why', () => {
-  assert.ok(STUDGRID_LIMITS.maxModules >= 20 && STUDGRID_LIMITS.maxJumpers >= 1);
+  assert.deepEqual({ ...STUDGRID_LIMITS }, { maxModules: 40, maxJumpers: 12 }, 'the owner\'s limits (2026-12-09)');
   const parts = [{ id: 'b1', kind: 'vsource', terminals: ['pos', 'neg'], params: { volts: 4.5 } }];
   const nets = [];
   let prev = 'b1.pos';

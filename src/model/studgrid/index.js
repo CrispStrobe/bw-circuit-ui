@@ -17,10 +17,10 @@ export { STUDGRID_NAME } from './catalogue.js';
 
 /**
  * The size limit: where a plate stops being a sensible build and the circuit
- * stays on the breadboard (docs/STUDGRID.md, "Size limit"). Measured with
- * scripts/studgrid-metrics.mjs over the example corpus (2026-12-09): up to
- * ~30 plate modules a layout needs at most ~5 jumper leads and a few
- * seconds; from 34 on every sampled circuit needed 9–13 jumpers and 9–15 s.
+ * stays on the breadboard (docs/STUDGRID.md, "Size limit"). Set by the owner
+ * (2026-12-09) at 40 modules / 12 jumper leads, after measuring with
+ * scripts/studgrid-metrics.mjs over the example corpus; the timings for the
+ * benches between 30 and 40 modules are in the docs.
  *
  *   maxModules  plate modules (parts AND the supply holders added for them);
  *               checked BEFORE the layout search, so a big circuit costs
@@ -28,7 +28,7 @@ export { STUDGRID_NAME } from './catalogue.js';
  *   maxJumpers  flexible jumper leads a finished layout may need; more and
  *               the plate is a tangle of leads, not a press-stud build.
  */
-export const STUDGRID_LIMITS = Object.freeze({ maxModules: 32, maxJumpers: 8 });
+export const STUDGRID_LIMITS = Object.freeze({ maxModules: 40, maxJumpers: 12 });
 export { renderStudGridSvg } from './svg.js';
 
 export function convertToStudGrid(parts, nets, opts = {}) {

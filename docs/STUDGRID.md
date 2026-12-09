@@ -135,17 +135,29 @@ A plate is a build, not a puzzle. `STUDGRID_LIMITS` (in
 
 | limit | value | checked |
 |---|---|---|
-| `maxModules` | 32 plate modules (parts and the supply holders added for them) | before the layout search, so a big circuit costs nothing |
-| `maxJumpers` | 8 flexible jumper leads | after the layout |
+| `maxModules` | 40 plate modules (parts and the supply holders added for them) | before the layout search, so a big circuit costs nothing |
+| `maxJumpers` | 12 flexible jumper leads | after the layout |
 
+The owner set these values (2026-12-09), up from the first measured 32 / 8.
 A circuit over either limit is refused with stage `size` and a plain reason
-("34 plate modules; a plate stays easy to build up to 32"); the Plate view
-says the circuit stays on the breadboard, and why. The values come from
-`scripts/studgrid-metrics.mjs` over the example corpus (2026-12-09): up to
-about 30 modules a layout needed at most 5 jumpers and a few seconds; from 34
-modules on every sampled circuit needed 9–13 jumpers and 9–15 s. Both numbers
-can be overridden per call (`opts.limits`) and should be re-measured when the
+("41 plate modules; a plate stays easy to build up to 40"). The Plate view
+says the circuit stays on the breadboard, and why. Both numbers can be
+overridden per call (`opts.limits`), and they should be re-measured when the
 layout costs change.
+
+The corpus benches between 31 and 40 modules, converted with these limits
+(lite-work, distinct circuits; Node, `nice -n 19` on a busy machine; in the
+designer the conversion runs in a worker, so the page stays live):
+
+| bench | modules | result | jumpers | time |
+|---|---|---|---|---|
+| lab-opamp-key-finder-leds | 32 | plate | 3 | 6.8 s |
+| lab-clap-toggle-relay | 34 | plate | 9 | 15.7 s |
+| lab-trip-wire-siren | 36 | plate | 12 | 27.0 s |
+| lab-opamp-binary-counter | 37 | refused: 13 jumpers | — | 15.6 s |
+| lab-barrier-counter | 40 | plate | 8 | 22.3 s |
+
+Below 30 modules a layout needs at most 5 jumpers and a few seconds.
 
 ## Running it
 
@@ -228,8 +240,6 @@ node scripts/studgrid-equivalence.mjs --examples <brickwright checkout> [--ngspi
 - Own tunes for the melody module: the engine's model plays one fixed
   public-domain melody. More tunes (ours) need a `tune` parameter on the
   bw-board model.
-- Moving several pieces as one (a part with the bars that join it), so a
-  move that is only valid as a group can be made; see "Editing on the plate".
 - Plate → circuit: chips are not plate pieces, so a plate edit cannot add a
   chip (add it in the editor; the breadboard beside the plate gets it). New
   supplies come only as battery holders; a new holder becomes a `vsource`,
@@ -267,12 +277,11 @@ component id, so the Plate view reads the same board the editor reads
 
 A SIM / Build button on the Plate view is the designer's own mode switch.
 
-### Moving pieces (default, revisable)
+### Moving pieces (the default mode)
 
 The Plate view has two editing modes, switched explicitly in Build: **Move
-pieces** (this section, the default) and **Edit plate (rebuilds circuit)**
-(next section). The owner has not decided how far plate editing should go,
-so Move pieces is the conservative default; it can change.
+pieces** (this section) and **Edit plate (rebuilds circuit)** (next
+section). Decided by the owner (2026-12-09): Move pieces is the default.
 
 - The **circuit stays the source of truth.** Parts are added and removed in
   the editor, not on the plate.
@@ -289,8 +298,10 @@ so Move pieces is the conservative default; it can change.
   override while it still verifies; one that no longer does is left out, and
   the view says how many were. A piece moved back to its converted place
   drops its override; "reset moves" drops them all.
-- Each move must be valid on its own. Moving a part away from the bars that
-  join it is refused, even if moving the bars too would fix it (see Next).
+- **No group moves** (decided, 2026-12-09): every part and every bar stays
+  its own piece and is moved on its own, and each move must be valid on its
+  own. Moving a part away from the bars that join it is refused, even if
+  moving the bars too would fix it.
 
 ### Editing the plate (rebuilds the circuit)
 
