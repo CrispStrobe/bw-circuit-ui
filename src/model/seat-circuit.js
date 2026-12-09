@@ -407,8 +407,10 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     for (const dev of floating) {
         const candidates = DEV_POWER[dev.kind];
         if (!candidates) continue;
-        const declared = new Set(dev.terminals || []);
-        const physical = new Set((sidecarOf(dev.kind)?.terminals || []).map(t => t.name));
+        const physical = new Map((sidecarOf(dev.kind)?.terminals || [])
+            .map(({name}) => [name.toLowerCase(), name]));
+        const canonical = terminal => physical.get(terminal.toLowerCase());
+        const declared = new Set((dev.terminals || []).map(name => canonical(name) || name));
         // Keep generated JSON self-describing: a floating Uno/Mega cannot
         // borrow a seat's leadMap, so every logical wire endpoint must also
         // be present in its terminal surface. Previously the power pass
@@ -416,19 +418,19 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
         // visually attached to a pin the part did not advertise.
         for (const w of keptWires) for (const side of ['from', 'to']) {
             const ep = norm(w, side);
-            if (ep.part !== dev.id || !physical.has(ep.terminal) || declared.has(ep.terminal)) continue;
-            dev.terminals = [...(dev.terminals || []), ep.terminal];
-            declared.add(ep.terminal);
+            if (ep.part !== dev.id) continue;
+            const terminal = canonical(ep.terminal);
+            if (!terminal) continue;
+            if (typeof w[side] === 'string') w[`${side}Terminal`] = terminal;
+            else w[side] = {...w[side], terminal};
+            declared.add(terminal);
         }
         for (const supplyKind of ['vcc', 'gnd']) {
             const sym = symbols.find(q => q.kind === supplyKind);
             const alreadyPowered = candidates[supplyKind].some(name => endpointUsed(dev.id, name));
             const terminal = candidates[supplyKind].find(name => physical.has(name));
             if (!sym || !terminal || alreadyPowered) continue;
-            if (!declared.has(terminal)) {
-                dev.terminals = [...(dev.terminals || []), terminal];
-                declared.add(terminal);
-            }
+            declared.add(terminal);
             keptWires.push({
                 from: sym.id, fromTerminal: supplyKind,
                 to: dev.id, toTerminal: terminal,
@@ -436,6 +438,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
                 genPower: true,
             });
         }
+        if (declared.size) dev.terminals = [...declared];
     }
 
     // Symbols feed the rails they serve. genPower marks these wires so a
