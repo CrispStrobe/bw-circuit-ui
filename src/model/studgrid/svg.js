@@ -183,6 +183,32 @@ const PLATE_OVERRIDES = {
     anchors: { coil_a: { x: -56, y: -56 }, coil_b: { x: -56, y: 56 }, com: { x: 56, y: -56 }, nc: { x: 56, y: 0 }, no: { x: 56, y: 56 } },
     label: { x: 0, y: 40 },
   },
+  // Sound modules, our own faces: a module box, the supply leads into its
+  // side, OUT from its top edge; a note on the melody module, a wail (a
+  // rising and falling wave) on the sound-effect module.
+  um66t: {
+    paths: [
+      'M -16 -12 L 18 -12 L 18 18 L -16 18 Z',
+      'M -28 -28 L -28 -4 L -16 -4', 'M -28 28 L -28 10 L -16 10', 'M 28 -28 L 28 -20 L 6 -20 L 6 -12',
+      { d: 'M -4 10 L -4 -4 L 8 -7 L 8 7', w: 1.4 },
+    ],
+    circles: [{ cx: -6.5, cy: 10, r: 2.6, fill: true }, { cx: 5.5, cy: 7, r: 2.6, fill: true }],
+    texts: [{ x: -38, y: -14, s: '+', size: 9 }, { x: -38, y: 24, s: '−', size: 9 }],
+    anchors: { vdd: { x: -28, y: -28 }, gnd: { x: -28, y: 28 }, out: { x: 28, y: -28 } },
+    label: { x: 24, y: 30 },
+  },
+  kd9561: {
+    paths: [
+      'M -34 -14 L 34 -14 L 34 12 L -34 12 Z',
+      'M -56 -28 L -56 -6 L -34 -6', 'M 56 -28 L 56 -6 L 34 -6', 'M 0 -28 L 0 -14',
+      'M -56 28 L -56 6 L -34 6', 'M 56 28 L 56 6 L 34 6',
+      { d: 'M -24 0 Q -18 -9 -12 0 Q -6 9 0 0 Q 6 -9 12 0 Q 18 9 24 0', w: 1.4 },
+    ],
+    texts: [{ x: -44, y: -16, s: '+', size: 9 }, { x: 44, y: -16, s: '−', size: 9 },
+      { x: -44, y: 24, s: 'S1', size: 7 }, { x: 44, y: 24, s: 'S2', size: 7 }],
+    anchors: { vdd: { x: -56, y: -28 }, out: { x: 0, y: -28 }, gnd: { x: 56, y: -28 }, sel1: { x: -56, y: 28 }, sel2: { x: 56, y: 28 } },
+    label: { x: 0, y: 30 },
+  },
   // The triangle plate: ONE resistor track along the long edge, end stud to
   // end stud, and the wiper's arrow from the square corner onto its middle.
   potentiometer: {

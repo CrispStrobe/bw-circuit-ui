@@ -5,8 +5,9 @@ import './_setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { convertToStudGrid, STUDGRID_LIMITS } from '../src/model/studgrid/index.js';
+import { convertToStudGrid, renderStudGridSvg, STUDGRID_LIMITS } from '../src/model/studgrid/index.js';
 import { readPlateLive, plateNetIds, plateConductors, flowDuration } from '../src/model/studgrid/live.js';
+import { moduleForKind } from '../src/model/studgrid/catalogue.js';
 import { Circuit } from '../src/model/circuit.js';
 
 const quiet = (f) => { const o = console.log, w = console.warn; console.log = console.warn = () => {}; try { return f(); } finally { console.log = o; console.warn = w; } };
@@ -102,5 +103,57 @@ test('size limit: one named constant; a too-large circuit stays on the breadboar
   ], { limits: { maxJumpers: -1 } });
   assert.equal(tight.stage, 'size');
   assert.match(tight.reasons[0], /jumper leads/);
+});
+
+test('sound modules: melody and sound-effect pieces with our own codes, faces, and the engine\'s behaviour', () => {
+  const mel = moduleForKind('um66t'), sfx = moduleForKind('kd9561');
+  assert.equal(mel.code, 'MEL');
+  assert.equal(sfx.code, 'SFX');
+  assert.deepEqual(mel.snaps.map(s => s[2]).sort(), ['gnd', 'out', 'vdd']);
+  assert.deepEqual(sfx.snaps.map(s => s[2]).sort(), ['gnd', 'out', 'sel1', 'sel2', 'vdd']);
+  const c = quiet(() => {
+    const c = new Circuit(5);
+    const b = c.addPart('vsource', { volts: 4.5 }, 0, 0);
+    const m = c.addPart('um66t', {}, 100, 0);
+    const p = c.addPart('piezo', {}, 200, 0);
+    c.addWire(b.id, 'pos', m.id, 'vdd');
+    c.addWire(m.id, 'gnd', b.id, 'neg');
+    c.addWire(m.id, 'out', p.id, 'a');
+    c.addWire(p.id, 'b', b.id, 'neg');
+    return c;
+  });
+  const conv = convertToStudGrid(c.parts, c.resolvedNets, { vcc: c.vcc });
+  assert.equal(conv.ok, true, conv.reasons.join('; '));
+  const svg = renderStudGridSvg(conv.layout);
+  assert.match(svg, /data-part="um66t[^"]*"/);
+  // Printed text only (ids in data attributes are the circuit's own).
+  const printed = [...svg.matchAll(/>([^<]+)</g)].map(m => m[1]).join(' ');
+  assert.doesNotMatch(printed, /UM66|KD95/i, 'no chip markings on the plate');
+  const id = c.parts.find(p => p.kind === 'um66t').id;
+  quiet(() => { c.setPower(true); c.advanceBy(5_000_000n); });
+  const live = readPlateLive(conv.layout, readers(c));
+  assert.equal(live.get(id).live, 'sound');
+  assert.equal(live.get(id).on, true, 'the melody module plays while powered');
+  quiet(() => c.setPower(false));
+
+  // The sound-effect module: S1/S2 open is the siren; it converts and verifies.
+  const s = quiet(() => {
+    const s = new Circuit(5);
+    const b = s.addPart('vsource', { volts: 4.5 }, 0, 0);
+    const m = s.addPart('kd9561', {}, 100, 0);
+    const p = s.addPart('piezo', {}, 200, 0);
+    s.addWire(b.id, 'pos', m.id, 'vdd');
+    s.addWire(m.id, 'gnd', b.id, 'neg');
+    s.addWire(m.id, 'out', p.id, 'a');
+    s.addWire(p.id, 'b', b.id, 'neg');
+    return s;
+  });
+  const sc = convertToStudGrid(s.parts, s.resolvedNets, { vcc: s.vcc });
+  assert.equal(sc.ok, true, sc.reasons.join('; '));
+  assert.equal(sc.bom.SFX, 1);
+  const sid = s.parts.find(p => p.kind === 'kd9561').id;
+  quiet(() => { s.setPower(true); s.advanceBy(5_000_000n); });
+  assert.equal(readPlateLive(sc.layout, readers(s)).get(sid).on, true, 'the siren sounds while powered');
+  quiet(() => s.setPower(false));
 });
 

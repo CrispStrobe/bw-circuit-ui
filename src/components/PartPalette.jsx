@@ -177,6 +177,14 @@ const CATEGORIES = [
       { kind: 'rgb_led', label: 'RGB LED', params: { vf_r: 2.0, vf_g: 2.2, vf_b: 3.0 }, color: '#e74c3c', tooltip: 'Common cathode' },
       { kind: 'neopixel', label: 'NeoPixel', params: {}, color: '#2ecc71', tooltip: 'WS2812B addressable LED' },
       { kind: 'buzzer', label: 'Buzzer', params: {}, color: '#1abc9c' },
+      // Sound modules (docs/STUDGRID.md "Sound modules"): behavioural models
+      // written from public datasheets (bw-board devices/audio-parts.js), our
+      // own names, and a press-stud piece each on the Plate view. They drive a
+      // speaker or piezo from OUT; nothing of any chip's ROM is copied.
+      { kind: 'um66t', label: 'Melody module', params: {}, color: '#8a4fb8',
+        tooltip: 'Plays a tune while it has more than 2 V: + to the supply, − to ground, OUT to a speaker or piezo (through a transistor for a speaker). The tune is a public-domain melody, written out note by note' },
+      { kind: 'kd9561', label: 'Siren module', params: {}, color: '#8a4fb8',
+        tooltip: 'Sound-effect module: with S1 and S2 open it wails like a siren. Tie S1 and/or S2 to + for the other three effects (fire engine, ambulance, machine gun). OUT drives a speaker or piezo' },
       // Sound from the coil CURRENT (bw-board transducers): pitch and loudness
       // come from buzzerTone() — {hz, on, level, amps}. ohms + henrys are the
       // voice coil, ratedWatts sets level 1. The speaker's optional motional

@@ -22,6 +22,7 @@ export const LIVE_KIND = Object.freeze({
   led: 'light', ir_transmitter: 'light', light_bulb: 'lamp', rgb_led: 'rgb',
   dc_motor: 'motor',
   buzzer: 'sound', piezo: 'sound', speaker: 'sound', earphone: 'sound',
+  um66t: 'module-sound', kd9561: 'module-sound',
   button: 'press', switch: 'toggle', slide_switch: 'toggle',
 });
 
@@ -105,6 +106,12 @@ export function readPlateLive(layout, read) {
     } else if (kind === 'sound') {
       const tone = safe(read.buzzerTone, id);
       out.set(id, { live: kind, on: !!tone?.on && (tone.hz ?? 0) > 0, hz: tone?.hz ?? 0 });
+    } else if (kind === 'module-sound') {
+      // The melody / sound-effect modules: playing while powered (their
+      // engine model drives OUT, tri-stated below its supply threshold).
+      const ds = safe(read.deviceState, id);
+      const on = !!ds && (ds._playing === true || (ds.drives?.out?.rTh ?? 1e9) < 1e6);
+      out.set(id, { live: 'sound', on, hz: 0 });
     } else if (kind === 'press' || kind === 'toggle') {
       const c = safe(read.control, id);
       const part = byId.get(id);

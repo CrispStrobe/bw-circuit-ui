@@ -142,6 +142,21 @@ const BLOCKS = {
     snaps: [[0, 0, 'pos'], [0, 2, 'neg']],
     body: [[0, 1], [1, 0], [1, 1], [1, 2]], squares: [],
   },
+  // Sound modules (melody and sound effects): behavioural models in the
+  // engine, from public datasheets; our own pieces and codes. The melody
+  // module is a 2 × 2 square (supply studs down one edge, OUT beside +);
+  // the sound-effect module 3 × 2: supply and OUT along the front, the two
+  // effect selects at the back corners.
+  um66t: {
+    code: 'MEL', cat: 'sound',
+    snaps: [[0, 0, 'vdd'], [0, 1, 'gnd'], [1, 0, 'out']],
+    body: [[1, 1]], squares: [],
+  },
+  kd9561: {
+    code: 'SFX', cat: 'sound',
+    snaps: [[0, 0, 'vdd'], [1, 0, 'out'], [2, 0, 'gnd'], [0, 1, 'sel1'], [2, 1, 'sel2']],
+    body: [[1, 1]], squares: [],
+  },
   transformer: {
     code: 'T', cat: 'passive',
     snaps: [[0, 0, 'p1'], [0, 2, 'p2'], [1, 0, 's1'], [1, 2, 's2']],
