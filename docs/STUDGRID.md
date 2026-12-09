@@ -165,6 +165,7 @@ Below 30 modules a layout needs at most 5 jumpers and a few seconds.
 node scripts/studgrid-convert.mjs --circuit <circuit.json> --out DIR
 node scripts/studgrid-convert.mjs --examples <brickwright checkout> --out DIR
 EXAMPLES_DIR=<brickwright checkout> node --test test/studgrid.test.js
+node scripts/studgrid-precompute.mjs --examples DIR --out DIR   # see "Precomputed plates"
 ```
 
 ### Supplies (ruling 2026-12-08)
@@ -255,6 +256,77 @@ sends plain parts and nets plus the part sidecars they use (the parts registry
 is filled at runtime on the main thread). Where no worker can run, the same
 conversion runs on the main thread; `data-studgrid-engine` on the panel says
 which one did.
+
+### Precomputed plates
+
+A 40-module bench takes up to ~27 s to convert. Gallery examples do not change
+between releases, so they are converted ahead of time and the Plate view shows
+them at once. Only circuits the user built or changed convert live.
+
+**Key.** `plateCacheKey(parts, nets, opts)` (`studgrid/precomputed.js`) hashes
+exactly what the converter consumes, in the order it consumes it. Part and net
+order decide net numbering and tie-breaks, so they are not sorted. The hash
+covers:
+
+- the plain parts the client posts to the worker: id, kind, params, label,
+  declName, terminals;
+- each net's terminals, but not the net's id, which is only a name and never
+  reaches a layout;
+- the options (`vcc`), `STUDGRID_LIMITS`, and `STUDGRID_CONVERTER_VERSION`.
+
+Keys look like `sg1-0123456789abcdef` and are safe to use as file names.
+`plateInput(circuit)` gives the input the Plate view converts. Hosts and
+scripts use it so that their keys match the designer's. Moving a part on the
+canvas keeps the key. Changing a value, a label, a wire, a seat that changes a
+net, or a part changes it.
+
+**Bump rule.** Raise `STUDGRID_CONVERTER_VERSION` in the same commit as any
+change that can change a conversion's output for the same input. That includes
+layout costs, the search, routing, the catalogue (module shapes, codes,
+supplies), extraction, refusal rules, the limits' defaults, and footprints the
+catalogue reads. Then regenerate the precomputed plates. The guard is
+`test/studgrid-precomputed.test.js`: it pins a fingerprint of three reference
+conversions (two plates and one refusal) next to the version, and it fails
+when the output changes but the pinned pair does not. Fix it by bumping the
+version and updating both values in `PINNED`. The version is part of the key,
+so every old plate becomes a miss.
+
+**Generating.** On a machine with cores to spare:
+
+```
+nice -n 19 node scripts/studgrid-precompute.mjs --examples <checkout>/overlay/scratch-gui/examples \
+    --out <dir> --workers 3 [--timeout 900]
+nice -n 19 node scripts/studgrid-precompute.mjs --manifest circuits.json --out <dir>   # [{name, file}]
+```
+
+The script writes `plates/<key>.json` for each distinct circuit. Each file is
+compact and holds `{key, converterVersion, ok, stage, reasons, layout?, bom?,
+metrics}`. Refusals are stored too (size, no kit piece, no layout), so the
+view says so without converting. It also writes `index.json`: example name →
+`{key, status, stage, reasons, ms}`, plus the source commits and a summary.
+
+Before a plate counts, it is served back through the designer's hit path. The
+run is resumable: an existing `plates/<key>.json` for the current version is
+skipped. Errors and timeouts are not stored, so a rerun retries them. Each
+circuit runs in a worker process with a timeout, and the biggest circuits go
+first.
+
+**Lookup in the designer.** The host passes
+`getPrecomputedPlate(key) → entry | null`, sync or async, as a
+`CircuitDesigner` prop. `StudGridPanel` hands it to `resolvePlate`
+(`studgrid/client.js`). An entry is used only if all of these hold:
+
+- its key is the circuit's key;
+- its `converterVersion` is the current one;
+- for a plate, it passes `verifyLayout` against a freshly extracted netlist.
+  This takes a few milliseconds, and the netlist the moves and the live overlay
+  need comes from the same extraction.
+
+Anything else is a miss and goes to the live worker: no hook, `null`, a throw
+or a rejection, or a stale or foreign entry. `data-studgrid-engine="precomputed"`
+on the panel marks a hit. Piece moves stored as overrides, and a plate stored
+with the circuit, apply on top exactly as they do on a live conversion. An
+edit changes the key, so the next conversion is live.
 
 ### One editor, two surfaces
 

@@ -12,18 +12,13 @@
 import { convertToStudGrid } from './index.js';
 import { getSidecar } from '../parts-registry.js';
 import { catalogueKind } from './catalogue.js';
+import { plainPart, plainNet, plateCacheKey, adoptPrecomputed } from './precomputed.js';
 
 let worker = null;
 let unavailable = typeof Worker === 'undefined';
 let pending = null; // { id, resolve, reject }
 let seq = 0;
 
-/** What the conversion reads from a part, as plain data. */
-const plainPart = (p) => ({
-  id: p.id, kind: p.kind, params: p.params ?? {}, label: p.label, declName: p.declName,
-  terminals: p.terminals ? [...p.terminals] : [],
-});
-const plainNet = (n) => ({ id: n.id, terminals: n.terminals.map(t => ({ part: t.part, terminal: t.terminal })) });
 
 function runHere(parts, nets, opts) {
   return Promise.resolve().then(() => ({ engine: 'main', result: convertToStudGrid(parts, nets, opts) }));
@@ -83,4 +78,34 @@ export function convertInBackground(parts, nets, opts = {}) {
       fallback();
     }
   });
+}
+
+/**
+ * The plate for a circuit: a precomputed one from the host when it has one
+ * for exactly this input (precomputed.js), otherwise a live conversion.
+ *
+ * @param {Array} parts  circuit parts
+ * @param {Array} nets   the engine's resolved nets
+ * @param {object} [opts] convertToStudGrid options
+ * @param {object} [how]
+ * @param {(key: string) => (object|null|Promise<object|null>)} [how.getPrecomputedPlate]
+ *   the host's lookup; may throw or reject (a miss)
+ * @param {typeof convertInBackground} [how.convert]  the live conversion (tests stub it)
+ * @returns {Promise<{engine: 'precomputed'|'worker'|'main', key: string, result: object}>}
+ */
+export async function resolvePlate(parts, nets, opts = {}, { getPrecomputedPlate = null, convert = convertInBackground } = {}) {
+  // Snapshot now: the designer mutates its parts in place, and an edit during
+  // the host's lookup must not mix into this circuit's key or result.
+  parts = parts.map(p => ({ ...plainPart(p), params: { ...(p.params ?? {}) } }));
+  nets = nets.map(plainNet);
+  const key = plateCacheKey(parts, nets, opts);
+  if (typeof getPrecomputedPlate === 'function') {
+    let entry = null;
+    try { entry = await getPrecomputedPlate(key); } catch { entry = null; }
+    let result = null;
+    try { result = adoptPrecomputed(entry, key, { parts, nets, opts }); } catch { result = null; }
+    if (result) return { engine: 'precomputed', key, result };
+  }
+  const { engine, result } = await convert(parts, nets, opts);
+  return { engine, key, result };
 }
