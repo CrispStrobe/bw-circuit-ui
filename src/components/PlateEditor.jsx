@@ -81,9 +81,12 @@ export function PlateEditor({ circuit, result, base, lang, onRebuild, message, s
     if (!r.ok) { setMessage({ ok: false, lines: [t('plateEditRefused', lang), ...r.reasons] }); return; }
     // The plate as built, its new pieces now named by their new components,
     // is stored with the circuit so the view keeps showing it.
-    const stored = { ...plate, pieces: plate.pieces.map(pc => (pc.type === 'part' && r.idMap[pc.part]
-      ? { ...pc, part: r.idMap[pc.part], ...(moduleById(pc.module)?.cat === 'power' ? { kind: 'vsource' } : {}) }
-      : pc)) };
+    const stored = { ...plate, pieces: plate.pieces.map(pc => {
+      if (pc.type !== 'part') return pc;
+      if (r.plateIds?.[pc.part]) return { ...pc, ...r.plateIds[pc.part] };
+      if (r.idMap[pc.part]) return { ...pc, part: r.idMap[pc.part], ...(moduleById(pc.module)?.cat === 'power' ? { kind: 'vsource' } : {}) };
+      return pc;
+    }) };
     onRebuild(r.circuit, { plate: stored });
     setDraft(stored);
     const rep = r.report;
