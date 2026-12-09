@@ -17,28 +17,28 @@
 import { computeLeadMap } from './footprints.js';
 
 /**
- * @param {import('./breadboard.js').BreadboardModel} board
+ * @param {import('./breadboard.js').BreadboardModel} breadboard
  * @param {object} footprint
  * @param {{row?: string, extraHoles?: string[]}} [opts] - holes used by
  *   logical wires that land on this board
  * @returns {string | null} the reference hole, or null
  */
-export function freeSeatHole(board, footprint, { row = 'e', extraHoles = [] } = {}) {
-  if (!board || !footprint) return null;
+export function freeSeatHole(breadboard, footprint, { row = 'e', extraHoles = [] } = {}) {
+  if (!breadboard || !footprint) return null;
   const used = new Set();
   const take = (hole) => {
-    try { used.add(board.stripOf(hole)); } catch { /* not a hole of this board */ }
+    try { used.add(breadboard.stripOf(hole)); } catch { /* not a hole of this breadboard */ }
   };
-  for (const hole of board.occupants?.keys?.() ?? []) take(hole);
-  for (const wire of board.wires?.values?.() ?? []) { take(wire.a); take(wire.b); }
+  for (const hole of breadboard.occupants?.keys?.() ?? []) take(hole);
+  for (const wire of breadboard.wires?.values?.() ?? []) { take(wire.a); take(wire.b); }
   for (const hole of extraHoles) take(hole);
-  for (let col = 1; col <= board.cols; col++) {
+  for (let col = 1; col <= breadboard.cols; col++) {
     const ref = `${row}${col}`;
     let leadMap;
     try { leadMap = computeLeadMap(footprint, ref); } catch { continue; }
     const holes = Object.values(leadMap);
-    if (!holes.every((hole) => board.isValidHole(hole))) continue;
-    if (holes.every((hole) => !used.has(board.stripOf(hole)))) return ref;
+    if (!holes.every((hole) => breadboard.isValidHole(hole))) continue;
+    if (holes.every((hole) => !used.has(breadboard.stripOf(hole)))) return ref;
   }
   return null;
 }
