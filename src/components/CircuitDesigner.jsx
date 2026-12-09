@@ -332,6 +332,19 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   useEffect(() => {
     if (debuggerOn) setRightOpen(true);
   }, [debuggerOn]);
+  // A host may keep ONE designer alive while it moves between its embedded
+  // preview and the full Circuit tab (board, camera and owner survive). The
+  // panels follow the surface on arrival, as a fresh mount there would: the
+  // full designer opens its Parts selectors, the preview starts compact, and
+  // Instruments stay open only for a debugger docked into them.
+  const embeddedRef = useRef(embedded);
+  useEffect(() => {
+    if (embeddedRef.current === embedded) return;
+    embeddedRef.current = embedded;
+    setSelectorsOpen(!embedded && !narrowScreenNow());
+    setPartsOpen(!embedded);
+    setRightOpen(debuggerOnRef.current);
+  }, [embedded]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
   });
@@ -699,6 +712,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     const onStopAll = () => {
       simClock.current?.pause();
       setMode('build');
+      // Leaving SIM here makes the host end a coupled run through this same
+      // event; that stop is the mode switch, which keeps the pause choice.
+      if (leavingSimRef.current) return;
       simPausedRef.current = false;
       setSimPaused(false);
     };
@@ -838,6 +854,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
   // Refs so pause/speed act immediately without rebuilding the clock.
   const simPausedRef = useRef(false); simPausedRef.current = simPaused;
+  // True while this designer's own Build switch asks the host to stop (onStopAll).
+  const leavingSimRef = useRef(false);
   const simSpeedRef = useRef(1); simSpeedRef.current = simSpeed;
 
   const handleSimStep = useCallback(() => {
@@ -1776,7 +1794,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               // SIM runs the authored MCU program as well as the circuit.
               if (onSimulationStart) onSimulationStart();
             } else if (mode === 'simulate') {
-              onSimulationStop?.();
+              leavingSimRef.current = true;
+              try { onSimulationStop?.(); } finally { leavingSimRef.current = false; }
             }
           }}
           powered={powered}
