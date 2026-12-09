@@ -14,6 +14,7 @@ import { convertToStudGrid } from '../src/model/studgrid/index.js';
 import { plateToCircuit, netPartition, NEW_PIECE_PREFIX } from '../src/model/studgrid/translate.js';
 import { adoptPlate, storablePlate } from '../src/model/studgrid/edit.js';
 import { Circuit } from '../src/model/circuit.js';
+import { plateModuleFor } from '../src/model/studgrid/catalogue.js';
 
 const quiet = (f) => { const o = console.log, w = console.warn, e = console.error; console.log = console.warn = console.error = () => {}; try { return f(); } finally { console.log = o; console.warn = w; console.error = e; } };
 
@@ -235,6 +236,17 @@ test('new holders in two separate circuits: each circuit gets its own posts, kep
   // The plate as built is kept: its holders carry the converter's ids.
   const stored = { ...plate, pieces: plate.pieces.map(pc => (t.plateIds[pc.part] ? { ...pc, ...t.plateIds[pc.part] } : (t.idMap[pc.part] ? { ...pc, part: t.idMap[pc.part] } : pc))) };
   assert.ok(adoptPlate(stored, r2.netlist).layout, 'the user\'s plate verifies against the rebuilt circuit');
+});
+
+test('the Plate view palette: only parts with a kit piece, a DC source as its holder', () => {
+  assert.equal(plateModuleFor('resistor', { ohms: 220 }).module, 'resistor');
+  assert.equal(plateModuleFor('um66t').module, 'um66t');
+  assert.deepEqual(plateModuleFor('vsource', { volts: 4.5 }), { module: 'holder_3aa', kind: 'battery', params: { volts: 4.5 } });
+  assert.equal(plateModuleFor('vsource', { volts: 3 }).module, 'holder_2aa');
+  for (const [kind, params] of [['vsource', { volts: 1.5 }], ['vsource', { volts: 9 }], ['vsource', { volts: 5, wave: 'sine' }],
+    ['vcc', { volts: 5 }], ['gnd', {}], ['timer_555', {}]]) {
+    assert.equal(plateModuleFor(kind, params), null, `${kind} ${JSON.stringify(params)}: no kit piece`);
+  }
 });
 
 // EXAMPLES_DIR=<brickwright checkout> runs the round trip over every circuit

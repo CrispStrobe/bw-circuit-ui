@@ -572,7 +572,11 @@ function PalettePartThumbnail({ kind, color, params }) {
   );
 }
 
-export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark', lang = 'en', headingControl }) {
+/**
+ * @param {{only?: (part: {kind: string, params?: object}) => boolean}} props  `only` narrows the
+ *   palette (the Plate view shows only parts that have a kit piece).
+ */
+export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark', lang = 'en', headingControl, only = null }) {
   const [filter, setFilter] = useState('');
   const [ledColor, setLedColor] = useState('red');
   const light = theme === 'light';
@@ -588,8 +592,9 @@ export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark
 
   // Search finds a part by its English AND its shown (translated) words.
   const needle = filter.toLowerCase();
+  const allowed = (p) => !only || only(p);
   const matchingParts = filter
-    ? ALL_PARTS.filter(p =>
+    ? ALL_PARTS.filter(allowed).filter(p =>
         p.label.toLowerCase().includes(needle) ||
         paletteText(p.label, lang).toLowerCase().includes(needle) ||
         p.kind.includes(needle) ||
@@ -641,7 +646,7 @@ export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark
             matchingParts.map((p, i) => <PartButton key={`${p.kind}-${p.label}-${i}`} palette={palette} part={p} onAddPart={onAddPart} onDragPart={onDragPart} onStartPlace={onStartPlace} ledColor={ledColor} onLedColorChange={setLedColor} lang={lang} />)
           )
         ) : (
-          CATEGORIES.map(cat => (
+          CATEGORIES.map(cat => ({ ...cat, parts: cat.parts.filter(allowed) })).filter(cat => cat.parts.length).map(cat => (
             <div key={cat.name}>
               <div style={{ color: palette.category, fontSize: '8px', marginTop: '4px', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700 }}>
                 {paletteText(cat.name, lang)}

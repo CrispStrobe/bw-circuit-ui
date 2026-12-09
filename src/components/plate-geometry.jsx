@@ -47,6 +47,9 @@ export function MoveOverlay({ layout, selected, onSelect, onDrop, svgRef, movabl
         style={{ cursor: isDrag ? 'grabbing' : 'grab' }}
         onPointerDown={(e) => {
           e.stopPropagation();
+          // The editor's keys (R, Delete, arrows) are read by the designer's
+          // focusable root around this view.
+          e.currentTarget.ownerSVGElement?.closest?.('[tabindex="0"]')?.focus?.({ preventScroll: true });
           e.currentTarget.setPointerCapture?.(e.pointerId);
           const p = toSvg(e);
           setDrag({ index, sx: p.x, sy: p.y, dx: 0, dy: 0 });

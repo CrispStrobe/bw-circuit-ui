@@ -11,9 +11,9 @@
  * nothing.
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { renderStudGridSvg } from '../model/studgrid/index.js';
-import { moduleById } from '../model/studgrid/catalogue.js';
+import { moduleById, plateModuleFor } from '../model/studgrid/catalogue.js';
 import { plateCanvasSize } from '../model/studgrid/svg.js';
 import { verifyLayout } from '../model/studgrid/verify.js';
 import { plateToCircuit, NEW_PIECE_PREFIX } from '../model/studgrid/translate.js';
@@ -22,22 +22,15 @@ import { MoveOverlay, gridPointOf } from './plate-geometry.jsx';
 import { parseSi, formatSi } from '../model/si.js';
 import { t } from '../i18n/strings.js';
 
-/** Pieces the editor offers, with the params a new one starts with. */
-export const PLATE_PIECES = Object.freeze([
-  ['resistor', { ohms: 1000 }], ['capacitor', { farads: 1e-6 }], ['polarized_cap', { farads: 100e-6 }],
-  ['potentiometer', { ohms: 10000 }], ['led', { color: 'red', vf: 2.0 }], ['diode', {}],
-  ['npn', {}], ['pnp', {}], ['button', {}], ['switch', {}], ['slide_switch', {}],
-  ['light_bulb', {}], ['buzzer', {}], ['dc_motor', {}], ['um66t', {}], ['kd9561', {}],
-  ['holder_2aa', { volts: 3 }], ['holder_3aa', { volts: 4.5 }],
-  ['wire2', null], ['wire3', null], ['wire4', null], ['wire5', null], ['wire6', null], ['wire7', null],
-]);
+/** Bars: plate-only pieces (the parts come from the designer's palette). */
+export const PLATE_BARS = Object.freeze(['wire2', 'wire3', 'wire4', 'wire5', 'wire6', 'wire7']);
 /** The value a piece shows in the value field, and the param it writes. */
 const VALUE_PARAM = { resistor: 'ohms', potentiometer: 'ohms', capacitor: 'farads', polarized_cap: 'farads' };
 const UNIT = { ohms: 'Ω', farads: 'F' };
 
 let seq = 0;
 
-export function PlateEditor({ circuit, result, base, lang, onRebuild, message, setMessage }) {
+export function PlateEditor({ circuit, result, base, lang, onRebuild, message, setMessage, actionsRef = null, onSelectionChange = null }) {
   const [draft, setDraft] = useState(() => storablePlate(base));
   const [selected, setSelected] = useState(null);
   const [placing, setPlacing] = useState(null);
@@ -61,19 +54,46 @@ export function PlateEditor({ circuit, result, base, lang, onRebuild, message, s
     const k = pc?.type === 'part' ? VALUE_PARAM[pc.kind] : null;
     setValueText(k ? formatSi(Number(pc.edits?.[k] ?? pc.params?.[k] ?? 0)) : '');
   };
+  // placing: {module, kind, params} for a part from the palette, {module} for a bar
   const add = (gp) => {
-    const entry = PLATE_PIECES.find(([id]) => id === placing);
-    const mod = moduleById(placing);
-    if (!entry || !mod) return;
-    const piece = entry[1] === null
+    const mod = placing && moduleById(placing.module);
+    if (!mod) return;
+    const piece = mod.cat === 'wire'
       ? { type: 'wire', module: mod.id, x: gp.x, y: gp.y, rot: 0, level: 1, net: 0 }
-      : { type: 'part', part: `${NEW_PIECE_PREFIX}${mod.id}:${++seq}`, kind: mod.kind, module: mod.id,
-        x: gp.x, y: gp.y, rot: 0, level: 1, params: { ...entry[1] } };
+      : { type: 'part', part: `${NEW_PIECE_PREFIX}${mod.id}:${++seq}`, kind: placing.kind, module: mod.id,
+        x: gp.x, y: gp.y, rot: 0, level: 1, params: { ...(placing.params ?? {}) } };
     setDraft(d => ({ ...d, pieces: [...d.pieces, piece] }));
     setSelected(draft.pieces.length);
     setPlacing(null);
     setMessage(null);
   };
+  const remove = () => {
+    if (selected == null) return;
+    setDraft(d => ({ ...d, pieces: d.pieces.filter((_, i) => i !== selected) }));
+    setSelected(null);
+    setMessage(null);
+  };
+
+  // The designer's toolbar, menu, keys and parts palette act on the draft.
+  const selectionRef = useRef(onSelectionChange);
+  selectionRef.current = onSelectionChange;
+  const selId = sel ? sel.part ?? `${sel.module}@${sel.x},${sel.y}` : null;
+  useEffect(() => { selectionRef.current?.(new Set(selId ? [selId] : [])); }, [selId]);
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = {
+      rotate: () => { if (sel) update(selected, { rot: (sel.rot + 1) % 4 }); },
+      nudge: (dx, dy) => { if (sel) update(selected, { x: sel.x + dx, y: sel.y + dy }); },
+      remove,
+      place: (kind, params) => {
+        const m = plateModuleFor(kind, params);
+        if (!m) { setMessage({ ok: false, lines: [t('plateNoKitPiece', lang, { kind })] }); return true; }
+        setPlacing({ module: m.module, kind: m.kind, params: m.params });
+        return true;
+      },
+      clear: () => { setSelected(null); setPlacing(null); },
+    };
+  });
 
   const rebuild = () => {
     const plate = storablePlate(draft);
@@ -92,6 +112,7 @@ export function PlateEditor({ circuit, result, base, lang, onRebuild, message, s
     const rep = r.report;
     setMessage({ ok: true, lines: [
       t(rep.rewired ? 'plateEditRewired' : 'plateEditValues', lang),
+      ...(rep.places ? [t('plateEditPlaces', lang, { kept: rep.places.kept.length, moved: rep.places.reseated.join(', ') || '—' })] : []),
       ...(rep.added.length ? [`+ ${rep.added.join(', ')}`] : []),
       ...(rep.removed.length ? [`− ${rep.removed.join(', ')}`] : []),
       ...(rep.changed.length ? [`~ ${rep.changed.join(', ')}`] : []),
@@ -104,23 +125,20 @@ export function PlateEditor({ circuit, result, base, lang, onRebuild, message, s
   return (
     <div data-plate-editor style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ ...mono, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <label>{t('platePieceList', lang)}{' '}
-          <select data-plate-editor-palette value={placing ?? ''} onChange={(e) => setPlacing(e.target.value || null)}
+        <label>{t('plateBars', lang)}{' '}
+          <select data-plate-editor-bars value={placing && moduleById(placing.module)?.cat === 'wire' ? placing.module : ''}
+            onChange={(e) => setPlacing(e.target.value ? { module: e.target.value } : null)}
             style={{ ...btn, padding: '1px 4px' }}>
             <option value="">—</option>
-            {PLATE_PIECES.map(([id]) => <option key={id} value={id}>{moduleById(id)?.code ?? id}</option>)}
+            {PLATE_BARS.map(id => <option key={id} value={id}>{moduleById(id)?.code ?? id}</option>)}
           </select>
         </label>
-        {placing && <span data-plate-editor-placing>{t('platePlaceHint', lang)}</span>}
+        {placing && <span data-plate-editor-placing>{t('platePlaceHint', lang, { piece: moduleById(placing.module)?.code ?? placing.module })}</span>}
         {sel && (<>
-          <button type="button" data-plate-editor-rotate style={btn} onClick={() => update(selected, { rot: (sel.rot + 1) % 4 })}>{t('plateRotate', lang)}</button>
           <button type="button" data-plate-editor-up style={btn} disabled={(sel.level ?? 1) >= draft.levels - 1}
             onClick={() => update(selected, { level: (sel.level ?? 1) + 1 })}>{t('plateLevelUp', lang)}</button>
           <button type="button" data-plate-editor-down style={btn} disabled={(sel.level ?? 1) <= 1}
             onClick={() => update(selected, { level: (sel.level ?? 1) - 1 })}>{t('plateLevelDown', lang)}</button>
-          <button type="button" data-plate-editor-delete style={btn}
-            onClick={() => { setDraft(d => ({ ...d, pieces: d.pieces.filter((_, i) => i !== selected) })); setSelected(null); setMessage(null); }}>
-            {t('plateRemovePiece', lang)}</button>
           {valueKey && (
             <input data-plate-editor-value value={valueText} size={8} aria-label={valueKey}
               onChange={(e) => setValueText(e.target.value)}
