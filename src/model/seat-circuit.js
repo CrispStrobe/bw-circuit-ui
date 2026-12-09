@@ -23,7 +23,7 @@ import { BreadboardModel } from './breadboard.js';
 import { getSidecar } from './parts-registry.js';
 import { layoutFloatingParts } from './board-geometry.js';
 import { footprintOf } from '../interaction/hittest.js';
-import { wireEndpoint } from './wire-endpoints.js';
+import { wireEndpoint, withEndpointTerminal } from './wire-endpoints.js';
 
 const COLORS = ['green', 'blue', 'yellow', 'orange', 'purple'];
 
@@ -416,13 +416,12 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
         // be present in its terminal surface. Previously the power pass
         // replaced an omitted list with only 5v/gnd and left e.g. D2 wires
         // visually attached to a pin the part did not advertise.
-        for (const w of keptWires) for (const side of ['from', 'to']) {
-            const ep = norm(w, side);
+        for (let i = 0; i < keptWires.length; i++) for (const side of ['from', 'to']) {
+            const ep = norm(keptWires[i], side);
             if (ep.part !== dev.id) continue;
             const terminal = canonical(ep.terminal);
             if (!terminal) continue;
-            if (typeof w[side] === 'string') w[`${side}Terminal`] = terminal;
-            else w[side] = {...w[side], terminal};
+            keptWires[i] = withEndpointTerminal(keptWires[i], side, terminal);
             declared.add(terminal);
         }
         for (const supplyKind of ['vcc', 'gnd']) {
