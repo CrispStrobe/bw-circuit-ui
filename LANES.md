@@ -1,3 +1,8 @@
+## CP1 connector qualification with the collapsed instruments panel — ACTIVE, 2026-12-09
+
+Owner: Codex. Base: `f4f8b3153983cb9817caacd7a87ed943e3a8b2c5`. Scope: the CP1 connector browser
+journey opens Instruments explicitly before bench help and ROM interactions.
+
 ## Flyback rule: series chains and coils nothing switches — DONE CANDIDATE, 2026-12-03
 
 Owner: Circuit Check review requested by CrispStrobe. Branch:
