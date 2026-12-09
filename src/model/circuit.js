@@ -262,6 +262,11 @@ export class Circuit {
     // {x, y, rotation, package}. Placement only -- the netlist always
     // wins; nothing in here may say what touches what.
     this.pcb = null;
+    // Stud Grid plate overrides (docs/STUDGRID.md "In the designer"):
+    // {overrides: [{key, x, y, rot, level}]} — accepted piece moves on the
+    // Plate view. Placement only: an override is kept only while the plate
+    // it produces has exactly the circuit's nets.
+    this.studgrid = null;
 
     /** @type {Function} — the BoardImpl constructor, from the injected engine */
     this._BoardImpl = getEngine().BoardImpl;
@@ -515,6 +520,19 @@ export class Circuit {
     }
   }
 
+  /**
+   * Set the Plate view's piece overrides as ONE undo step. Placement only:
+   * the caller has already proved the plate keeps the circuit's nets.
+   * @param {{overrides: Array<{key: string, x: number, y: number, rot: number, level: number}>}|null} studgrid
+   */
+  setStudGrid(studgrid) {
+    const next = studgrid && (studgrid.overrides ?? []).length ? JSON.parse(JSON.stringify(studgrid)) : null;
+    if (JSON.stringify(next) === JSON.stringify(this.studgrid)) return false;
+    this.studgrid = next;
+    this._saveHistory();
+    return true;
+  }
+
   /** Save current state to history. Called after structural mutations. */
   _saveHistory() {
     if (this._historyHold > 0) { this._historyPending = true; return; }
@@ -527,6 +545,7 @@ export class Circuit {
       analysisBlockers: this.analysisBlockers,
       sourceDocuments: cloneSourceDocuments(this.sourceDocuments),
       sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis),
+      studgrid: this.studgrid,
       engineSnap,
     });
   }
@@ -542,6 +561,7 @@ export class Circuit {
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
+    this.studgrid = state.studgrid ?? null;
     this._syncNetlist();
     // Restore engine state if available
     if (state.engineSnap && this.board.restore) {
@@ -561,6 +581,7 @@ export class Circuit {
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
+    this.studgrid = state.studgrid ?? null;
     this._syncNetlist();
     if (state.engineSnap && this.board.restore) {
       this.board.restore(state.engineSnap);
@@ -1379,6 +1400,7 @@ export class Circuit {
       ...(this.sourceDocuments.length ? { sourceDocuments: cloneSourceDocuments(this.sourceDocuments) } : {}),
       ...(this.sourceAnalysis ? { sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis) } : {}),
       ...(this.pcb ? { pcb: this.pcb } : {}),
+      ...(this.studgrid ? { studgrid: JSON.parse(JSON.stringify(this.studgrid)) } : {}),
     };
   }
 
@@ -1394,6 +1416,7 @@ export class Circuit {
     // power-less built-in `shift_register`, so every vcc/gnd wire on a real
     // 595 was dropped at load.
     c.pcb = data.pcb ?? null;
+    c.studgrid = data.studgrid && typeof data.studgrid === 'object' ? JSON.parse(JSON.stringify(data.studgrid)) : null;
     c.analysisBlockers = Array.isArray(data.analysisBlockers)
       ? data.analysisBlockers.filter(b => b && typeof b === 'object').map(b => ({ ...b }))
       : [];

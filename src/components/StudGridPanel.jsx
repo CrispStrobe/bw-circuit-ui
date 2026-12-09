@@ -16,14 +16,19 @@
  *     — lit LEDs and lamps, turning motors, sounding buzzers, current dots on
  *     the bars, and buttons / switches operable right on the plate. Nothing is
  *     simulated here; every reading comes from the board the editor reads.
+ *   - Build: drag a piece to move it, or rotate / re-level the selected one.
+ *     A move is kept only if the re-verified plate has exactly the circuit's
+ *     nets (studgrid/edit.js); it is stored with the circuit as an override,
+ *     one undo step.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderStudGridSvg, STUDGRID_NAME } from '../model/studgrid/index.js';
 import { convertInBackground } from '../model/studgrid/client.js';
 import { moduleById, placedGeometry } from '../model/studgrid/catalogue.js';
 import { platePx, plateCanvasSize, PITCH } from '../model/studgrid/svg.js';
 import { plateNetIds, readPlateLive, plateConductors, flowDuration, OPERABLE } from '../model/studgrid/live.js';
+import { applyOverrides, movePiece, pieceKey, updateOverrides } from '../model/studgrid/edit.js';
 import { toggleSwitch } from '../model/switch-controls.js';
 import { downloadText } from '../model/exporters/download.js';
 import { t } from '../i18n/strings.js';
@@ -175,7 +180,58 @@ function LiveOverlay({ layout, netIds, live, parts }) {
   return out;
 }
 
-export function StudGridPanel({ circuit, rev, lang, live = null }) {
+/** Build mode: drag, rotate and re-level pieces; every move re-verified. */
+function MoveOverlay({ layout, selected, onSelect, onDrop, svgRef }) {
+  const [drag, setDrag] = useState(null); // {index, sx, sy, dx, dy}
+  const toSvg = (e) => {
+    const svg = svgRef.current;
+    const m = svg?.getScreenCTM?.();
+    if (!m) return { x: e.clientX, y: e.clientY };
+    const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    const q = p.matrixTransform(m.inverse());
+    return { x: q.x, y: q.y };
+  };
+  const out = [];
+  layout.pieces.forEach((pc, index) => {
+    if (!pieceKey(pc)) return;
+    const pts = piecePoints(pc);
+    const isSel = selected === index;
+    const isDrag = drag?.index === index;
+    const off = isDrag ? { x: Math.round(drag.dx / PITCH), y: Math.round(drag.dy / PITCH) } : { x: 0, y: 0 };
+    out.push(
+      <g key={`mv-${index}`} data-plate-piece={index} data-piece-key={pieceKey(pc)}
+        style={{ cursor: isDrag ? 'grabbing' : 'grab' }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          const p = toSvg(e);
+          setDrag({ index, sx: p.x, sy: p.y, dx: 0, dy: 0 });
+          onSelect(index);
+        }}
+        onPointerMove={(e) => {
+          if (!isDrag) return;
+          const p = toSvg(e);
+          setDrag(d => d && ({ ...d, dx: p.x - d.sx, dy: p.y - d.sy }));
+        }}
+        onPointerUp={() => {
+          if (!isDrag) return;
+          setDrag(null);
+          if (off.x || off.y) onDrop(index, { x: pc.x + off.x, y: pc.y + off.y, rot: pc.rot, level: pc.level ?? 1 });
+        }}
+        onPointerCancel={() => setDrag(null)}>
+        {hitArea(pts.map(p => ({ x: p.x + off.x, y: p.y + off.y })),
+          isDrag ? { stroke: '#60a5fa', strokeOpacity: 0.35 } : {})}
+        {isSel && pts.map((p, i) => (
+          <circle key={i} cx={platePx(p.x + off.x)} cy={platePx(p.y + off.y)} r={PITCH * 0.42}
+            fill="none" stroke="#f1c40f" strokeWidth={2} strokeDasharray="5 3" pointerEvents="none" />
+        ))}
+      </g>,
+    );
+  });
+  return out;
+}
+
+export function StudGridPanel({ circuit, rev, lang, live = null, studgrid = null, onStudGridChange = null, history = null }) {
   // `rev` is useCircuit's edit counter, and it is the ONLY reliable trigger:
   // useCircuit hands out `circuit.parts` itself, mutated in place, so the
   // circuit and parts identities never change on an edit and a memo keyed on
@@ -187,6 +243,8 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
   const [result, setResult] = useState(() => (signature ? cache.get(signature) ?? null : null));
   const [busy, setBusy] = useState(false);
   const [engine, setEngine] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [note, setNote] = useState(null); // {ok, text}
   const svgRef = useRef(null);
 
   useEffect(() => {
@@ -206,12 +264,28 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
     return () => { cancelled = true; };
   }, [signature, circuit]);
 
-  const layout = result?.ok ? result.layout : null;
+  const overrides = studgrid?.overrides ?? null;
+  const moved = useMemo(() => (result?.ok ? applyOverrides(result, overrides ?? []) : null), [result, overrides]);
+  const layout = moved?.layout ?? null;
   const svg = useMemo(() => (layout ? renderStudGridSvg(layout) : null), [layout]);
   const size = useMemo(() => (layout ? plateCanvasSize(layout) : null), [layout]);
   const netIds = useMemo(() => (result?.ok ? plateNetIds(result.netlist, circuit.resolvedNets) : new Map()),
     [result, circuit, rev]); // eslint-disable-line react-hooks/exhaustive-deps
   const simulate = !!live?.simulate;
+  useEffect(() => { if (simulate) setSelected(null); }, [simulate]);
+  useEffect(() => { setSelected(null); setNote(null); }, [signature]);
+
+  const tryMove = useCallback((index, to) => {
+    if (!layout || !result?.ok) return;
+    const pc = layout.pieces[index];
+    const r = movePiece(layout, result.netlist, index, to);
+    if (!r.ok) { setNote({ ok: false, text: t('plateMoveRefused', lang, { why: r.reason }) }); return; }
+    const original = result.layout.pieces.find(p => pieceKey(p) === pc.key) ?? null;
+    const next = updateOverrides(overrides ?? [], pc.key, { x: r.layout.pieces[index].x, y: r.layout.pieces[index].y,
+      rot: r.layout.pieces[index].rot, level: r.layout.pieces[index].level }, original && { ...original, level: original.level ?? 1 });
+    onStudGridChange?.({ ...(studgrid ?? {}), overrides: next });
+    setNote({ ok: true, text: t('plateMoveKept', lang) });
+  }, [layout, result, overrides, studgrid, onStudGridChange, lang]);
 
   const mono = { fontFamily: 'monospace', fontSize: 11, color: '#cbd5e1' };
   const btn = { cursor: 'pointer', background: '#1e293b', color: '#e2e8f0', border: '1px solid #475569', borderRadius: 4, padding: '2px 8px' };
@@ -235,6 +309,8 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
   }
   const { bom, netlist } = result;
   const clips = layout.pieces.filter(p => p.type === 'clip');
+  const sel = selected != null ? layout.pieces[selected] : null;
+  const editable = !simulate && typeof onStudGridChange === 'function';
   return (
     <div data-studgrid-panel data-state="ok" data-studgrid-engine={engine ?? undefined}
       data-studgrid-mode={simulate ? 'simulate' : 'build'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -251,8 +327,35 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
           onClick={() => downloadText(svg, 'plate.svg', 'image/svg+xml')} style={btn}>
           ⤓ SVG
         </button>
+        {editable && sel && (<>
+          <button type="button" data-studgrid-rotate style={btn}
+            onClick={() => tryMove(selected, { x: sel.x, y: sel.y, rot: sel.rot + 1, level: sel.level ?? 1 })}>{t('plateRotate', lang)}</button>
+          <button type="button" data-studgrid-level-up style={btn}
+            onClick={() => tryMove(selected, { x: sel.x, y: sel.y, rot: sel.rot, level: (sel.level ?? 1) + 1 })}>{t('plateLevelUp', lang)}</button>
+          <button type="button" data-studgrid-level-down style={btn}
+            onClick={() => tryMove(selected, { x: sel.x, y: sel.y, rot: sel.rot, level: (sel.level ?? 1) - 1 })}>{t('plateLevelDown', lang)}</button>
+        </>)}
+        {editable && history && (<>
+          {/* The editor's own undo history: a plate move is one step of it. */}
+          <button type="button" data-studgrid-undo style={btn} disabled={!history.canUndo}
+            aria-label="Undo" title="Undo" onClick={() => { history.onUndo(); setNote(null); }}>↶</button>
+          <button type="button" data-studgrid-redo style={btn} disabled={!history.canRedo}
+            aria-label="Redo" title="Redo" onClick={() => { history.onRedo(); setNote(null); }}>↷</button>
+        </>)}
+        {editable && (overrides ?? []).length > 0 && (
+          <button type="button" data-studgrid-reset-moves style={btn}
+            onClick={() => { onStudGridChange({ ...(studgrid ?? {}), overrides: [] }); setNote(null); }}>{t('plateResetMoves', lang)}</button>
+        )}
       </div>
-
+      {note && !simulate && (
+        <div data-studgrid-move-note={note.ok ? 'kept' : 'refused'} role="status"
+          style={{ ...mono, color: note.ok ? '#86efac' : '#fbbf24' }}>{note.text}</div>
+      )}
+      {moved.dropped.length > 0 && (
+        <div data-studgrid-moves-dropped style={{ ...mono, color: '#fbbf24' }}>
+          {t('plateMovesDropped', lang, { n: moved.dropped.length })}
+        </div>
+      )}
       {/* The plate SVG carries its natural pixel size; scale it down to the
           pane on narrow screens, never up past it. The live overlay shares
           its viewBox and box, so it scales with it. */}
@@ -265,9 +368,12 @@ export function StudGridPanel({ circuit, rev, lang, live = null }) {
             dangerouslySetInnerHTML={{ __html: svg }} />
           <svg ref={svgRef} data-studgrid-overlay viewBox={`0 0 ${size.totalW} ${size.H}`}
             preserveAspectRatio="xMinYMin meet"
-            style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', touchAction: 'none',
-              pointerEvents: simulate ? 'auto' : 'none' }}>
-            {simulate && live && <LiveOverlay layout={layout} netIds={netIds} live={live} parts={circuit.parts ?? []} />}
+            style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', touchAction: 'none' }}
+            onPointerDown={() => setSelected(null)}>
+            {simulate && live
+              ? <LiveOverlay layout={layout} netIds={netIds} live={live} parts={circuit.parts ?? []} />
+              : editable && <MoveOverlay layout={layout} selected={selected} svgRef={svgRef}
+                onSelect={setSelected} onDrop={tryMove} />}
           </svg>
         </div>
       </div>

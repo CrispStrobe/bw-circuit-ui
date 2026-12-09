@@ -1,5 +1,7 @@
 /**
- * The Plate view in the designer (docs/STUDGRID.md, "In the designer").
+ * The Plate view in the designer: live simulation on the pieces, the size
+ * limit, the sound modules, and conservative piece moves (docs/STUDGRID.md,
+ * "In the designer").
  */
 import './_setup.js';
 import { test } from 'node:test';
@@ -7,6 +9,8 @@ import assert from 'node:assert/strict';
 
 import { convertToStudGrid, renderStudGridSvg, STUDGRID_LIMITS } from '../src/model/studgrid/index.js';
 import { readPlateLive, plateNetIds, plateConductors, flowDuration } from '../src/model/studgrid/live.js';
+import { movePiece, applyOverrides, updateOverrides, pieceKey, explainMoveError } from '../src/model/studgrid/edit.js';
+import { verifyLayout } from '../src/model/studgrid/verify.js';
 import { moduleForKind } from '../src/model/studgrid/catalogue.js';
 import { Circuit } from '../src/model/circuit.js';
 
@@ -157,3 +161,71 @@ test('sound modules: melody and sound-effect pieces with our own codes, faces, a
   quiet(() => s.setPower(false));
 });
 
+/** A small converted plate to move pieces on. */
+function ledPlate() {
+  const p = (id, kind, terminals, params = {}) => ({ id, kind, terminals, params });
+  const n = (id, ...pins) => ({ id, terminals: pins.map(s => { const [a, t] = s.split('.'); return { part: a, terminal: t }; }) });
+  const parts = [p('b1', 'vsource', ['pos', 'neg'], { volts: 4.5 }), p('r1', 'resistor', ['a', 'b'], { ohms: 470 }), p('d1', 'led', ['anode', 'cathode'])];
+  const nets = [n('n1', 'b1.pos', 'r1.a'), n('n2', 'r1.b', 'd1.anode'), n('n3', 'd1.cathode', 'b1.neg')];
+  return convertToStudGrid(parts, nets);
+}
+
+test('moves: a move that breaks a connection snaps back and names it', () => {
+  const r = ledPlate();
+  assert.equal(r.ok, true);
+  const i = r.layout.pieces.findIndex(pc => pc.part === 'r1');
+  const pc = r.layout.pieces[i];
+  // Far away on the plate: its studs leave their nets.
+  const far = { x: pc.x <= 2 ? r.layout.w - 2 : 0, y: pc.y <= 2 ? r.layout.h - 1 : 0, rot: pc.rot, level: 1 };
+  const m = movePiece(r.layout, r.netlist, i, far);
+  assert.equal(m.ok, false);
+  assert.match(m.reason, /r1\.[ab]|d1\.|b1\./, m.reason);
+  assert.match(m.reason, /connection|shorted|off the plate|already there/);
+  assert.match(explainMoveError('open: r1.a and b1.pos should both be net 1'), /r1\.a would lose its connection to b1\.pos/);
+  assert.match(explainMoveError('short: r1.a (net 1) and d1.anode (net 2) are one conductor'), /shorted/);
+});
+
+test('moves: an accepted move keeps every net, is stored as an override and re-applied while valid', () => {
+  const r = ledPlate();
+  // Find ANY legal move of any piece (the plate has room around a small loop).
+  let found = null;
+  for (const [i, pc] of r.layout.pieces.entries()) {
+    if (!pieceKey(pc)) continue;
+    for (let dy = -3; dy <= 3 && !found; dy++) for (let dx = -3; dx <= 3 && !found; dx++) for (const rot of [0, 1, 2, 3]) {
+      if (!dx && !dy && rot === pc.rot) continue;
+      const to = { x: pc.x + dx, y: pc.y + dy, rot, level: pc.level ?? 1 };
+      const m = movePiece(r.layout, r.netlist, i, to);
+      if (m.ok) { found = { i, to, m }; break; }
+    }
+    if (found) break;
+  }
+  assert.ok(found, 'some piece can move without changing a net');
+  assert.equal(verifyLayout(found.m.layout, r.netlist).ok, true);
+  const key = pieceKey(r.layout.pieces[found.i]);
+  const overrides = updateOverrides([], key, found.to, r.layout.pieces[found.i]);
+  assert.equal(overrides.length, 1);
+  const again = applyOverrides(r, overrides);
+  assert.equal(again.applied.length, 1);
+  assert.equal(again.dropped.length, 0);
+  assert.equal(again.layout.pieces[found.i].x, found.to.x);
+  // Moving it back to where the converter put it removes the override.
+  const orig = r.layout.pieces[found.i];
+  assert.deepEqual(updateOverrides(overrides, key, { x: orig.x, y: orig.y, rot: orig.rot, level: orig.level ?? 1 }, orig), []);
+  // An override that no longer fits is dropped, never applied.
+  const stale = applyOverrides(r, [{ key: 'part:gone', x: 0, y: 0, rot: 0, level: 1 }, { key, x: -5, y: -5, rot: 0, level: 1 }]);
+  assert.equal(stale.applied.length, 0);
+  assert.equal(stale.dropped.length, 2);
+  assert.deepEqual(stale.layout.pieces.map(({ key: _k, ...p }) => p), r.layout.pieces);
+});
+
+test('moves: overrides persist with the circuit and are one undo step', () => {
+  const { c } = buttonLedCircuit();
+  const ov = { overrides: [{ key: 'part:x', x: 1, y: 2, rot: 0, level: 1 }] };
+  assert.equal(c.setStudGrid(ov), true);
+  assert.deepEqual(Circuit.fromJSON(JSON.parse(JSON.stringify(c.toJSON()))).studgrid, ov);
+  assert.equal(c.setStudGrid(ov), false, 'no change, no history step');
+  quiet(() => c.undo());
+  assert.equal(c.studgrid, null);
+  quiet(() => c.redo());
+  assert.deepEqual(c.studgrid, ov);
+});

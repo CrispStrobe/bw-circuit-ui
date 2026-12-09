@@ -105,6 +105,13 @@ export function useCircuit(vcc = 5.0) {
     bump();
   }, [circuit, bump]);
 
+  // Plate-view piece moves (circuit.studgrid): one undo step each.
+  const setStudGrid = useCallback((studgrid) => {
+    const ok = circuit.setStudGrid(studgrid);
+    if (ok) bump();
+    return ok;
+  }, [circuit, bump]);
+
   const addWire = useCallback((fromPart, fromTerm, toPart, toTerm) => {
     const w = circuit.addWire(fromPart, fromTerm, toPart, toTerm);
     if (w) bump();
@@ -284,6 +291,7 @@ export function useCircuit(vcc = 5.0) {
     bindPhysicalPackage,
     setCarrier,
     setPcbOverrides,
+    setStudGrid,
     addWire,
     removeWire,
     addHoleWire,

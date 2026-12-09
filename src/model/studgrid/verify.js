@@ -28,7 +28,7 @@ import { moduleById, placedGeometry } from './catalogue.js';
 /**
  * @param {{w: number, h: number, levels: number, pieces: Array}} layout
  * @param {{modules: Array, externals: Array}} netlist  from extractStudNetlist
- * @returns {{ok: boolean, errors: string[], spacers: number}}
+ * @returns {{ok: boolean, errors: string[], spacers: number, spacerPoints: Array<{x:number,y:number,level:number}>}}
  */
 export function verifyLayout(layout, netlist) {
   const errors = [];
@@ -91,6 +91,7 @@ export function verifyLayout(layout, netlist) {
   // no plastic inside it. It stands on the plate (from level 1, gaps are
   // spacers), or rests on a body directly below its floor.
   let spacers = 0;
+  const spacerPoints = []; // where single snaps fill a column, for redrawing a moved plate
   const byPoint = new Map();
   for (const s of studs) {
     const k = `${s.x},${s.y}`;
@@ -105,7 +106,7 @@ export function verifyLayout(layout, netlist) {
     for (let l = floor; l <= top; l++) {
       const c = cells.get(`${k},${l}`);
       if (c && c.kind === 'body') errors.push(`stud at (${k}) level ${top} stands on the body of ${c.owner}`);
-      if (!c) spacers++;
+      if (!c) { spacers++; const [x, y] = k.split(',').map(Number); spacerPoints.push({ x, y, level: l }); }
     }
     // Everything stacked on one point is one node.
     for (let i = 1; i < list.length; i++) union(list[0].node, list[i].node);
@@ -163,5 +164,5 @@ export function verifyLayout(layout, netlist) {
     } else if (!netRoot.has(net)) netRoot.set(net, { root: r, node });
   }
 
-  return { ok: errors.length === 0, errors, spacers };
+  return { ok: errors.length === 0, errors, spacers, spacerPoints };
 }
