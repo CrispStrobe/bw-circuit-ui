@@ -609,13 +609,26 @@ function drawLeads(bb, out) {
   }
 }
 
-export function renderStudGridSvg(layout) {
-  NAMES = designators(layout.pieces);
+/** Pixel position of grid coordinate `v` (same for x and y). */
+export const platePx = px;
+
+/**
+ * The preview's pixel size: the plate, and the breadboard beside it when
+ * chips sit there. A live overlay uses the same box (viewBox) so it lines up
+ * with the static plate at any scale.
+ */
+export function plateCanvasSize(layout) {
   const W = PAD * 2 + (layout.w - 1) * PITCH;
   const plateH = PAD * 2 + (layout.h - 1) * PITCH;
   const bb = breadboardPlan(layout, W, plateH);
   const H = Math.max(plateH, bb ? bb.board.y + bb.fp.h / 2 + 10 : 0);
   const totalW = bb ? bb.board.x + bb.fp.w / 2 + 12 : W;
+  return { W, plateH, H, totalW, bb };
+}
+
+export function renderStudGridSvg(layout) {
+  NAMES = designators(layout.pieces);
+  const { W, plateH, H, totalW, bb } = plateCanvasSize(layout);
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${H}" width="${totalW}" height="${H}" font-family="Helvetica, Arial, sans-serif">`);
   out.push('<defs><radialGradient id="sg-metal" cx="0.38" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#cfd5db"/><stop offset="1" stop-color="#7b838c"/></radialGradient></defs>');
