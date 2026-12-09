@@ -230,7 +230,13 @@ node scripts/studgrid-equivalence.mjs --examples <brickwright checkout> [--ngspi
   bw-board model.
 - Moving several pieces as one (a part with the bars that join it), so a
   move that is only valid as a group can be made; see "Editing on the plate".
-- Plate → circuit as a second editing mode (the owner's item 5).
+- Plate → circuit: chips are not plate pieces, so a plate edit cannot add a
+  chip (add it in the editor; the breadboard beside the plate gets it). New
+  supplies come only as battery holders; a new holder becomes a `vsource`,
+  not supply posts.
+- Plate → circuit re-lays the whole breadboard when the connections change;
+  keeping the untouched parts where they were would be kinder to a bench the
+  user arranged by hand.
 
 ## In the designer
 
@@ -261,10 +267,12 @@ component id, so the Plate view reads the same board the editor reads
 
 A SIM / Build button on the Plate view is the designer's own mode switch.
 
-### Editing on the plate (default, revisable)
+### Moving pieces (default, revisable)
 
-The owner has not decided how far plate editing should go, so this is the
-conservative default; it can change.
+The Plate view has two editing modes, switched explicitly in Build: **Move
+pieces** (this section, the default) and **Edit plate (rebuilds circuit)**
+(next section). The owner has not decided how far plate editing should go,
+so Move pieces is the conservative default; it can change.
 
 - The **circuit stays the source of truth.** Parts are added and removed in
   the editor, not on the plate.
@@ -283,3 +291,57 @@ conservative default; it can change.
   drops its override; "reset moves" drops them all.
 - Each move must be valid on its own. Moving a part away from the bars that
   join it is refused, even if moving the bars too would fix it (see Next).
+
+### Editing the plate (rebuilds the circuit)
+
+The second mode works like Brickwright's blocks ⇄ code: circuit and plate
+are two views of one thing, translated both ways. Circuit → plate is the
+converter. Plate → circuit is `studgrid/translate.js` `plateToCircuit`:
+
+- The plate is edited freely (`PlateEditor.jsx`): pieces are added from the
+  piece list (parts, battery holders, bars), dragged, rotated, raised or
+  lowered, removed, and a resistor, pot or capacitor gets a new value.
+  Nothing reaches the circuit until **Rebuild circuit**; **discard edits**
+  goes back to the plate as it was.
+- The netlist comes from the **plate's geometry alone** (stacked studs touch,
+  a bar is one conductor, a lead joins its ends, a clip touches its stack;
+  `roundtrip.js plateConductors`), not from the converter's labels.
+- Written back as a circuit: a part piece **keeps its component id** (and
+  its other params); a new piece becomes a **new component** (a holder a
+  `vsource` at its voltage); a part piece removed removes its component.
+  The holders the converter added for supply posts map back onto the posts,
+  and a source built as a chain of holders back onto the source.
+- Parts that are never on the plate (chips on the breadboard beside it,
+  instruments, meters, earth markers) stay. They join the plate through
+  their clips, or else the plate net their old net reached; with none left,
+  their old off-plate joins are kept, or the report says the terminal is
+  now unconnected.
+- If only values changed, the circuit keeps its own wiring and breadboard.
+  If the connections changed, the circuit is rewired from the plate's nets
+  and laid out on the breadboard again by the auto-placer
+  (`seat-circuit.js autoSeatCircuit`), so it stays a bench one can build.
+- The whole rebuild is **one undo step**. Undo history now also carries the
+  breadboard jumpers, and boards are rebuilt on undo/redo when seats or
+  jumpers differ, so undoing a rebuild restores the old bench exactly.
+- The plate as built is stored with the circuit (`circuit.studgrid.plate`)
+  and shown while it still has exactly the circuit's nets; an edit in the
+  editor that changes them shows a fresh conversion instead, and says why.
+
+**Where it cannot translate**, it changes nothing and says what failed:
+
+| Case | Why |
+|---|---|
+| over the size limit, or parts with no kit piece | there is no plate to edit (circuit → plate refused first) |
+| a building rule broken (two pieces on a cell, a piece on nothing, a hidden part) | the plate could not be built |
+| a supply's holders split up or tapped between | the circuit has one source there |
+| the holder for supply posts removed | remove the posts in the editor |
+| a piece naming no component | the plate came from another circuit |
+
+Parts are never dropped silently: every removal is a piece the user removed,
+and the report lists what was added (+), removed (−) and changed (~).
+
+**Round trip.** circuit → plate → circuit gives the same nets, both when the
+wiring is kept and when it is rebuilt and re-seated. `test/studgrid-translate.test.js`
+checks it on a fixture; with `EXAMPLES_DIR=<brickwright checkout>` it runs
+over the example benches the converter handles (`STUDGRID_ROUNDTRIP_STEP`
+samples every n-th).

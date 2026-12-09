@@ -35,6 +35,7 @@ export class History {
       // Plate-view piece moves (docs/STUDGRID.md "In the designer"); only
       // written when set, so a circuit that never used them keeps its stack.
       ...(state.studgrid ? { studgrid: state.studgrid } : {}),
+      ...(state.holeWires ? { holeWires: state.holeWires } : {}),
     });
 
     // Don't save if identical to current (e.g. movePart to same position)

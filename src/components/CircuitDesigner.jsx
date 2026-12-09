@@ -122,7 +122,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const projectData = project || stc;
   const {
     parts, wires, powered, rev,
-    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid,
+    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid, replaceFromPlate,
     addWire, removeWire, addHoleWire, addTapWire, updateWire,
     setControl, setPartParam, setPin, advanceTo, advanceBy, advanceToLive, setPower,
     loadInferred, undo, redo, canUndo, canRedo, saveHistory,
@@ -1784,6 +1784,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
             <StudGridPanel circuit={circuit} rev={rev} lang={lang}
               studgrid={circuit.studgrid} onStudGridChange={setStudGrid}
               history={{ canUndo, canRedo, onUndo: handleUndo, onRedo: handleRedo }}
+              onRebuildFromPlate={replaceFromPlate}
               live={{
                 // The plate shows THIS designer's simulation: the same
                 // active board, readers and press/toggle handlers the canvas

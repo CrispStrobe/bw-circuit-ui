@@ -526,9 +526,49 @@ export class Circuit {
    * @param {{overrides: Array<{key: string, x: number, y: number, rot: number, level: number}>}|null} studgrid
    */
   setStudGrid(studgrid) {
-    const next = studgrid && (studgrid.overrides ?? []).length ? JSON.parse(JSON.stringify(studgrid)) : null;
+    const next = studgrid && ((studgrid.overrides ?? []).length || studgrid.plate) ? JSON.parse(JSON.stringify(studgrid)) : null;
     if (JSON.stringify(next) === JSON.stringify(this.studgrid)) return false;
     this.studgrid = next;
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * After undo/redo: the snapshot's breadboards, seats and jumpers, when they
+   * differ from the boards in memory. Rebuilt exactly as a load does
+   * (fromJSON), so the strips conduct as they did when the snapshot was
+   * taken. Snapshots without `holeWires` (older stacks) leave the boards be.
+   */
+  _restoreBoardsIfChanged(state) {
+    if (!Array.isArray(state.holeWires)) return;
+    const boardIds = (parts) => parts.filter(p => p.kind === 'breadboard').map(p => p.id).join(',');
+    const same = JSON.stringify(state.holeWires) === JSON.stringify(this.holeWires())
+      && boardIds(this.parts) === [...this.breadboards.keys()].join(',');
+    if (same) return;
+    const fresh = Circuit.fromJSON({ vcc: this.vcc, parts: this.parts, wires: this.wires, holeWires: state.holeWires });
+    this.parts = fresh.parts;
+    this.wires = fresh.wires;
+    this.breadboards = fresh.breadboards;
+  }
+
+  /**
+   * Replace the whole circuit with `data` (a circuit.json), keeping its
+   * analysis state, as ONE undo step: the Plate view's "rebuild circuit"
+   * (docs/STUDGRID.md, "Editing the plate"). `studgrid` is stored with it.
+   * @param {object} data
+   * @param {object|null} [studgrid]
+   */
+  replaceFromPlate(data, studgrid = null) {
+    const parsed = Circuit.fromJSON(data);
+    // The state being replaced must be on the stack (a freshly loaded circuit
+    // has none yet); identical to the top, this is a no-op.
+    this._saveHistory();
+    this.vcc = parsed.vcc;
+    this.parts = parsed.parts;
+    this.wires = parsed.wires;
+    this.breadboards = parsed.breadboards;
+    this.studgrid = studgrid ? JSON.parse(JSON.stringify(studgrid)) : null;
+    this._syncNetlist();
     this._saveHistory();
     return true;
   }
@@ -546,6 +586,10 @@ export class Circuit {
       sourceDocuments: cloneSourceDocuments(this.sourceDocuments),
       sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis),
       studgrid: this.studgrid,
+      // Jumpers live in the board models, not in parts/wires: without them an
+      // undo across a re-laid bench (a plate rebuild) kept the new board's
+      // jumpers under the old parts.
+      holeWires: this.holeWires(),
       engineSnap,
     });
   }
@@ -562,6 +606,7 @@ export class Circuit {
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
     this.studgrid = state.studgrid ?? null;
+    this._restoreBoardsIfChanged(state);
     this._syncNetlist();
     // Restore engine state if available
     if (state.engineSnap && this.board.restore) {
@@ -582,6 +627,7 @@ export class Circuit {
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
     this.studgrid = state.studgrid ?? null;
+    this._restoreBoardsIfChanged(state);
     this._syncNetlist();
     if (state.engineSnap && this.board.restore) {
       this.board.restore(state.engineSnap);

@@ -123,6 +123,35 @@ try {
     await page.waitForTimeout(300);
     check(await page.locator('[data-studgrid-reset-moves]').count() === 0, 'one undo step takes the move back');
   }
+
+  // ── Edit plate: plate → circuit, refusals plain, one undo step ────────
+  await page.locator('[data-studgrid-edit-mode="edit"]').click();
+  check(await page.locator('[data-plate-editor]').count() === 1, 'the mode switch opens the plate editor');
+  const pick = async (sel) => {
+    const b = await page.locator(sel).first().boundingBox();
+    if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    return !!b;
+  };
+  check(await pick('[data-plate-editor] [data-piece-part^="supply_"]'), 'the supply holder is a piece in the editor');
+  await page.locator('[data-plate-editor-delete]').click();
+  await page.locator('[data-plate-editor-rebuild]').click();
+  const no = page.locator('[data-plate-editor-message="refused"]');
+  check(await no.count() === 1 && /circuit is unchanged/.test(await no.innerText()) && /supply posts/.test(await no.innerText()),
+    `an edit that cannot map back is refused plainly (${await no.count() ? (await no.innerText()).replace(/\n/g, ' / ') : 'no message'})`);
+  await page.locator('[data-plate-editor-discard]').click();
+  check(await pick('[data-plate-editor] [data-piece-part="led1"]'), 'the LED is a piece in the editor');
+  await page.locator('[data-plate-editor-delete]').click();
+  await page.locator('[data-plate-editor-rebuild]').click();
+  const yes = page.locator('[data-plate-editor-message="rebuilt"]');
+  await yes.first().waitFor({timeout: 15000}).catch(() => {});
+  check(await yes.count() === 1 && /− led1/.test(await yes.innerText()),
+    `removing a piece rebuilds the circuit without it (${await yes.count() ? (await yes.innerText()).replace(/\n/g, ' / ') : 'no message'})`);
+  await page.waitForTimeout(1500);
+  check(await page.locator('[data-plate-editor] [data-piece-part="led1"]').count() === 0, 'the rebuilt plate has no LED');
+  const undoBtn = page.locator('[data-studgrid-undo]');
+  await undoBtn.click();
+  await page.waitForTimeout(2500);
+  check(await page.locator('[data-plate-editor] [data-piece-part="led1"]').count() === 1, 'one undo brings the LED back');
 } finally {
   await browser.close();
 }
