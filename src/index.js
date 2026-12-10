@@ -35,6 +35,9 @@ export {
 export { inferCircuit, checkWiring } from './model/inference.js';
 export { createMeterState, readMeter } from './model/multimeter.js';
 export { generatePartName, partToDeclaration, circuitToDeclarations } from './model/declarations.js';
+// Stud Grid precomputed plates: the host computes keys to serve
+// `getPrecomputedPlate(key)` and to check its shipped plates are current.
+export { STUDGRID_CONVERTER_VERSION, plateCacheKey, plateInput } from './model/studgrid/precomputed.js';
 
 // Panels — for host integration (lite's circuit tab)
 export { DrcPanel } from './components/DrcPanel.jsx';

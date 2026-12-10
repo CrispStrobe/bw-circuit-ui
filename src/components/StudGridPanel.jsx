@@ -8,6 +8,13 @@
  * can run it falls back to the main thread. Results are cached by circuit
  * signature, so switching views back and forth costs nothing.
  *
+ * Gallery examples are converted ahead of time (studgrid/precomputed.js,
+ * scripts/studgrid-precompute.mjs): when the host passes
+ * `getPrecomputedPlate(key)` and has an entry for exactly this circuit, the
+ * view uses it without converting. A miss, or any edit that changes what the
+ * converter reads (and so the key), falls back to the live worker. Piece moves
+ * stored as overrides apply on top either way.
+ *
  * Every plate shown has passed verifyLayout (src/model/studgrid/verify.js);
  * a layout that fails it is shown as a failure, never as a plate.
  *
@@ -24,7 +31,8 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderStudGridSvg, STUDGRID_NAME } from '../model/studgrid/index.js';
-import { convertInBackground } from '../model/studgrid/client.js';
+import { resolvePlate } from '../model/studgrid/client.js';
+import { plateInput } from '../model/studgrid/precomputed.js';
 import { platePx, plateCanvasSize, PITCH } from '../model/studgrid/svg.js';
 import { piecePoints, hitArea, MoveOverlay } from './plate-geometry.jsx';
 import { plateNetIds, readPlateLive, plateConductors, flowDuration, OPERABLE } from '../model/studgrid/live.js';
@@ -176,8 +184,10 @@ let layoutSeq = 0;
  *   designer's toolbar, menu and keys: rotate(), remove() (edit mode; move mode leaves deletes to
  *   the editor), nudge(dx, dy), place(kind, params) (edit mode), clear()
  * @param {(ids: Set<string>) => void} [props.onSelectionChange]  the selected piece, for the toolbar
+ * @param {(key: string) => (object|null|Promise<object|null>)} [props.getPrecomputedPlate]  the host's
+ *   precomputed plates (studgrid/precomputed.js); null, a throw or a stale entry is a miss
  */
-export function StudGridPanel({ circuit, rev, lang, live = null, studgrid = null, onStudGridChange = null, onRebuildFromPlate = null, actionsRef = null, onSelectionChange = null }) {
+export function StudGridPanel({ circuit, rev, lang, live = null, studgrid = null, onStudGridChange = null, onRebuildFromPlate = null, actionsRef = null, onSelectionChange = null, getPrecomputedPlate = null }) {
   // `rev` is useCircuit's edit counter, and it is the ONLY reliable trigger:
   // useCircuit hands out `circuit.parts` itself, mutated in place, so the
   // circuit and parts identities never change on an edit and a memo keyed on
@@ -196,13 +206,18 @@ export function StudGridPanel({ circuit, rev, lang, live = null, studgrid = null
   const [editMode, setEditMode] = useState('move');
   const [editMessage, setEditMessage] = useState(null); // {ok, lines}: survives the rebuild's re-conversion
   const svgRef = useRef(null);
+  // The host's lookup, read when a conversion starts: a new function identity
+  // must not re-run a conversion.
+  const precomputedRef = useRef(getPrecomputedPlate);
+  precomputedRef.current = getPrecomputedPlate;
 
   useEffect(() => {
     if (!signature) return undefined;
     if (cache.has(signature)) { setResult(cache.get(signature)); setBusy(false); return undefined; }
     setBusy(true);
     let cancelled = false;
-    convertInBackground(circuit.parts, circuit.resolvedNets ?? [], { vcc: circuit.vcc })
+    const { parts, nets, opts } = plateInput(circuit);
+    resolvePlate(parts, nets, opts, { getPrecomputedPlate: precomputedRef.current })
       .then(({ engine: ran, result: r }) => ({ ran, r }),
         (e) => (e?.superseded ? null : { ran: null, r: { ok: false, stage: 'error', reasons: [String(e?.message ?? e)] } }))
       .then((done) => {
