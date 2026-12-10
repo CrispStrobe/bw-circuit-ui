@@ -17,7 +17,7 @@ test('the green flag switches to SIM without opening the instruments', () => {
 });
 
 test('switching SIM on keeps the instrument column as it was', () => {
-  const toggle = src.slice(src.indexOf('onModeChange={nextMode => {'), src.indexOf('onSimulationStop?.();'));
+  const toggle = src.slice(src.indexOf('const handleModeChange = nextMode => {'), src.indexOf('onSimulationStop?.();'));
   assert.ok(toggle.includes("nextMode === 'simulate'"), 'the SIM branch is where the test looks');
   assert.doesNotMatch(toggle, /setRightOpen\(true\)/);
 });

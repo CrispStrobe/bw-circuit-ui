@@ -80,7 +80,7 @@ if (opt('--circuit')) {
 
 if (opt('--examples')) {
   const files = walk(opt('--examples')).sort().slice(0, limit);
-  const stats = { total: 0, done: 0, parts: 0, layout: 0, verify: 0, crashed: 0 };
+  const stats = { total: 0, done: 0, parts: 0, size: 0, layout: 0, verify: 0, crashed: 0 };
   const why = new Map();
   const plates = new Map();
   let wires = 0, jumpers = 0, spacers = 0, ms = 0, slowest = [0, ''];

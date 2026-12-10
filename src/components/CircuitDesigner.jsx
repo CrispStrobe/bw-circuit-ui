@@ -122,7 +122,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const projectData = project || stc;
   const {
     parts, wires, powered, rev,
-    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides,
+    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid,
     addWire, removeWire, addHoleWire, addTapWire, updateWire,
     setControl, setPartParam, setPin, advanceTo, advanceBy, advanceToLive, setPower,
     loadInferred, undo, redo, canUndo, canRedo, saveHistory,
@@ -1573,6 +1573,38 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     {toggle}<span>{label}</span>
   </div>;
 
+  // The Build/SIM switch, shared by the canvas toolbar and the Plate view.
+  const handleModeChange = nextMode => {
+    setMode(nextMode);
+    // Switching SIM on leaves the instrument column as the user left
+    // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
+    // SIM runs a Microtronic's program too, and leaving SIM halts it
+    // (owner, 2026-12-08): pressing its RUN / HALT keeps the
+    // Controller's Busch panel and the circuit in step.
+    const pressMicrotronics = verb => {
+      for (const part of microtronics) {
+        const running = Boolean(activeBoard?.getDeviceState?.(part.id)?.running);
+        if (verb === 'run' ? running : !running) continue;
+        try {
+          microtronicControl({ board: activeBoard, part, verb,
+            onProgramChange: (id, source) => handleMicrotronicProgram(id, source) });
+        } catch { /* the panel reports device refusals */ }
+      }
+    };
+    // Power on first: the mode effect runs after this render, and a
+    // Microtronic refuses RUN on an unpowered board.
+    if (nextMode === 'simulate' && !circuit.powered) circuit.setPower(true);
+    if (nextMode === 'simulate') pressMicrotronics('run');
+    else if (mode === 'simulate') pressMicrotronics('halt');
+    if (nextMode === 'simulate') {
+      // SIM runs the authored MCU program as well as the circuit.
+      if (onSimulationStart) onSimulationStart();
+    } else if (mode === 'simulate') {
+      leavingSimRef.current = true;
+      try { onSimulationStop?.(); } finally { leavingSimRef.current = false; }
+    }
+  };
+
   return (
     <div
       className="bw-circuit-designer"
@@ -1754,9 +1786,22 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           <div data-plate-view style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', overscrollBehavior: 'contain',
             background: '#16213e', borderRadius: 8, border: '1px solid #2c3e50', padding: 8 }}>
             <div style={{ color: '#7f8c8d', fontFamily: 'monospace', fontSize: 10, marginBottom: 4 }}>
-              {t('plateCaption', lang)}
+              {t('plateCaptionLive', lang)}
             </div>
-            <StudGridPanel circuit={circuit} rev={rev} lang={lang} />
+            <StudGridPanel circuit={circuit} rev={rev} lang={lang}
+              studgrid={circuit.studgrid} onStudGridChange={setStudGrid}
+              history={{ canUndo, canRedo, onUndo: handleUndo, onRedo: handleRedo }}
+              live={{
+                // The plate shows THIS designer's simulation: the same
+                // active board, readers and press/toggle handlers the canvas
+                // uses (one board, one truth). `tick` re-renders it at the
+                // board's 10 Hz.
+                simulate: mode === 'simulate', tick: renderState, board: activeBoard,
+                ledBrightness: readLedBrightness, buzzerTone: readBuzzerTone,
+                nodeVoltages: mode === 'simulate' ? effectiveNodeVoltages : null,
+                onButtonDown: handleButtonDown, onButtonUp: handleButtonUp,
+                onControlChange: handleControlChange, onModeChange: handleModeChange,
+              }} />
           </div>
         ) : !showSchematic ? (<>
         {profilePerformanceSubtree(performanceProbe, React, 'BoardCanvas', (<BoardCanvas
@@ -1775,36 +1820,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           wires={wires}
           theme={theme}
           mode={mode}
-          onModeChange={nextMode => {
-            setMode(nextMode);
-            // Switching SIM on leaves the instrument column as the user left
-            // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
-            // SIM runs a Microtronic's program too, and leaving SIM halts it
-            // (owner, 2026-12-08): pressing its RUN / HALT keeps the
-            // Controller's Busch panel and the circuit in step.
-            const pressMicrotronics = verb => {
-              for (const part of microtronics) {
-                const running = Boolean(activeBoard?.getDeviceState?.(part.id)?.running);
-                if (verb === 'run' ? running : !running) continue;
-                try {
-                  microtronicControl({ board: activeBoard, part, verb,
-                    onProgramChange: (id, source) => handleMicrotronicProgram(id, source) });
-                } catch { /* the panel reports device refusals */ }
-              }
-            };
-            // Power on first: the mode effect runs after this render, and a
-            // Microtronic refuses RUN on an unpowered board.
-            if (nextMode === 'simulate' && !circuit.powered) circuit.setPower(true);
-            if (nextMode === 'simulate') pressMicrotronics('run');
-            else if (mode === 'simulate') pressMicrotronics('halt');
-            if (nextMode === 'simulate') {
-              // SIM runs the authored MCU program as well as the circuit.
-              if (onSimulationStart) onSimulationStart();
-            } else if (mode === 'simulate') {
-              leavingSimRef.current = true;
-              try { onSimulationStop?.(); } finally { leavingSimRef.current = false; }
-            }
-          }}
+          onModeChange={handleModeChange}
           powered={powered}
           onPowerToggle={next => setPower(typeof next === 'boolean' ? next : !powered)}
           simulate={mode === 'simulate'}

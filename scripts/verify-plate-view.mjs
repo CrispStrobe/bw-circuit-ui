@@ -62,6 +62,67 @@ try {
   check(after.text !== before.text, 'the plate changed with the circuit (no stale projection)');
   const engine = await page.locator('[data-studgrid-panel]').getAttribute('data-studgrid-engine');
   check(engine === 'worker', `the conversion ran in a worker, off the main thread (${engine})`);
+
+  // ── Simulation on the plate (docs/STUDGRID.md "Simulation on the plate") ──
+  await page.locator('[data-studgrid-sim-toggle]').click();
+  await page.waitForSelector('[data-studgrid-panel][data-studgrid-mode="simulate"]', {timeout: 15000});
+  check(await page.locator('[data-plate-live]').count() > 0, 'SIM draws live state on the pieces');
+  const ledLevel = async () => Number(await page.locator('[data-plate-live="light"]').first().getAttribute('data-level'));
+  await page.waitForTimeout(800);
+  const dark = await ledLevel();
+  const press = page.locator('[data-plate-live="press"]').first();
+  const box = await press.boundingBox();
+  check(!!box, 'the button piece is operable on the plate');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1500);
+  const lit = await ledLevel();
+  check(await press.getAttribute('data-closed') === '1', 'pressing the plate button closes the same component');
+  check(lit > dark + 0.05, `the LED piece lights while the plate button is held (${dark.toFixed(2)} → ${lit.toFixed(2)})`);
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  check(await press.getAttribute('data-closed') === '0', 'releasing it opens the component again');
+  const wires = await page.locator('[data-studgrid-svg] .piece.wire').count();
+  if (wires > 0) {
+    await page.mouse.down(); await page.waitForTimeout(800);
+    check(await page.locator('[data-plate-flow]').count() > 0, 'current dots run along the bars in SIM');
+    await page.mouse.up();
+  }
+  await page.locator('[data-studgrid-sim-toggle]').click();
+  await page.waitForSelector('[data-studgrid-panel][data-studgrid-mode="build"]', {timeout: 15000});
+  check(await page.locator('[data-plate-flow], [data-plate-live]').count() === 0, 'no live state and no current dots in Build');
+
+  // ── Moves on the plate: re-verified, refused with a reason, undoable ──
+  const piece = page.locator('[data-plate-piece][data-piece-key^="part:"]').first();
+  const pb = await piece.boundingBox();
+  await page.mouse.move(pb.x + 10, pb.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(pb.x + 10 + 56 * 4, pb.y + 10 + 56 * 3, {steps: 8});
+  await page.mouse.up();
+  const refused = page.locator('[data-studgrid-move-note="refused"]');
+  check(await refused.count() === 1 && /Not moved: .+/.test(await refused.innerText()),
+    `a move that breaks a connection snaps back and says why (${await refused.count() ? await refused.innerText() : 'no note'})`);
+  // Try rotations and level changes until one keeps every net.
+  let kept = false;
+  const pieces = await page.locator('[data-plate-piece]').count();
+  for (let i = 0; i < pieces && !kept; i++) {
+    const p = page.locator('[data-plate-piece]').nth(i);
+    const b = await p.boundingBox();
+    if (!b) continue;
+    await page.mouse.click(b.x + 8, b.y + 8);
+    for (const sel of ['[data-studgrid-rotate]', '[data-studgrid-level-up]']) {
+      if (await page.locator(sel).count() === 0) continue;
+      await page.locator(sel).click();
+      if (await page.locator('[data-studgrid-move-note="kept"]').count()) { kept = true; break; }
+    }
+  }
+  check(kept, 'some piece moves while every connection stays the same');
+  if (kept) {
+    check(await page.locator('[data-studgrid-reset-moves]').count() === 1, 'the accepted move is stored as an override');
+    await page.locator('[data-studgrid-undo]').click();
+    await page.waitForTimeout(300);
+    check(await page.locator('[data-studgrid-reset-moves]').count() === 0, 'one undo step takes the move back');
+  }
 } finally {
   await browser.close();
 }

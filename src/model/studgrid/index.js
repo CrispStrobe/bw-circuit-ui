@@ -14,6 +14,21 @@ import { verifyLayout } from './verify.js';
 import { moduleById, STUDGRID_NAME } from './catalogue.js';
 
 export { STUDGRID_NAME } from './catalogue.js';
+
+/**
+ * The size limit: where a plate stops being a sensible build and the circuit
+ * stays on the breadboard (docs/STUDGRID.md, "Size limit"). Set by the owner
+ * (2026-12-09) at 40 modules / 12 jumper leads, after measuring with
+ * scripts/studgrid-metrics.mjs over the example corpus; the timings for the
+ * benches between 30 and 40 modules are in the docs.
+ *
+ *   maxModules  plate modules (parts AND the supply holders added for them);
+ *               checked BEFORE the layout search, so a big circuit costs
+ *               nothing.
+ *   maxJumpers  flexible jumper leads a finished layout may need; more and
+ *               the plate is a tangle of leads, not a press-stud build.
+ */
+export const STUDGRID_LIMITS = Object.freeze({ maxModules: 40, maxJumpers: 12 });
 export { renderStudGridSvg } from './svg.js';
 
 export function convertToStudGrid(parts, nets, opts = {}) {
@@ -21,8 +36,18 @@ export function convertToStudGrid(parts, nets, opts = {}) {
   if (!netlist.convertible) {
     return { ok: false, stage: 'parts', reasons: netlist.reasons, netlist };
   }
+  const limits = { ...STUDGRID_LIMITS, ...(opts.limits ?? {}) };
+  if (netlist.modules.length > limits.maxModules) {
+    return { ok: false, stage: 'size', netlist, reasons: [
+      `${netlist.modules.length} plate modules; a plate stays easy to build up to ${limits.maxModules}`] };
+  }
   const layout = layoutStudGrid(netlist, opts);
   if (!layout.ok) return { ok: false, stage: 'layout', reasons: [layout.reason], netlist };
+  const jumpers = layout.pieces.filter(pc => pc.type === 'jumper').length;
+  if (jumpers > limits.maxJumpers) {
+    return { ok: false, stage: 'size', netlist, reasons: [
+      `the plate would need ${jumpers} jumper leads; at most ${limits.maxJumpers} keep it a press-stud build`] };
+  }
   const verification = verifyLayout(layout, netlist);
   return {
     ok: verification.ok,
