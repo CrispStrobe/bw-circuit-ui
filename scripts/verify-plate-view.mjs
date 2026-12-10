@@ -37,6 +37,10 @@ try {
     };
   };
   const has = (t, code) => new RegExp(`(^|\\n)${code}\\s`).test(t);
+  // The designer's own toolbar acts on the plate (no plate copies of it).
+  const simButton = () => page.locator('[data-build-sim-toggle] [role="radio"]').nth(1);
+  const buildButton = () => page.locator('[data-build-sim-toggle] [role="radio"]').nth(0);
+  const undoButton = () => page.locator('[data-circuit-history] button').first();
 
   // Opt-in: hidden until the host's setting turns it on.
   check(await page.locator('[data-plate-view-button], [data-circuit-view-toggle] [aria-label^="Plate view"]').locator('visible=true').count() === 0,
@@ -64,7 +68,11 @@ try {
   check(engine === 'worker', `the conversion ran in a worker, off the main thread (${engine})`);
 
   // ── Simulation on the plate (docs/STUDGRID.md "Simulation on the plate") ──
-  await page.locator('[data-studgrid-sim-toggle]').click();
+  check(await page.locator('[data-circuit-toolbar]').locator('visible=true').count() === 1, 'the Plate view sits under the designer\'s own toolbar');
+  check(await page.locator('[data-studgrid-sim-toggle], [data-studgrid-undo], [data-studgrid-rotate]').count() === 0, 'the plate repeats none of its controls');
+  check(await page.locator('[data-palette-kind="resistor"]').count() > 0 && await page.locator('[data-palette-kind="timer_555"]').count() === 0,
+    'the parts palette shows only parts with a kit piece on the Plate view');
+  await simButton().click();
   await page.waitForSelector('[data-studgrid-panel][data-studgrid-mode="simulate"]', {timeout: 15000});
   check(await page.locator('[data-plate-live]').count() > 0, 'SIM draws live state on the pieces');
   const ledLevel = async () => Number(await page.locator('[data-plate-live="light"]').first().getAttribute('data-level'));
@@ -88,7 +96,7 @@ try {
     check(await page.locator('[data-plate-flow]').count() > 0, 'current dots run along the bars in SIM');
     await page.mouse.up();
   }
-  await page.locator('[data-studgrid-sim-toggle]').click();
+  await buildButton().click();
   await page.waitForSelector('[data-studgrid-panel][data-studgrid-mode="build"]', {timeout: 15000});
   check(await page.locator('[data-plate-flow], [data-plate-live]').count() === 0, 'no live state and no current dots in Build');
 
@@ -110,19 +118,56 @@ try {
     const b = await p.boundingBox();
     if (!b) continue;
     await page.mouse.click(b.x + 8, b.y + 8);
-    for (const sel of ['[data-studgrid-rotate]', '[data-studgrid-level-up]']) {
-      if (await page.locator(sel).count() === 0) continue;
-      await page.locator(sel).click();
+    // R is the editor's rotate key; the level is the plate's own button.
+    await page.keyboard.press('r');
+    if (await page.locator('[data-studgrid-move-note="kept"]').count()) { kept = true; break; }
+    if (await page.locator('[data-studgrid-level-up]').count()) {
+      await page.locator('[data-studgrid-level-up]').click();
       if (await page.locator('[data-studgrid-move-note="kept"]').count()) { kept = true; break; }
     }
   }
   check(kept, 'some piece moves while every connection stays the same');
   if (kept) {
     check(await page.locator('[data-studgrid-reset-moves]').count() === 1, 'the accepted move is stored as an override');
-    await page.locator('[data-studgrid-undo]').click();
+    await undoButton().click();
     await page.waitForTimeout(300);
     check(await page.locator('[data-studgrid-reset-moves]').count() === 0, 'one undo step takes the move back');
   }
+
+  // ── Edit plate: plate → circuit, refusals plain, one undo step ────────
+  await page.locator('[data-studgrid-edit-mode="edit"]').click();
+  check(await page.locator('[data-plate-editor]').count() === 1, 'the mode switch opens the plate editor');
+  const pick = async (sel) => {
+    const b = await page.locator(sel).first().boundingBox();
+    if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    // The toolbar reports the plate's selection before its keys act on it.
+    if (b) await page.waitForFunction(() => /1 selected/.test(document.querySelector('[data-circuit-status]')?.textContent ?? ''), null, {timeout: 5000}).catch(() => {});
+    return !!b;
+  };
+  // The palette places a kit piece on the plate.
+  await page.locator('[data-palette-kind="resistor"]').first().dispatchEvent('pointerdown');
+  check(/^R:/.test(await page.locator('[data-plate-editor-placing]').innerText().catch(() => '')), 'a palette part arms placing its kit piece on the plate');
+  await page.keyboard.press('Escape');
+  check(await page.locator('[data-plate-editor-placing]').count() === 0, 'Escape cancels it, as in the editor');
+  check(await pick('[data-plate-editor] [data-piece-part^="supply_"]'), 'the supply holder is a piece in the editor');
+  await page.keyboard.press('Delete');
+  await page.locator('[data-plate-editor-rebuild]').click();
+  const no = page.locator('[data-plate-editor-message="refused"]');
+  check(await no.count() === 1 && /circuit is unchanged/.test(await no.innerText()) && /supply posts/.test(await no.innerText()),
+    `an edit that cannot map back is refused plainly (${await no.count() ? (await no.innerText()).replace(/\n/g, ' / ') : 'no message'})`);
+  await page.locator('[data-plate-editor-discard]').click();
+  check(await pick('[data-plate-editor] [data-piece-part="led1"]'), 'the LED is a piece in the editor');
+  await page.keyboard.press('Delete');
+  await page.locator('[data-plate-editor-rebuild]').click();
+  const yes = page.locator('[data-plate-editor-message="rebuilt"]');
+  await yes.first().waitFor({timeout: 15000}).catch(() => {});
+  check(await yes.count() === 1 && /− led1/.test(await yes.innerText()) && /4 parts kept their places/.test(await yes.innerText()),
+    `removing a piece rebuilds the circuit without it (${await yes.count() ? (await yes.innerText()).replace(/\n/g, ' / ') : 'no message'})`);
+  await page.waitForTimeout(1500);
+  check(await page.locator('[data-plate-editor] [data-piece-part="led1"]').count() === 0, 'the rebuilt plate has no LED');
+  await undoButton().click();
+  await page.waitForTimeout(2500);
+  check(await page.locator('[data-plate-editor] [data-piece-part="led1"]').count() === 1, 'one undo brings the LED back');
 } finally {
   await browser.close();
 }

@@ -49,14 +49,15 @@ test('conversion is deterministic', () => {
 });
 
 test('vcc and gnd posts merge into one supply and one ground, fed by a battery', () => {
+  // One circuit (r3 joins the two halves), drawn with two vcc and two gnd posts.
   const parts = [
     part('v1', 'vcc', ['vcc']), part('v2', 'vcc', ['vcc']),
     part('g1', 'gnd', ['gnd']), part('g2', 'gnd', ['gnd']),
-    part('r1', 'resistor', ['a', 'b']), part('r2', 'resistor', ['a', 'b']),
+    part('r1', 'resistor', ['a', 'b']), part('r2', 'resistor', ['a', 'b']), part('r3', 'resistor', ['a', 'b']),
   ];
   const nets = [
-    net('a', 'v1.vcc', 'r1.a'), net('b', 'r1.b', 'g1.gnd'),
-    net('c', 'v2.vcc', 'r2.a'), net('d', 'r2.b', 'g2.gnd'),
+    net('a', 'v1.vcc', 'r1.a'), net('b', 'r1.b', 'g1.gnd', 'r3.a'),
+    net('c', 'v2.vcc', 'r2.a'), net('d', 'r2.b', 'g2.gnd', 'r3.b'),
   ];
   const nl = extractStudNetlist(parts, nets, { vcc: 6 });
   assert.equal(nl.convertible, true);

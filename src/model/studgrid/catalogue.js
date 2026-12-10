@@ -309,6 +309,28 @@ export function moduleForKind(kind) {
   return { reason: 'no plate module for this part yet' };
 }
 
+/**
+ * The plate piece a parts-palette entry becomes on the Plate view, or null
+ * (no kit piece: chips, single cells, supply posts, instruments). A DC source
+ * becomes its battery holder when one holder makes that voltage.
+ * @param {string} kind @param {object} [params]
+ * @returns {{module: string, kind: string, params: object}|null}
+ */
+export function plateModuleFor(kind, params = {}) {
+  if (kind === 'vcc' || kind === 'gnd') return null;
+  if (kind === 'vsource' || kind === 'battery') {
+    const v = Number(params.volts);
+    if (params.wave && params.wave !== 'dc') return null;
+    if (!Number.isFinite(v) || v < 2) return null;
+    const plan = supplyPlan(v);
+    if (plan.packs.length !== 1) return null;
+    return { module: plan.packs[0].module, kind: 'battery', params: { volts: plan.packs[0].volts } };
+  }
+  const mod = moduleForKind(kind);
+  if (!mod || mod.reason || mod.cat === 'power') return null;
+  return { module: mod.id, kind: mod.kind ?? kind, params: { ...params } };
+}
+
 /** The wire module of `studs` length (2..7). */
 export function wireModule(studs) {
   const id = `wire${studs}`;

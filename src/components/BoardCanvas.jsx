@@ -4081,7 +4081,7 @@ export function BoardCanvas({
   mode, onModeChange, powered, onPowerToggle,
   statusText,
   placingProbe, onTerminalClickForProbe,
-  onDuplicatePart, onRotatePart, onFlipPart, onBindPhysicalPackage, onSetCarrier, onDropPart, onUpdateParams, onSaveHistory, onCopy, onPaste, onUpdateWire, onNudgePart, onNudgeSeated, onUndo, onRedo, onSelectAll, warnings, annotations, cubeScans, activePartIds,
+  surface = null, onDuplicatePart, onRotatePart, onFlipPart, onBindPhysicalPackage, onSetCarrier, onDropPart, onUpdateParams, onSaveHistory, onCopy, onPaste, onUpdateWire, onNudgePart, onNudgeSeated, onUndo, onRedo, onSelectAll, warnings, annotations, cubeScans, activePartIds,
   circuit, engineBoard, videoFn, fitToken, sevenSegments, sevenSeg3,
   placing, onPlacingDone, onSeatPart, onUnseatPart, onAddHoleWire, onAddTapWire, simulate,
   onSaveCircuit, onLoadCircuit, onClearCircuit, onRewire, onImport,
@@ -5195,7 +5195,10 @@ export function BoardCanvas({
   const [requestedFileMenu, setRequestedFileMenu] = useState(null);
   const editorActions = circuitEditorActions({
     de: /^de/i.test(lang), canEdit: canEditParts, canUndo, canRedo, canPaste,
-    parts, selectedParts, selectedWire, onUndo, onRedo, onCopy, onPaste, onSelectAll,
+    // On another surface (the Plate view) a selection may be a piece with no
+    // circuit part (a bar, a new piece): the menu still acts on it.
+    parts: surface ? [...parts, ...[...(selectedParts || [])].filter(id => !parts.some(p => p.id === id)).map(id => ({ id }))] : parts,
+    selectedParts, selectedWire, onUndo, onRedo, onCopy, onPaste, onSelectAll,
     onDuplicatePart, onRotatePart, onFlipPart, onRemovePart, onRemoveWire, onSelectPart, onSelectWire,
     fit: () => applyFit(partsRef.current, 'menu'),
     resetView: () => { adjustZoom(1); adjustPan({x: 0, y: 0}); },
@@ -5492,6 +5495,15 @@ export function BoardCanvas({
         </CircuitMenuPopup>
       </div>
 
+      {/* Another view's surface under this same toolbar (the Plate view):
+          the toolbar, its ⋯ menu, the keyboard shortcuts and the published
+          editor actions all act on it through the props the host passes. */}
+      {surface ? (
+        <div data-canvas-surface style={{ flex: '1 1 auto', minWidth: 0, minHeight: 0, overflow: 'auto',
+          overscrollBehavior: 'contain', background: '#16213e', borderRadius: 8, border: '1px solid #2c3e50', padding: 8 }}>
+          {surface}
+        </div>
+      ) : null}
       {/* Canvas — fills container, minimum 700×500 */}
       <div
         ref={canvasContainerRef}
@@ -5532,6 +5544,9 @@ export function BoardCanvas({
           border: '1px solid #2c3e50',
           overflow: 'hidden',
           touchAction: 'none',
+          // Another surface (the Plate view) is shown instead: the canvas
+          // stays mounted, hidden, so its observers and zoom survive.
+          ...(surface ? { display: 'none' } : {}),
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

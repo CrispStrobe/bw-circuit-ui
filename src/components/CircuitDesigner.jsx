@@ -58,6 +58,7 @@ import { SourceAnalysisPanel } from './SourceAnalysisPanel.jsx';
 import { SchematicPanel } from './SchematicPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
 import { StudGridPanel } from './StudGridPanel.jsx';
+import { plateModuleFor } from '../model/studgrid/catalogue.js';
 import TransferReport from './TransferReport.jsx';
 import { useCircuit } from '../hooks/useCircuit.js';
 import { useBoard } from '../hooks/useBoard.js';
@@ -122,7 +123,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const projectData = project || stc;
   const {
     parts, wires, powered, rev,
-    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid,
+    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid, replaceFromPlate,
     addWire, removeWire, addHoleWire, addTapWire, updateWire,
     setControl, setPartParam, setPin, advanceTo, advanceBy, advanceToLive, setPower,
     loadInferred, undo, redo, canUndo, canRedo, saveHistory,
@@ -470,6 +471,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const [showBoard, setShowBoard] = useState(false);
   // Plate view: the circuit as Stud Grid press-stud modules (read-only).
   const [showPlate, setShowPlate] = useState(false);
+  const plateActions = useRef(null);
+  const [plateSelection, setPlateSelection] = useState(() => new Set());
   // The Plate view (Stud Grid) is opt-in for now: the host's settings turn it
   // on with `bw-settings-change` {key: 'bw-plate-view', value: '1'}, kept in
   // localStorage under the same key.
@@ -1605,6 +1608,49 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     }
   };
 
+  // The Plate view is a surface under the designer's own toolbar (owner,
+  // 2026-12-09): the same palette (filtered to kit pieces), Build/SIM,
+  // undo/redo, rotate, delete and arrow keys act on the plate through
+  // plateActions; the view adds only what is the plate's own.
+  const plateSurface = showPlate && plateEnabled ? (
+    <div data-plate-view>
+      <div style={{ color: '#7f8c8d', fontFamily: 'monospace', fontSize: 10, marginBottom: 4 }}>
+        {t('plateCaptionLive', lang)}
+      </div>
+      <StudGridPanel circuit={circuit} rev={rev} lang={lang}
+        studgrid={circuit.studgrid} onStudGridChange={setStudGrid}
+        actionsRef={plateActions} onSelectionChange={setPlateSelection}
+        onRebuildFromPlate={replaceFromPlate}
+        live={{
+          // The plate shows THIS designer's simulation: the same
+          // active board, readers and press/toggle handlers the canvas
+          // uses (one board, one truth). `tick` re-renders it at the
+          // board's 10 Hz.
+          simulate: mode === 'simulate', tick: renderState, board: activeBoard,
+          ledBrightness: readLedBrightness, buzzerTone: readBuzzerTone,
+          nodeVoltages: mode === 'simulate' ? effectiveNodeVoltages : null,
+          onButtonDown: handleButtonDown, onButtonUp: handleButtonUp,
+          onControlChange: handleControlChange, onModeChange: handleModeChange,
+        }} />
+    </div>
+  ) : null;
+  const plateCanvasProps = plateSurface ? {
+    surface: plateSurface,
+    selectedParts: plateSelection,
+    onSelectPart: (id) => { if (id == null) plateActions.current?.clear?.(); },
+    onRotatePart: () => plateActions.current?.rotate?.(),
+    // Edit plate removes the piece from the draft; Move pieces deletes the
+    // part from the circuit, exactly as the editor does.
+    onRemovePart: (ids) => (plateActions.current?.remove ? plateActions.current.remove() : removePart(ids)),
+    onMovePart: (id, x, y) => {
+      const p = parts.find(q => q.id === id);
+      if (p) plateActions.current?.nudge?.(Math.sign(Math.round(x - p.x)), Math.sign(Math.round(y - p.y)));
+    },
+    onNudgePart: undefined,
+    onNudgeSeated: (id, dcol, drow) => plateActions.current?.nudge?.(Math.sign(dcol), Math.sign(drow)),
+    onDuplicatePart: undefined, onFlipPart: undefined, onCopy: undefined, onPaste: undefined, onSelectAll: undefined,
+  } : {};
+
   return (
     <div
       className="bw-circuit-designer"
@@ -1635,7 +1681,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           <div data-parts-selector style={{position: 'relative', flex: partsOpen ? `${examplesOpen ? selectorSplit : 1} 1 0` : '0 0 30px', minHeight: partsOpen ? 80 : 30, display: 'flex', minWidth: 0, overflow: 'hidden'}}>
             {partsOpen ? (
               <PartPalette theme={theme} lang={lang} headingControl={partsToggle}
-                onAddPart={handleAddPart} onStartPlace={(kind, params) => setPlacingPart({kind, params})} />
+                only={plateSurface ? (p) => !!plateModuleFor(p.kind, p.params) : null}
+                onAddPart={handleAddPart} onStartPlace={plateSurface
+                  // On the plate: Edit plate places the piece; Move pieces
+                  // adds the part to the circuit, as the editor does.
+                  ? (kind, params) => { if (!plateActions.current?.place?.(kind, params)) handleAddPart(kind, params); }
+                  : (kind, params) => setPlacingPart({kind, params})} />
             ) : collapsedRail(partsToggle, partsLabel)}
           </div>
           {partsOpen && examplesOpen && <div data-selector-divider role="separator" aria-label={/^de/i.test(lang) ? 'Größe von Bauteilen und Beispielen ändern' : 'Resize Parts and Examples selectors'} tabIndex={0}
@@ -1762,7 +1813,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           </div>
         )}
         <div data-designer-main style={{ flex: '1 1 auto', width: 'auto', minHeight: 0, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
-        {(showSchematic || showBoard || showPlate) && (
+        {(showSchematic || showBoard) && (
           <div data-schematic-escape data-circuit-view-switcher style={{display: 'inline-flex', gap: 4, alignItems: 'center', marginBottom: 8}}>
             <button onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'} aria-pressed={false} title={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'}
               style={{width: 34, height: 30, cursor: 'pointer', background: '#16213e', color: '#fff', border: '1px solid #3498db', borderRadius: 4}}>◉</button>
@@ -1781,27 +1832,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               {/^de/i.test(lang) ? 'Platine — automatisch aus der Schaltung oben platziert und geroutet. Bauteile zum Verschieben ziehen; Verbindungen werden in der realistischen Ansicht bearbeitet.' : 'Board — auto-placed and routed from the circuit above. Drag parts to move them; connectivity is edited in Realistic view.'}
             </div>
             <BoardPanel circuit={circuit} overrides={circuit.pcb} onOverridesChange={setPcbOverrides} />
-          </div>
-        ) : showPlate && plateEnabled ? (
-          <div data-plate-view style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', overscrollBehavior: 'contain',
-            background: '#16213e', borderRadius: 8, border: '1px solid #2c3e50', padding: 8 }}>
-            <div style={{ color: '#7f8c8d', fontFamily: 'monospace', fontSize: 10, marginBottom: 4 }}>
-              {t('plateCaptionLive', lang)}
-            </div>
-            <StudGridPanel circuit={circuit} rev={rev} lang={lang}
-              studgrid={circuit.studgrid} onStudGridChange={setStudGrid}
-              history={{ canUndo, canRedo, onUndo: handleUndo, onRedo: handleRedo }}
-              live={{
-                // The plate shows THIS designer's simulation: the same
-                // active board, readers and press/toggle handlers the canvas
-                // uses (one board, one truth). `tick` re-renders it at the
-                // board's 10 Hz.
-                simulate: mode === 'simulate', tick: renderState, board: activeBoard,
-                ledBrightness: readLedBrightness, buzzerTone: readBuzzerTone,
-                nodeVoltages: mode === 'simulate' ? effectiveNodeVoltages : null,
-                onButtonDown: handleButtonDown, onButtonUp: handleButtonUp,
-                onControlChange: handleControlChange, onModeChange: handleModeChange,
-              }} />
           </div>
         ) : !showSchematic ? (<>
         {profilePerformanceSubtree(performanceProbe, React, 'BoardCanvas', (<BoardCanvas
@@ -2008,6 +2038,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                 style={{display: plateEnabled ? undefined : 'none', width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showPlate ? '#2563eb' : '#475569', color: '#fff', border: 'none', fontSize: 17}}>⠿</button>
             </div>
           )}
+          {...plateCanvasProps}
         />))}
         </>) : (
           <div style={{ flex: 1, minWidth: 0, overflow: 'auto', overscrollBehavior: 'contain',

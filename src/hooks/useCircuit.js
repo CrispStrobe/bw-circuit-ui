@@ -112,6 +112,14 @@ export function useCircuit(vcc = 5.0) {
     return ok;
   }, [circuit, bump]);
 
+  // Plate → circuit (the Plate view's "Edit plate" mode): the whole circuit
+  // replaced by the one read back from the plate, one undo step.
+  const replaceFromPlate = useCallback((data, studgrid) => {
+    const ok = circuit.replaceFromPlate(data, studgrid);
+    if (ok) bump();
+    return ok;
+  }, [circuit, bump]);
+
   const addWire = useCallback((fromPart, fromTerm, toPart, toTerm) => {
     const w = circuit.addWire(fromPart, fromTerm, toPart, toTerm);
     if (w) bump();
@@ -292,6 +300,7 @@ export function useCircuit(vcc = 5.0) {
     setCarrier,
     setPcbOverrides,
     setStudGrid,
+    replaceFromPlate,
     addWire,
     removeWire,
     addHoleWire,

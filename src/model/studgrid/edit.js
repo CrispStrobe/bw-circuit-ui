@@ -18,6 +18,7 @@
  */
 
 import { verifyLayout } from './verify.js';
+import { moduleById, placedGeometry } from './catalogue.js';
 
 /** Piece types a builder may move on the plate. */
 const MOVABLE = new Set(['part', 'wire']);
@@ -117,4 +118,61 @@ export function updateOverrides(overrides, key, to, original) {
   const same = original && original.x === to.x && original.y === to.y
     && original.rot === to.rot && (original.level ?? 1) === to.level;
   return same ? rest : [...rest, { key, x: to.x, y: to.y, rot: to.rot, level: to.level }];
+}
+
+/**
+ * Give every bar and jumper lead the netlist net its conductor carries,
+ * read from the part studs it touches (a plate built on the Plate view has
+ * no converter nets on its bars). Pure: returns a new layout.
+ * @param {{pieces: Array}} layout
+ * @param {{modules: Array, externals?: Array}} netlist
+ */
+export function relabelNets(layout, netlist) {
+  const parent = new Map();
+  const find = (a) => { if (!parent.has(a)) parent.set(a, a); while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); } return a; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent.set(a, b); };
+  const termNet = new Map();
+  for (const m of netlist.modules ?? []) for (const [t, n] of Object.entries(m.terminals)) termNet.set(`${m.part}.${t.toLowerCase()}`, n);
+  const label = new Map(); // point → net
+  layout.pieces.forEach((pc) => {
+    if (pc.type === 'jumper') { union(`${pc.ends[0].x},${pc.ends[0].y}`, `${pc.ends[1].x},${pc.ends[1].y}`); return; }
+    if (pc.type === 'clip') return;
+    const g = placedGeometry(moduleById(pc.module), pc.x, pc.y, pc.rot);
+    if (pc.type === 'wire') { for (const s of g.snaps) union(`${g.snaps[0].x},${g.snaps[0].y}`, `${s.x},${s.y}`); return; }
+    for (const s of g.snaps) {
+      const n = termNet.get(`${pc.part}.${String(s.terminal).toLowerCase()}`);
+      if (n != null) label.set(`${s.x},${s.y}`, n);
+    }
+  });
+  const rootNet = new Map();
+  for (const [pt, n] of label) rootNet.set(find(pt), n);
+  const netAt = (x, y) => rootNet.get(find(`${x},${y}`));
+  return {
+    ...layout,
+    pieces: layout.pieces.map(pc => {
+      if (pc.type === 'wire') { const n = netAt(pc.x, pc.y); return n == null ? pc : { ...pc, net: n, nets: { w: n } }; }
+      if (pc.type === 'jumper') { const n = netAt(pc.ends[0].x, pc.ends[0].y); return n == null ? pc : { ...pc, net: n }; }
+      return pc;
+    }),
+  };
+}
+
+/**
+ * A plate stored with the circuit (built on the Plate view), if it still has
+ * exactly the circuit's nets; null otherwise (the converter's plate is shown
+ * then, and the view says why).
+ * @returns {{layout: object}|{layout: null, reason: string}}
+ */
+export function adoptPlate(plate, netlist) {
+  if (!plate?.pieces) return { layout: null, reason: 'no stored plate' };
+  const v = verifyLayout(plate, netlist);
+  if (!v.ok) return { layout: null, reason: explainMoveError(v.errors.find(e => /^(open|short):/.test(e)) ?? v.errors[0]) };
+  const layout = relabelNets({ ...plate, spacers: v.spacerPoints }, netlist);
+  return { layout: { ...layout, pieces: layout.pieces.map(pc => ({ ...pc, key: pieceKey(pc) })) } };
+}
+
+/** A layout as stored with the circuit: no derived fields. */
+export function storablePlate(layout) {
+  const { w, h, levels } = layout;
+  return { w, h, levels, pieces: layout.pieces.map(({ key, geom, cover, ...pc }) => pc) };
 }

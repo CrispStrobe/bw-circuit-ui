@@ -10,6 +10,12 @@
  * supply node. So their nets merge, and a battery module between them stands
  * in for the bench supply the posts implied.
  *
+ * Several circuits on one canvas: posts join only within ONE electrical
+ * circuit (an island: parts joined through their own terminals and nets,
+ * not through the posts). Each island gets its own holder for each post
+ * voltage and its own ground, so independent circuits stay separate islands
+ * on the plate (docs/STUDGRID.md, "Several circuits").
+ *
  * @module
  */
 
@@ -62,8 +68,6 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   const externals = [];
   const rejected = [];
   const ignored = [];
-  let gndNet = 0;
-  const supplyNets = new Map(); // volts → net
   const voltageChanges = [];    // supplies that run at a different voltage than asked
   const chains = {};            // circuit source → the holders it became, when more than one
 
@@ -88,18 +92,50 @@ export function extractStudNetlist(parts, nets, opts = {}) {
     return plan.packs.map((pk, i) => ({ part: ids[i], volts: pk.volts, name: pk.name }));
   };
 
+  // Islands: raw nets joined through every part's own terminals (not
+  // through the posts, which are global rails, nor breadboards or earth).
+  const islandParent = new Map();
+  const ifind = (a) => { if (!islandParent.has(a)) islandParent.set(a, a); while (islandParent.get(a) !== a) { islandParent.set(a, islandParent.get(islandParent.get(a))); a = islandParent.get(a); } return a; };
+  const iunion = (a, b) => { a = ifind(a); b = ifind(b); if (a !== b) islandParent.set(Math.max(a, b), Math.min(a, b)); };
+  for (const p of parts) {
+    if (IGNORED_KINDS.has(p.kind) || VIRTUAL_KINDS.has(p.kind) || p.kind === 'gnd' || p.kind === 'vcc') continue;
+    // Only connected terminals: an open pin joins nothing (and must not get
+    // a net here, or it would count as a plate-side lead).
+    const ts = (p.terminals ?? []).map(t => termNet.get(key(p.id, t))).filter(n => n != null);
+    for (let i = 1; i < ts.length; i++) iunion(ts[0], ts[i]);
+  }
+  const islandOrder = new Map(); // island root → 1, 2, … in part order
+  const islandNo = (raw) => {
+    const r = ifind(raw);
+    if (!islandOrder.has(r)) islandOrder.set(r, islandOrder.size + 1);
+    return islandOrder.get(r);
+  };
+  for (const p of parts) {
+    if (p.kind === 'gnd' || p.kind === 'vcc') continue;
+    for (const t of p.terminals ?? []) { const n = termNet.get(key(p.id, t)); if (n != null) islandNo(n); }
+  }
+  const gndNets = new Map();     // island → ground net
+  const islandSupply = new Map(); // island → Map(volts → net)
+  const postsOf = new Map();      // `${island}:${volts}` | `${island}:gnd` → post ids
+
   for (const p of parts) {
     if (IGNORED_KINDS.has(p.kind)) { ignored.push(p.id); continue; }
     const terms = p.terminals ?? [];
     if (p.kind === 'gnd') {
       const n = netOf(p.id, terms[0] ?? 'gnd');
-      gndNet ? union(gndNet, n) : (gndNet = n);
+      const isl = islandNo(n);
+      gndNets.has(isl) ? union(gndNets.get(isl), n) : gndNets.set(isl, n);
+      const k = `${isl}:gnd`; postsOf.set(k, [...(postsOf.get(k) ?? []), p.id]);
       continue;
     }
     if (p.kind === 'vcc') {
       const volts = Number(p.params?.volts ?? vcc);
       const n = netOf(p.id, terms[0] ?? 'vcc');
-      supplyNets.has(volts) ? union(supplyNets.get(volts), n) : supplyNets.set(volts, n);
+      const isl = islandNo(n);
+      if (!islandSupply.has(isl)) islandSupply.set(isl, new Map());
+      const byV = islandSupply.get(isl);
+      byV.has(volts) ? union(byV.get(volts), n) : byV.set(volts, n);
+      const k = `${isl}:${volts}`; postsOf.set(k, [...(postsOf.get(k) ?? []), p.id]);
       continue;
     }
     if (VIRTUAL_KINDS.has(p.kind)) continue; // earth: a node, no piece
@@ -135,17 +171,30 @@ export function extractStudNetlist(parts, nets, opts = {}) {
     });
   }
 
-  // Supply posts need a source: one battery per post voltage, to ground.
-  if (supplyNets.size > 0 && !gndNet) gndNet = fresh();
+  // Supply posts need a source: one battery per post voltage, to ground,
+  // in every island that has posts. A post with nothing on it (an island of
+  // posts alone) gets no holder.
   const supplies = [];
   const own = modules.length;
-  for (const [volts, net] of [...supplyNets].sort((a, b) => a[0] - b[0])) {
-    const id = `supply_${String(volts).replace('.', 'v')}`;
-    const plan = supplyPlan(volts, { wallPlug });
-    const packs = emitSupply(id, 'battery', `${plan.volts} V`, plan, net, gndNet);
-    supplies.push({ part: id, volts: plan.volts, requested: volts, name: plan.name, exact: plan.exact, packs });
-    if (!plan.exact) voltageChanges.push({ part: id, requested: volts, volts: plan.volts, name: plan.name });
+  const islandsWithParts = new Set();
+  for (const p of parts) {
+    if (p.kind === 'gnd' || p.kind === 'vcc' || IGNORED_KINDS.has(p.kind) || VIRTUAL_KINDS.has(p.kind)) continue;
+    for (const t of p.terminals ?? []) { const n = termNet.get(key(p.id, t)); if (n != null) islandsWithParts.add(islandNo(n)); }
   }
+  const postIslands = [...new Set([...islandSupply.keys()])].filter(i => islandsWithParts.has(i)).sort((a, b) => a - b);
+  postIslands.forEach((isl, nth) => {
+    if (!gndNets.has(isl)) gndNets.set(isl, fresh());
+    for (const [volts, net] of [...islandSupply.get(isl)].sort((a, b) => a[0] - b[0])) {
+      const id = `supply_${String(volts).replace('.', 'v')}${nth === 0 ? '' : `_i${nth + 1}`}`;
+      const plan = supplyPlan(volts, { wallPlug });
+      const packs = emitSupply(id, 'battery', `${plan.volts} V`, plan, net, gndNets.get(isl));
+      supplies.push({ part: id, volts: plan.volts, requested: volts, name: plan.name, exact: plan.exact, packs,
+        island: nth + 1, posts: postsOf.get(`${isl}:${volts}`) ?? [], grounds: postsOf.get(`${isl}:gnd`) ?? [] });
+      if (!plan.exact) voltageChanges.push({ part: id, requested: volts, volts: plan.volts, name: plan.name });
+    }
+  });
+  const supplyNets = new Map(); // net → volts, for names and the plate side
+  for (const isl of postIslands) for (const [v, n] of islandSupply.get(isl)) supplyNets.set(n, v);
   // the posts' supplies first: placement starts from a supply
   modules.unshift(...modules.splice(own));
 
@@ -158,8 +207,8 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   const offPlate = new Set([...rejected.map(r => r.part), ...ignored]);
   const plateSide = new Set();
   for (const [k, raw] of termNet) if (!offPlate.has(termPart.get(k))) plateSide.add(find(raw));
-  for (const s of supplyNets.values()) plateSide.add(find(s));
-  if (gndNet) plateSide.add(find(gndNet));
+  for (const n of supplyNets.keys()) plateSide.add(find(n));
+  for (const n of gndNets.values()) plateSide.add(find(n));
   // All off-plate parts share one breadboard, so a net needs ONE lead however
   // many of their pins it has: the others join it there with jumpers.
   const leadNets = new Map(); // net → [{part, kind, terminal}]
@@ -204,8 +253,8 @@ export function extractStudNetlist(parts, nets, opts = {}) {
   const names = new Map();
   for (const [raw, d] of dense) {
     let name = netName.get(raw) ?? null;
-    if (raw === find(gndNet)) name = 'GND';
-    for (const [v, n] of supplyNets) if (raw === find(n)) name = `+${v}V`;
+    for (const n of gndNets.values()) if (raw === find(n)) name = 'GND';
+    for (const [n, v] of supplyNets) if (raw === find(n)) name = `+${v}V`;
     names.set(d, name ?? `N${d}`);
   }
 
