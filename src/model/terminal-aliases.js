@@ -42,6 +42,12 @@ export const KIND_ALIASES = {
   breadboard_half: 'breadboard',
   breadboard_mini: 'breadboard',
   breadboard_psu: 'breadboard',
+  // Bare PDIP-28 ATmegas are the generic `mcu` kind with params.device (see
+  // atmega328p-dip.js); the engine registers no kind of either name. A host
+  // that names the chip as the kind (Brickwright's machine switch does) loads
+  // as mcu + device, through ALIAS_PARAM_DEFAULTS below.
+  atmega328p: 'mcu',
+  atmega168p: 'mcu',
 };
 
 /**
@@ -50,11 +56,13 @@ export const KIND_ALIASES = {
  * the board's 5 V through zero ohms. Only fills params the part did not set;
  * the numbers mirror bw-board's potato_battery / lemon_battery devices, which
  * are used instead whenever the engine has them (ENGINE_MODEL_WINS).
- * @type {Record<string, Record<string, number>>}
+ * @type {Record<string, Record<string, number|string>>}
  */
 export const ALIAS_PARAM_DEFAULTS = {
   potato_battery: { volts: 0.85, rInternal: 5000 },
   lemon_battery: { volts: 0.9, rInternal: 2000 },
+  atmega328p: { device: 'atmega328p' },
+  atmega168p: { device: 'atmega168p' },
 };
 
 /** @type {Record<string, Record<string, string>>} */

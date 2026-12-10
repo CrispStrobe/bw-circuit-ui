@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Circuit, resetIds } from '../src/model/circuit.js';
 import { buildSeatedFromDeclarations } from '../src/model/infer-seated.js';
+import { getMcuSidecar } from '../src/model/parts-registry.js';
+import { breadboardFootprintForPart } from '../src/model/carriers.js';
+import { atmega328pFootprint } from '../src/model/atmega328p-dip.js';
 
 test('OUTPUT ACTIVE LOW: derived board lights when the pin sinks', () => {
   resetIds();
@@ -65,6 +68,7 @@ test('derived build round-trips through save/load still conducting', () => {
 
 for (const [device, pins, supply, seated] of [
   ['atmega328p', ['D13', 'D12', 'D11'], 5, true],
+  ['atmega168p', ['D13', 'D12', 'D11'], 5, true],
   ['esp8266', ['GP2', 'GP4', 'GP5'], 3.3, false],
 ]) {
   test(`${device} connects named GPIOs through the correct supply and survives save and load`, () => {
@@ -98,6 +102,60 @@ for (const [device, pins, supply, seated] of [
       }
       for (const pin of pins) candidate.board.setPin(pin, 'pushpull', false);
       assert.ok(leds.every(part => Math.abs(candidate.board.branchCurrent(part.id, 'anode')) < 0.00005));
+    }
+  });
+}
+
+test('the ATmega168P is the 328P package with its own label and memory sizes', () => {
+  const p168 = getMcuSidecar('atmega168p'), p328 = getMcuSidecar('atmega328p');
+  assert.equal(p168.kind, 'atmega168p');
+  assert.deepEqual(p168.dip, { label: 'ATmega168P', subtitle: 'PDIP-28' });
+  assert.deepEqual(p168.memory, { flashBytes: 16384, sramBytes: 1024, eepromBytes: 512 });
+  assert.deepEqual(p328.memory, { flashBytes: 32768, sramBytes: 2048, eepromBytes: 1024 });
+  assert.deepEqual(p168.terminals, p328.terminals, 'same DIP-28 pins in the same places');
+  assert.equal(breadboardFootprintForPart({ kind: 'mcu', params: { device: 'atmega168p' } }, {}), atmega328pFootprint);
+  assert.notEqual(getMcuSidecar('atmega168p'), getMcuSidecar('mcu'), 'not the STC DIP-40 fallback');
+});
+
+// Brickwright's machine switch names the chip as the part KIND
+// (circuit-machine-switch.js: kind 'atmega168p', params {}, terminals = the
+// mapped pins plus vcc/gnd, wire ends as {part, terminal}). The engine
+// registers no such kind, so the load is mcu + params.device.
+for (const device of ['atmega168p', 'atmega328p']) {
+  test(`a host part of kind ${device} loads as mcu + device and drives its LED`, () => {
+    resetIds();
+    const data = {
+      vcc: 5,
+      parts: [
+        { id: 'chip', kind: device, x: 220, y: 170, params: {}, terminals: ['d13', 'vcc', 'gnd'] },
+        { id: 'r1', kind: 'resistor', x: 0, y: 0, params: { ohms: 220 } },
+        { id: 'led1', kind: 'led', x: 0, y: 0, params: {} },
+        { id: 'pwr', kind: 'vcc', x: 0, y: 0, params: {} },
+        { id: 'gnd', kind: 'gnd', x: 0, y: 0, params: {} },
+      ],
+      wires: [
+        { from: 'pwr', fromTerminal: 'vcc', to: { part: 'chip', terminal: 'vcc' } },
+        { from: 'gnd', fromTerminal: 'gnd', to: { part: 'chip', terminal: 'gnd' } },
+        { from: { part: 'chip', terminal: 'd13' }, to: 'r1', toTerminal: 'a' },
+        { from: 'r1', fromTerminal: 'b', to: 'led1', toTerminal: 'anode' },
+        { from: 'led1', fromTerminal: 'cathode', to: 'gnd', toTerminal: 'gnd' },
+      ],
+    };
+    const loaded = Circuit.fromJSON(data);
+    const reloaded = Circuit.fromJSON(JSON.parse(JSON.stringify(loaded.toJSON())));
+    for (const circuit of [loaded, reloaded]) {
+      assert.equal(circuit.netlistError, null);
+      const chip = circuit.parts.find(part => part.id === 'chip');
+      assert.equal(chip.kind, 'mcu');
+      assert.equal(chip.params.device, device);
+      assert.deepEqual(chip.terminals, ['d13', 'vcc', 'gnd']);
+      assert.equal(circuit.wires.length, 5, 'every wire to the chip survives');
+      assert.ok(circuit.resolvedNets.some(net => net.terminals.some(end => end.part === 'chip' && end.terminal === 'd13')
+        && net.terminals.some(end => end.part === 'r1')), 'd13 reaches the resistor');
+      circuit.board.setPin('D13', 'pushpull', true);
+      assert.ok(Math.abs(circuit.board.branchCurrent('led1', 'anode')) > 0.001, 'D13 high lights the LED');
+      circuit.board.setPin('D13', 'pushpull', false);
+      assert.ok(Math.abs(circuit.board.branchCurrent('led1', 'anode')) < 0.00005, 'D13 low leaves it dark');
     }
   });
 }
