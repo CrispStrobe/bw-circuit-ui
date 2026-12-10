@@ -291,7 +291,7 @@ function terminalOffsetsForPart(part) {
       // physical pin sits where the package puts it. Fallback: the old
       // declared-pins-only single-column layout.
       const device = String(part.params?.device || '').toLowerCase();
-      const sc = device === 'atmega328p' || device === 'esp8266'
+      const sc = device === 'atmega328p' || device === 'atmega168p' || device === 'esp8266'
         ? getMcuSidecar(device) : getSidecar('mcu');
       if (sc && sc.terminals && sc.terminals.length > 2) {
         // The source sidecar uses a generous 200×260 art coordinate space;

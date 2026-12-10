@@ -1477,6 +1477,7 @@ export class Circuit {
     const savedKinds = new Map(data.parts.map(p => [p.id, p.kind]));
     c.parts = data.parts.map(p => {
       const kind = resolveLoadedKind(p.kind);
+      const params = withAliasDefaults(p, kind);
       return {
         ...p,
         kind,
@@ -1487,9 +1488,11 @@ export class Circuit {
         // over parts and a missing object took the whole app down).
         // Guarantee the object here, at the one choke point every load
         // shares, so no downstream reader needs to re-learn this.
-        params: withAliasDefaults(p, kind),
+        params,
         rotation: p.rotation ?? 0,
-        terminals: migrateTerminals(kind, p.terminals, p.params || {}),
+        // The alias defaults count here too: an `atmega168p` loaded as `mcu`
+        // needs its device to name the DIP-28 pins, not the STC DIP-40's.
+        terminals: migrateTerminals(kind, p.terminals, params),
       };
     });
     // An unresolved imported scalar must remain analysis-blocking even when a
@@ -1883,7 +1886,7 @@ export function terminalsForKind(kind, params) {
       // not only the declared ones - you wire to a real DIP-40, and the
       // declarations light up the pins the program drives. Falls back to
       // the declared list when no sidecar is registered (node tools).
-      const sc = ['atmega328p', 'esp8266'].includes(String(params?.device).toLowerCase())
+      const sc = ['atmega328p', 'atmega168p', 'esp8266'].includes(String(params?.device).toLowerCase())
         ? getMcuSidecar(params.device) : getSidecar('mcu');
       const declared = Array.isArray(params?.pins) ? params.pins : ['P1.0'];
       if (sc && sc.terminals && sc.terminals.length > 2) {

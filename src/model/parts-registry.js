@@ -27,7 +27,7 @@
  * @property {*} variants
  */
 
-import { atmega328pDip } from './atmega328p-dip.js';
+import { atmegaDip28 } from './atmega328p-dip.js';
 
 /** @type {Map<string, PartSidecar>} */
 const _cache = new Map();
@@ -102,7 +102,8 @@ export function getSidecar(kind) {
 /** The generic MCU kind also carries a selected device identity. */
 export function getMcuSidecar(device) {
   const key = String(device || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (key === 'atmega328p') return getSidecar(key) || atmega328pDip;
+  const atmega = atmegaDip28(key);
+  if (atmega) return getSidecar(key) || atmega;
   // The simulator exposes the ESP8266 GPIOs through a pin interface.
   // It is not the STC PDIP-40 fallback or a particular product's breakout.
   if (key === 'esp8266') return getSidecar(key) || esp8266Interface;
