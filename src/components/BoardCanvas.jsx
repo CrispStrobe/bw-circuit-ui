@@ -551,7 +551,7 @@ function fmtV(v) {
 // Standard 4×4 keypad key labels, row-major (key 0 = '1', key 15 = 'D').
 const KEYPAD_LABELS = ['1','2','3','A','4','5','6','B','7','8','9','C','*','0','#','D'];
 
-function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, parts, selectedParts, onSelectPart, onPartBodyClick, deviceStates, simulate, onKeypadKey, onSetPartParam, videoFn, supplyVolts = 5 }) {
+function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, parts, selectedParts, onSelectPart, onPartBodyClick, deviceStates, simulate, onKeypadKey, onSetPartParam, videoFn, board, supplyVolts = 5 }) {
   // Part art loads lazily (part-art-loader.js): request it for the art-face
   // kinds on the canvas, and draw again when a file arrives.
   const [, setArtLoads] = useState(0);
@@ -915,6 +915,8 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         const WokwiFace = kind === 'arduino_uno' ? WokwiArduinoUno
           : kind === 'arduino_nano' ? WokwiArduinoNano
           : kind === 'arduino_mega' ? WokwiArduinoMega : null;
+        const ledPin = simulate && WokwiFace && board?.getPinState?.('d13');
+        const led13 = Boolean(ledPin?.mode === 'pushpull' && ledPin.driveHigh);
         const faceTransform = (rot || flip)
           ? `translate(${x} ${y}) rotate(${rot}) scale(${flip ? -1 : 1} 1) translate(${-x} ${-y})`
           : undefined;
@@ -948,7 +950,7 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
                   width: geometry.nativeW, height: geometry.nativeH,
                   zoom: geometry.wokwiScale,
                 }}>
-                  <WokwiFace style={{display: 'block'}} />
+                  <WokwiFace led13={led13} style={{display: 'block'}} />
                 </div>
               </foreignObject>
             ) : null}
@@ -5874,6 +5876,7 @@ export function BoardCanvas({
           <SvgParts parts={parts} cpxState={cpxState} onCpxInput={onCpxInput} selectedParts={selectedParts} onSelectPart={onSelectPart} onPartBodyClick={handlePartBodyClick}
             esp32S040PartId={esp32S040PartId} onEsp32S040Input={onEsp32S040Input}
             supplyVolts={supplyVolts}
+            board={engineBoard || circuit?.board}
             deviceStates={(() => {
               // Device faces follow the ACTIVE board — during a debug run
               // that is the runner's board, and reading circuit.board here

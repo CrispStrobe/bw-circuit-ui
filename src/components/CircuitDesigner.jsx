@@ -118,7 +118,7 @@ function snapToGrid(v) {
  */
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange, getPrecomputedPlate = null }) {
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
@@ -346,6 +346,13 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     setPartsOpen(!embedded);
     setRightOpen(debuggerOnRef.current);
   }, [embedded]);
+  // The host can present a newly loaded example with the canvas unobstructed.
+  // A token scopes this to the handoff so the user can reopen either rail.
+  useEffect(() => {
+    if (canvasFocusToken == null) return;
+    setSelectorsOpen(false);
+    if (!debuggerOnRef.current) setRightOpen(false);
+  }, [canvasFocusToken]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
   });

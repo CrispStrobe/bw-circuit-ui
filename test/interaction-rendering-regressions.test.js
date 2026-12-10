@@ -244,7 +244,7 @@ test('generated Nano and Pico benches use one canonical supply and ground feed',
   assert.match(seatGeneratorSource, /arduino_nano: \{ vcc: '5v', gnd: 'gnd' \}/);
   assert.match(seatGeneratorSource, /pi_pico: \{ vcc: 'vbus', gnd: 'gnd_1' \}/);
   assert.match(seatGeneratorSource, /if \(devPower && t !== \(isTop \? devPower\.vcc : devPower\.gnd\)\) continue/);
-  assert.match(seatGeneratorSource, /if \(ep\.part !== dev\.id \|\| !physical\.has\(ep\.terminal\)/,
+  assert.match(seatGeneratorSource, /const terminal = canonical\(ep\.terminal\);\s+if \(!terminal\) continue;\s+keptWires\[i\] = withEndpointTerminal/,
     'floating development boards advertise every wired signal endpoint');
   assert.match(seatGeneratorSource, /Math\.max\(leadWidthOf\(fp\), Math\.ceil\(footprintOf\(part\)\.w \/ 14\)\)/,
     'generated benches reserve the rendered body width, not only lead span');

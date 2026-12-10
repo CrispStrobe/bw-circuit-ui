@@ -4,6 +4,8 @@ import './_setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoSeatCircuit } from '../src/model/seat-circuit.js';
+import { Circuit } from '../src/model/circuit.js';
+import { wireEndpoint } from '../src/model/wire-endpoints.js';
 
 const part = (id, kind, params = {}) => ({ id, kind, params, x: 0, y: 0 });
 const wire = (from, fromTerminal, to, toTerminal) => ({ from, fromTerminal, to, toTerminal });
@@ -35,4 +37,33 @@ test('flat parts follow the wiring, so every part-to-part jumper is a short hop'
     const hops = circuit.holeWires.filter(j => /^[a-j]\d+$/.test(j.a) && /^[a-j]\d+$/.test(j.b));
     assert.equal(hops.length, 4);
     for (const j of hops) assert.ok(Math.abs(col(j.a) - col(j.b)) <= 2, `${j.a} → ${j.b}`);
+});
+
+test('reseating retains mixed-case header wires when the board omits its terminal list', () => {
+    const data = {
+        vcc: 5,
+        parts: [part('mega', 'arduino_mega'), part('gnd', 'gnd'),
+            part('led', 'led'), part('r', 'resistor', {ohms: 220})],
+        wires: [
+            wire('mega', 'D13', 'led', 'anode'),
+            wire('led', 'cathode', 'r', 'a'),
+            wire('r', 'b', 'gnd', 'gnd'),
+            {from: {part: 'gnd', terminal: 'gnd'}, to: {part: 'mega', terminal: 'GND2'}}
+        ]
+    };
+    const first = autoSeatCircuit(data).circuit;
+    const reseated = autoSeatCircuit(first, {reseat: true}).circuit;
+    for (const saved of [first, reseated]) {
+        const ends = saved.wires.flatMap(w => ['from', 'to'].map(side => wireEndpoint(w, side)))
+            .filter(end => end?.part === 'mega');
+        assert.deepEqual(ends.map(end => end.terminal).sort(), ['d13', 'gnd2']);
+        const model = Circuit.fromJSON(saved);
+        assert.ok(!model.netlistError, model.netlistError);
+        model.setPower(true);
+        for (const high of [false, true, false]) {
+            model.setPin('d13', 'pushpull', high);
+            model.advanceTo(model.board.timeNs + 10_000_000n);
+            assert.equal(model.board.ledBrightnessNow('led') > 0.02, high);
+        }
+    }
 });
