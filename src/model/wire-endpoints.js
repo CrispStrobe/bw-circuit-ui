@@ -91,3 +91,24 @@ export function flatWire(wire) {
 export function isLegacyFlatWire(wire) {
   return typeof wire?.from === 'string' || typeof wire?.to === 'string';
 }
+
+/**
+ * A copy of `wire` whose part endpoint on `side` names `terminal`, written in
+ * the dialect the wire already uses. The one writer beside the readers, so a
+ * generator that canonicalizes a terminal spelling (seat-circuit's floating
+ * board pass: `D13` -> the sidecar's `d13`) cannot rewrite one dialect and
+ * silently skip the other. Board-hole and malformed endpoints are returned
+ * unchanged.
+ *
+ * @param {object} wire
+ * @param {'from' | 'to'} side
+ * @param {string} terminal
+ * @returns {object}
+ */
+export function withEndpointTerminal(wire, side, terminal) {
+  const ep = wireEndpoint(wire, side);
+  if (!ep || isBoardEndpoint(ep)) return wire;
+  return typeof wire[side] === 'string'
+    ? { ...wire, [`${side}Terminal`]: terminal }
+    : { ...wire, [side]: { ...wire[side], terminal } };
+}
