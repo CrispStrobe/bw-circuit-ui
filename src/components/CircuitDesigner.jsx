@@ -1916,6 +1916,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onKeypadKey={handleKeypadKey}
           onSetPartParam={handleSetPartParam}
           statusText={statusText}
+          statusAlert={mode === 'simulate' && simClockError ? `${t('simStopped', lang)} ${simClockError}` : null}
           placingProbe={placingProbe}
           placing={placingPart}
           onPlacingDone={() => setPlacingPart(null)}
@@ -2486,7 +2487,11 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               </details>
             </div>
             {simStepping && <div role="status">{t('simAdvancingTick', lang)}</div>}
-            {simClockError && <div role="alert">{t('simStopped', lang)} {simClockError}</div>}
+            {/* Where BoardCanvas is mounted (Realistic and Plate views) it renders
+                this alert under its toolbar, always visible; here only for the
+                schematic and board views. */}
+            {simClockError && (showSchematic || showBoard) &&
+              <div role="alert">{t('simStopped', lang)} {simClockError}</div>}
           </section>
         )}
         <div style={{ display: 'flex', flex: '0 0 auto', gap: 4, width: 280 }}>
