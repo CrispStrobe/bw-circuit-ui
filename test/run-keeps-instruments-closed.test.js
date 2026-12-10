@@ -59,3 +59,30 @@ test('a narrow toolbar shows the panel and view groups as dropdowns', () => {
   const menu = readFileSync(new URL('../src/components/CircuitMenu.jsx', import.meta.url), 'utf8');
   assert.match(menu, /data-toolbar-more-menu=\{trigger \? undefined : ''\}/, 'only the ⋯ menu is the more-menu');
 });
+
+test('a simulation error stays visible while the instruments are collapsed', () => {
+  // The Instruments column starts collapsed, so the reason a simulation
+  // stopped must not live only there: the canvas shows it under its toolbar.
+  const prop = /statusAlert=\{(mode === 'simulate' && simClockError \? [^\n]*? : null)\}\n/.exec(src);
+  assert.ok(prop, 'CircuitDesigner passes the error to BoardCanvas');
+  const strings = { simStopped: 'Simulation stopped:' };
+  const read = (mode, simClockError) => new Function('mode', 'simClockError', 't', 'lang', `return ${prop[1]};`)(
+    mode, simClockError, key => strings[key], 'en');
+  assert.equal(read('simulate', 'transient-solve-not-converged at t = 19.9 us'),
+    'Simulation stopped: transient-solve-not-converged at t = 19.9 us');
+  assert.equal(read('simulate', null), null);
+  assert.equal(read('build', 'stale'), null, 'Build shows no stale simulation error');
+
+  const canvas = readFileSync(new URL('../src/components/BoardCanvas.jsx', import.meta.url), 'utf8');
+  assert.match(canvas, /^  statusAlert,$/m, 'BoardCanvas takes the prop');
+  const alertAt = canvas.indexOf('<div role="alert" data-circuit-status-alert');
+  assert.ok(alertAt > 0, 'BoardCanvas renders it as an alert');
+  assert.ok(alertAt > canvas.indexOf('<span data-circuit-status'), 'after the status line');
+  assert.ok(alertAt < canvas.indexOf('data-canvas\n'), 'above the canvas, outside the toolbar row');
+  assert.match(canvas.slice(alertAt - 60, alertAt), /\{statusAlert \? \(\s*$/, 'rendered only when there is one');
+
+  // With the canvas showing, the Instruments copy would announce twice.
+  const start = src.indexOf('<section data-simulation-controls');
+  const controls = src.slice(start, src.indexOf('{showScope ?', start));
+  assert.match(controls, /\{simClockError && \(showSchematic \|\| showBoard\) &&\s*<div role="alert">/);
+});

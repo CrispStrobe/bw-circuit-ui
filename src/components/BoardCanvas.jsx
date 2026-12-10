@@ -4080,6 +4080,9 @@ export function BoardCanvas({
   onControlChange, onButtonDown, onButtonUp, onKeypadKey, onSetPartParam,
   mode, onModeChange, powered, onPowerToggle,
   statusText,
+  // A message that must stay visible whatever panel is collapsed (a stopped
+  // simulation's error). Rendered under the toolbar, beside statusText.
+  statusAlert,
   placingProbe, onTerminalClickForProbe,
   surface = null, onDuplicatePart, onRotatePart, onFlipPart, onBindPhysicalPackage, onSetCarrier, onDropPart, onUpdateParams, onSaveHistory, onCopy, onPaste, onUpdateWire, onNudgePart, onNudgeSeated, onUndo, onRedo, onSelectAll, warnings, annotations, cubeScans, activePartIds,
   circuit, engineBoard, videoFn, fitToken, sevenSegments, sevenSeg3,
@@ -5494,6 +5497,20 @@ export function BoardCanvas({
           </div>
         </CircuitMenuPopup>
       </div>
+
+      {/* The status line above only says STOPPED; the reason lives here. The
+          Instruments column starts collapsed (owner, 2026-12-08), so an error
+          shown only there was invisible. */}
+      {statusAlert ? (
+        <div role="alert" data-circuit-status-alert style={{
+          flex: '0 0 auto', margin: '0 0 8px', padding: '4px 8px', boxSizing: 'border-box', width: '100%',
+          fontFamily: 'monospace', fontSize: '11px', fontWeight: 600, lineHeight: 1.4,
+          color: theme === 'light' ? '#991b1b' : '#fecaca',
+          background: theme === 'light' ? '#fef2f2' : '#450a0a',
+          border: `1px solid ${theme === 'light' ? '#fca5a5' : '#b91c1c'}`, borderRadius: '4px',
+          overflowWrap: 'anywhere',
+        }}>{statusAlert}</div>
+      ) : null}
 
       {/* Another view's surface under this same toolbar (the Plate view):
           the toolbar, its ⋯ menu, the keyboard shortcuts and the published
