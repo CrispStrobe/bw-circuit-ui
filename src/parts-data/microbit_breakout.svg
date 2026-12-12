@@ -1,91 +1,92 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
-  <!-- micro:bit with breakout board — bench-style top view -->
-  <!-- The breakout board exposes edge connector pins to breadboard-friendly headers -->
-
-  <!-- Breakout board PCB -->
-  <rect x="4" y="30" width="152" height="70" rx="3" fill="#1a5c1a" stroke="#0d3d0d" stroke-width="0.8"/>
-
-  <!-- micro:bit sitting in the slot (top portion visible) -->
-  <path d="M30 6 L130 6 L134 10 L134 38 L128 44 L32 44 L26 38 L26 10 Z" fill="#222" stroke="#333" stroke-width="0.8"/>
-
-  <!-- 5x5 LED matrix on micro:bit -->
-  <g fill="#ff2020" opacity="0.3">
-    <circle cx="64" cy="16" r="1.5"/><circle cx="70" cy="16" r="1.5"/><circle cx="76" cy="16" r="1.5"/><circle cx="82" cy="16" r="1.5"/><circle cx="88" cy="16" r="1.5"/>
-    <circle cx="64" cy="22" r="1.5"/><circle cx="70" cy="22" r="1.5"/><circle cx="76" cy="22" r="1.5"/><circle cx="82" cy="22" r="1.5"/><circle cx="88" cy="22" r="1.5"/>
-    <circle cx="64" cy="28" r="1.5"/><circle cx="70" cy="28" r="1.5"/><circle cx="76" cy="28" r="1.5"/><circle cx="82" cy="28" r="1.5"/><circle cx="88" cy="28" r="1.5"/>
-    <circle cx="64" cy="34" r="1.5"/><circle cx="70" cy="34" r="1.5"/><circle cx="76" cy="34" r="1.5"/><circle cx="82" cy="34" r="1.5"/><circle cx="88" cy="34" r="1.5"/>
-    <circle cx="64" cy="40" r="1.5"/><circle cx="70" cy="40" r="1.5"/><circle cx="76" cy="40" r="1.5"/><circle cx="82" cy="40" r="1.5"/><circle cx="88" cy="40" r="1.5"/>
+  <rect x="4" y="31" width="152" height="68" rx="4" fill="#195449" stroke="#103b35" stroke-width=".8"/>
+  <path d="M23 95H137M21 91H139" fill="none" stroke="#317165" stroke-width=".55"/>
+  <g fill="#16342f" stroke="#c1b992" stroke-width="1">
+    <circle cx="13" cy="40" r="2.8"/>
+    <circle cx="147" cy="40" r="2.8"/>
   </g>
-  <!-- Heart pattern lit LEDs -->
-  <g fill="#ff2020" opacity="0.8">
-    <circle cx="70" cy="16" r="1.5"/><circle cx="82" cy="16" r="1.5"/>
-    <circle cx="64" cy="22" r="1.5"/><circle cx="76" cy="22" r="1.5"/><circle cx="88" cy="22" r="1.5"/>
-    <circle cx="64" cy="28" r="1.5"/><circle cx="88" cy="28" r="1.5"/>
-    <circle cx="70" cy="34" r="1.5"/><circle cx="82" cy="34" r="1.5"/>
-    <circle cx="76" cy="40" r="1.5"/>
+  <!-- The two headers follow the breakout sidecar. -->
+  <g fill="#24292a" stroke="#3b4943" stroke-width=".5">
+    <rect x="5" y="60" width="13.5" height="38.5" rx="1.5"/>
+    <rect x="141.5" y="60" width="13.5" height="38.5" rx="1.5"/>
   </g>
-
-  <!-- Button A -->
-  <circle cx="40" cy="24" r="4" fill="#333" stroke="#555" stroke-width="0.5"/>
-  <circle cx="40" cy="24" r="2.5" fill="#444"/>
-  <text x="40" y="34" text-anchor="middle" font-family="monospace" font-size="3" fill="#888">A</text>
-  <!-- Button B -->
-  <circle cx="112" cy="24" r="4" fill="#333" stroke="#555" stroke-width="0.5"/>
-  <circle cx="112" cy="24" r="2.5" fill="#444"/>
-  <text x="112" y="34" text-anchor="middle" font-family="monospace" font-size="3" fill="#888">B</text>
-
-  <!-- USB connector on micro:bit -->
-  <rect x="70" y="4" width="12" height="4" rx="1" fill="#c0c0c0" stroke="#999" stroke-width="0.3"/>
-
-  <!-- Edge connector slot on breakout board -->
-  <rect x="28" y="42" width="104" height="6" rx="1" fill="#333" stroke="#555" stroke-width="0.5"/>
-
-  <!-- Breakout board label -->
-  <text x="80" y="58" text-anchor="middle" font-family="monospace" font-size="4" fill="#aaffaa" font-weight="bold">BREAKOUT</text>
-
-  <!-- Left-side pin headers (P0-P7, 3V, GND) -->
-  <g font-family="monospace" font-size="3" fill="#ccc" text-anchor="end">
-    <text x="18" y="66">P0</text>
-    <text x="18" y="74">P1</text>
-    <text x="18" y="82">P2</text>
-    <text x="18" y="90">3V</text>
-    <text x="18" y="98">GND</text>
+  <g fill="none" stroke-width="1.4">
+    <path d="M4 64H14M4 72H14M4 80H14M146 64H156M146 72H156M146 80H156" stroke="#c6ced1"/>
+    <path d="M4 88H14M146 88H156" stroke="#dd9c47"/>
+    <path d="M4 96H14M146 96H156" stroke="#b09b78"/>
   </g>
-  <!-- Left terminal pads -->
-  <circle cx="10" cy="64" r="2" fill="#c0c0c0"/>
-  <circle cx="10" cy="72" r="2" fill="#c0c0c0"/>
-  <circle cx="10" cy="80" r="2" fill="#c0c0c0"/>
-  <circle cx="10" cy="88" r="2" fill="#ff8800"/>
-  <circle cx="10" cy="96" r="2" fill="#666"/>
-  <!-- Left pin leads -->
-  <g stroke="#c0c0c0" stroke-width="1">
-    <line x1="4" y1="64" x2="10" y2="64"/>
-    <line x1="4" y1="72" x2="10" y2="72"/>
-    <line x1="4" y1="80" x2="10" y2="80"/>
-    <line x1="4" y1="88" x2="10" y2="88"/>
-    <line x1="4" y1="96" x2="10" y2="96"/>
+  <g fill="#eee" font-family="monospace" font-size="4.8" font-weight="700">
+    <text x="21" y="65.5">P0</text>
+    <text x="21" y="73.5">P1</text>
+    <text x="21" y="81.5">P2</text>
+    <text x="21" y="89.5">3V</text>
+    <text x="21" y="97.5">GND</text>
+    <g text-anchor="end">
+      <text x="139" y="65.5">P8</text>
+      <text x="139" y="73.5">P12</text>
+      <text x="139" y="81.5">P16</text>
+      <text x="139" y="89.5">3V</text>
+      <text x="139" y="97.5">GND</text>
+    </g>
   </g>
-
-  <!-- Right-side pin headers (P8-P16, additional) -->
-  <g font-family="monospace" font-size="3" fill="#ccc" text-anchor="start">
-    <text x="142" y="66">P8</text>
-    <text x="142" y="74">P12</text>
-    <text x="142" y="82">P16</text>
-    <text x="142" y="90">3V</text>
-    <text x="142" y="98">GND</text>
+  <rect x="34" y="64" width="92" height="8" rx="1.5" fill="#292c2e" stroke="#111516" stroke-width=".8"/>
+  <path d="M38 66H122" stroke="#646970" stroke-width=".65"/>
+  <text x="80" y="84" text-anchor="middle" fill="#ceeadf" font-family="sans-serif" font-size="6" font-weight="700">EDGE CONNECTOR</text>
+  <g transform="translate(21 0) scale(1.16 1.18)">
+    <!-- The board face is original vector art. Keep the terminal centres in the sidecar. -->
+    <path d="M5 8Q5 4 9 4H94Q98 4 98 8V48Q98 51 94 51H9Q5 51 5 48Z"
+          fill="#202327" stroke="#424850" stroke-width="1"/>
+    <path d="M8 11V8Q8 7 11 7H92Q95 7 95 9V11" fill="none" stroke="#343a40"/>
+    <path d="M43 5V2Q43 1 44 1H59Q60 1 60 2V5Z" fill="#c4ccd4" stroke="#84929d" stroke-width=".6"/>
+    <rect x="46" y="2" width="11" height="1" rx=".5" fill="#626f7b"/>
+    <!-- Touch pad and silkscreen -->
+    <path d="M48 9h6l2 2-2 2h-6l-2-2z" fill="#d9b056"/>
+    <text x="51" y="45" text-anchor="middle" fill="#eeeff0" font-family="sans-serif" font-size="5" font-weight="700">micro:bit</text>
+    <!-- A and B tactile switches -->
+    <g fill="#aeb6bf" stroke="#66717b" stroke-width=".55">
+      <rect x="12" y="21" width="17" height="14" rx="1.8"/>
+      <rect x="73" y="21" width="17" height="14" rx="1.8"/>
+    </g>
+    <g fill="#25292d" stroke="#4e575e" stroke-width=".75">
+      <circle cx="20.5" cy="28" r="4.3"/>
+      <circle cx="81.5" cy="28" r="4.3"/>
+    </g>
+    <g fill="#eee" font-family="monospace" font-size="4" text-anchor="middle">
+      <text x="20.5" y="40">A</text>
+      <text x="81.5" y="40">B</text>
+    </g>
+    <!-- The matrix is unlit in the part artwork. -->
+    <g fill="#3b2630" stroke="#78414c" stroke-width=".3">
+      <path d="M36 16h3v3h-3z M42 16h3v3h-3z M48 16h3v3h-3z M54 16h3v3h-3z M60 16h3v3h-3z"/>
+      <path d="M36 21h3v3h-3z M42 21h3v3h-3z M48 21h3v3h-3z M54 21h3v3h-3z M60 21h3v3h-3z"/>
+      <path d="M36 26h3v3h-3z M42 26h3v3h-3z M48 26h3v3h-3z M54 26h3v3h-3z M60 26h3v3h-3z"/>
+      <path d="M36 31h3v3h-3z M42 31h3v3h-3z M48 31h3v3h-3z M54 31h3v3h-3z M60 31h3v3h-3z"/>
+      <path d="M36 36h3v3h-3z M42 36h3v3h-3z M48 36h3v3h-3z M54 36h3v3h-3z M60 36h3v3h-3z"/>
+    </g>
+    <path d="M8 47H94" fill="none" stroke="#bc944a" stroke-width=".6" stroke-dasharray="1.2 1.4"/>
+    <g fill="#dcb358" stroke="#967033" stroke-width=".55">
+      <rect x="13" y="48" width="12" height="7.5" rx="1.4"/>
+      <rect x="29" y="48" width="12" height="7.5" rx="1.4"/>
+      <rect x="45" y="48" width="12" height="7.5" rx="1.4"/>
+      <rect x="61" y="48" width="12" height="7.5" rx="1.4"/>
+      <rect x="77" y="48" width="12" height="7.5" rx="1.4"/>
+    </g>
+    <g fill="#242019" font-family="monospace" font-size="3.8" font-weight="700" text-anchor="middle">
+      <text x="19" y="53.9">0</text>
+      <text x="35" y="53.9">1</text>
+      <text x="51" y="53.9">2</text>
+      <text x="67" y="53.9">3V</text>
+      <text x="83" y="53.9">GND</text>
+    </g>
   </g>
-  <!-- Right terminal pads -->
-  <circle cx="150" cy="64" r="2" fill="#c0c0c0"/>
-  <circle cx="150" cy="72" r="2" fill="#c0c0c0"/>
-  <circle cx="150" cy="80" r="2" fill="#c0c0c0"/>
-  <circle cx="150" cy="88" r="2" fill="#ff8800"/>
-  <circle cx="150" cy="96" r="2" fill="#666"/>
-  <!-- Right pin leads -->
-  <g stroke="#c0c0c0" stroke-width="1">
-    <line x1="150" y1="64" x2="156" y2="64"/>
-    <line x1="150" y1="72" x2="156" y2="72"/>
-    <line x1="150" y1="80" x2="156" y2="80"/>
-    <line x1="150" y1="88" x2="156" y2="88"/>
-    <line x1="150" y1="96" x2="156" y2="96"/>
-  </g>
+  <circle cx="4" cy="64" r="1" fill="#c6ced1"/>
+  <circle cx="4" cy="72" r="1" fill="#c6ced1"/>
+  <circle cx="4" cy="80" r="1" fill="#c6ced1"/>
+  <circle cx="4" cy="88" r="1" fill="#dd9c47"/>
+  <circle cx="4" cy="96" r="1" fill="#b09b78"/>
+  <circle cx="156" cy="64" r="1" fill="#c6ced1"/>
+  <circle cx="156" cy="72" r="1" fill="#c6ced1"/>
+  <circle cx="156" cy="80" r="1" fill="#c6ced1"/>
+  <circle cx="156" cy="88" r="1" fill="#dd9c47"/>
+  <circle cx="156" cy="96" r="1" fill="#b09b78"/>
 </svg>
