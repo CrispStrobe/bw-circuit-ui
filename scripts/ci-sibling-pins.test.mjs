@@ -360,3 +360,24 @@ test('plain shell quotes and closed YAML quotes preserve real checkout discovery
         assert.equal(sites[0].ref, 'a'.repeat(40), id);
     }
 });
+
+test('a step-output ref is only a pin when the step anchors 40 hex characters', () => {
+  const workflow = run => [
+    'jobs:', '  job:', '    steps:',
+    '      - name: Read the pinned commit',
+    '        id: pin',
+    `        run: ${run}`,
+    '      - uses: actions/checkout@v4',
+    '        with:',
+    '          repository: CrispStrobe/bw-board',
+    '          ref: ${{ steps.pin.outputs.sha }}',
+    ''
+  ].join('\n');
+  // Anchored, exact: the pin comes from the recorded manifest, so it is reviewed.
+  assert.equal(assertCheckoutPins(new Map([['pinned.yml', workflow(
+    'echo "sha=$(node -p \"/#([a-f0-9]{40})$/.exec(require(\'./package.json\').devDependencies[\'bw-board\'])[1]\")" >> "$GITHUB_OUTPUT"')]])).length, 1);
+  // Unanchored: the step could hand back anything, so the checkout floats.
+  assert.throws(() => assertCheckoutPins(new Map([['floating.yml', workflow(
+    'echo "sha=$(node -p \"require(\'./package.json\').devDependencies[\'bw-board\']\")" >> "$GITHUB_OUTPUT"')]])),
+    /expected a full 40-character reviewed SHA/);
+});

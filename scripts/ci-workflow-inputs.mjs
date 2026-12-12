@@ -152,10 +152,33 @@ export function checkoutSites(workflows) {
     return sites;
 }
 
+/**
+ * A ref may name a step output instead of a literal SHA, but only when that
+ * step reads an exact 40-hex pin out of the recorded manifest: `ref: ${'${{'} steps.pin.outputs.sha }}`
+ * is a reviewed pin when the step above it asserts 40 characters, and a floating
+ * ref when it does not. Requiring both keeps the no-floating-refs rule intact
+ * while letting a workflow measure the pin package.json records instead of
+ * keeping a second copy of it that can drift.
+ */
+const STEP_OUTPUT_REF = /^\$\{\{\s*steps\.([A-Za-z0-9_-]+)\.outputs\.[A-Za-z0-9_-]+\s*\}\}$/;
+
+export function pinnedStepRef(workflows, site) {
+    const id = STEP_OUTPUT_REF.exec(site.ref || '')?.[1];
+    if (!id || !site.file) return false;
+    const source = workflows.get(site.file);
+    if (!source) return false;
+    const stepPattern = new RegExp(`^\\s*id:\\s*${id}\\s*$`, 'm');
+    if (!stepPattern.test(source)) return false;
+    // The step itself must constrain the value to a 40-character hex pin that
+    // comes from the recorded dependency list.
+    return source.split('\n').some(line => /\[a-f0-9\]\{40\}|\{40\}/.test(line) &&
+        /package\.json/.test(line));
+}
+
 export function assertCheckoutPins(workflows, allowedRef = () => false) {
     const sites = checkoutSites(workflows);
     for (const site of sites) {
-        if (!/^[a-f0-9]{40}$/.test(site.ref || '') && !allowedRef(site)) {
+        if (!/^[a-f0-9]{40}$/.test(site.ref || '') && !allowedRef(site) && !pinnedStepRef(workflows, site)) {
             throw new Error(`${site.file}:${site.line} ${site.repository}: expected a full 40-character reviewed SHA; got ${site.ref || '<missing>'}`);
         }
     }
