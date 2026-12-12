@@ -9,3 +9,6 @@ dist/
 
 # Agent working notes: local context, not documentation.
 CLAUDE.md
+
+# Gate artefacts (verify:*:browser screenshots and JSON)
+test-results/
