@@ -21,7 +21,7 @@ try {
   browser = await chromium.launch({headless: true,
     ...(process.env.BW_CHROMIUM_EXECUTABLE ? {executablePath: process.env.BW_CHROMIUM_EXECUTABLE,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote']} : {})});
-  page = await browser.newPage({viewport: {width: 1400, height: 960}, locale: 'en-US'});
+  page = await browser.newPage({viewport: {width: 1400, height: 960}});
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(`${base}/?examples=none&nopins`, {waitUntil: 'networkidle'});
   await page.waitForFunction(() => typeof window.__setCircuitData === 'function');
@@ -177,14 +177,7 @@ try {
     parts: ['one', 'two'].map((id, index) => ({id, kind: 'cardiac', x: 200 + index * 300, y: 250,
       params: {program: CARDIAC_EXAMPLES[0].program, instructionHz: 20}, terminals: ['IN', 'OUT', '5v', 'gnd']})), wires: []});
   await openInstruments();
-  // The demo's part id is generated (kind + counter), not a fixed name: read the
-  // panel that is on screen instead of hardcoding an id the demo no longer uses.
-  const wiredSel = await (async () => {
-    await page.waitForSelector('[data-cardiac-panel]');
-    const id = await page.locator('[data-cardiac-panel]').first().getAttribute('data-cardiac-panel');
-    return `[data-cardiac-panel="${id}"]`;
-  })();
-  panel = page.locator(wiredSel);
+  panel = page.locator('[data-cardiac-panel="one"]');
   await panel.getByRole('textbox', {name: 'CARDIAC input cards', exact: true}).fill('123');
   await panel.locator('[data-cardiac-enqueue]').click();
   await panel.locator('[data-cardiac-action="run"]').click();
@@ -196,9 +189,9 @@ try {
 
   await page.setViewportSize({width: 390, height: 844});
   await panel.scrollIntoViewIfNeeded();
-  await page.waitForFunction(sel => document.querySelector(sel)?.getBoundingClientRect().width >= 300, wiredSel);
-  const overflow = await page.evaluate(sel => ({viewport: innerWidth, width: document.documentElement.scrollWidth,
-    panel: document.querySelector(sel).getBoundingClientRect().width}), wiredSel);
+  await page.waitForFunction(() => document.querySelector('[data-cardiac-panel="one"]')?.getBoundingClientRect().width >= 300);
+  const overflow = await page.evaluate(() => ({viewport: innerWidth, width: document.documentElement.scrollWidth,
+    panel: document.querySelector('[data-cardiac-panel="one"]').getBoundingClientRect().width}));
   assert.ok(overflow.width <= overflow.viewport + 1, JSON.stringify(overflow));
   assert.ok(overflow.panel >= 300 && overflow.panel <= 390, JSON.stringify(overflow));
   await page.screenshot({path: path.join(output, 'cardiac-mobile.png'), fullPage: true});
