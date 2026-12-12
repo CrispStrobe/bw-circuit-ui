@@ -211,14 +211,16 @@ try {
     0xa9,0x3f,0x8d,0x40,0x17,0xa9,8,0x8d,0x42,0x17,0x4c,0x14,0x1c]);
   rom.copy(roms,1024); roms[2045]=0x1c;
   await panel.getByText('Firmware and TTY',{exact:true}).click();
+  const useKeypadMonitor=panel.getByRole('button',{name:'Use keypad monitor',exact:true});
   await panel.locator('[data-kim1-rom-input]').setInputFiles({
     name:'authored.rom',mimeType:'application/octet-stream',buffer:roms
   });
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.segments?.[0]===0x3f,undefined,{timeout:12000});
   assert.equal(await panel.locator('[data-kim1-display]').getAttribute('data-kim1-display'),'0     ');
   assert.equal(await page.evaluate(()=>JSON.stringify(window.__circuit.toJSON()).includes('roms')), false);
-  await panel.getByRole('button',{name:'Learning monitor',exact:true}).click();
+  await useKeypadMonitor.click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.roms===null);
+  await panel.getByRole('button',{name:'Build Machine',exact:true}).waitFor();
   checks.push('session-only ROM upload drives the real 6530 display and can return to the learning monitor');
 
   await panel.getByRole('button',{name:'Build Machine',exact:true}).click();
@@ -227,8 +229,9 @@ try {
   assert.equal(await panel.getByRole('button',{name:'Machine ready',exact:true}).isDisabled(), true);
   await panel.getByText('Memory map',{exact:true}).click();
   await panel.getByText('ROM $1800–$1FFF',{exact:true}).waitFor();
-  await panel.getByRole('button',{name:'Learning monitor',exact:true}).click();
+  await useKeypadMonitor.click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.roms===null);
+  await panel.getByRole('button',{name:'Build Machine',exact:true}).waitFor();
   checks.push('Build Machine boots the bundled Brickwright ROM through the physical 6530 display');
 
   await page.setViewportSize({width:390,height:844});
