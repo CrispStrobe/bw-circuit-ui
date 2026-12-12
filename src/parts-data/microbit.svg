@@ -1,58 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 56" width="120" height="56">
-  <!-- micro:bit V2 board — bench-style top view -->
-  <!-- PCB (characteristic shape with notched edge connector) -->
-  <path d="M10 2 L110 2 L116 8 L116 36 L110 42 L10 42 L4 36 L4 8 Z" fill="#222" stroke="#333" stroke-width="0.8"/>
-  <!-- 5x5 LED matrix -->
-  <g fill="#ff2020" opacity="0.3">
-    <circle cx="42" cy="14" r="1.5"/><circle cx="48" cy="14" r="1.5"/><circle cx="54" cy="14" r="1.5"/><circle cx="60" cy="14" r="1.5"/><circle cx="66" cy="14" r="1.5"/>
-    <circle cx="42" cy="20" r="1.5"/><circle cx="48" cy="20" r="1.5"/><circle cx="54" cy="20" r="1.5"/><circle cx="60" cy="20" r="1.5"/><circle cx="66" cy="20" r="1.5"/>
-    <circle cx="42" cy="26" r="1.5"/><circle cx="48" cy="26" r="1.5"/><circle cx="54" cy="26" r="1.5"/><circle cx="60" cy="26" r="1.5"/><circle cx="66" cy="26" r="1.5"/>
-    <circle cx="42" cy="32" r="1.5"/><circle cx="48" cy="32" r="1.5"/><circle cx="54" cy="32" r="1.5"/><circle cx="60" cy="32" r="1.5"/><circle cx="66" cy="32" r="1.5"/>
-    <circle cx="42" cy="38" r="1.5"/><circle cx="48" cy="38" r="1.5"/><circle cx="54" cy="38" r="1.5"/><circle cx="60" cy="38" r="1.5"/><circle cx="66" cy="38" r="1.5"/>
+  <!-- The board face is original vector art. Keep the terminal centres in the sidecar. -->
+  <path d="M5 8Q5 4 9 4H94Q98 4 98 8V48Q98 51 94 51H9Q5 51 5 48Z"
+        fill="#202327" stroke="#424850" stroke-width="1"/>
+  <path d="M8 11V8Q8 7 11 7H92Q95 7 95 9V11" fill="none" stroke="#343a40"/>
+  <path d="M43 5V2Q43 1 44 1H59Q60 1 60 2V5Z" fill="#c4ccd4" stroke="#84929d" stroke-width=".6"/>
+  <rect x="46" y="2" width="11" height="1" rx=".5" fill="#626f7b"/>
+  <!-- Touch pad and silkscreen -->
+  <path d="M48 9h6l2 2-2 2h-6l-2-2z" fill="#d9b056"/>
+  <text x="51" y="45" text-anchor="middle" fill="#eeeff0" font-family="sans-serif" font-size="5" font-weight="700">micro:bit</text>
+  <!-- A and B tactile switches -->
+  <g fill="#aeb6bf" stroke="#66717b" stroke-width=".55">
+    <rect x="12" y="21" width="17" height="14" rx="1.8"/>
+    <rect x="73" y="21" width="17" height="14" rx="1.8"/>
   </g>
-  <!-- Some LEDs lit (heart pattern) -->
-  <g fill="#ff2020" opacity="0.8">
-    <circle cx="48" cy="14" r="1.5"/><circle cx="60" cy="14" r="1.5"/>
-    <circle cx="42" cy="20" r="1.5"/><circle cx="54" cy="20" r="1.5"/><circle cx="66" cy="20" r="1.5"/>
-    <circle cx="42" cy="26" r="1.5"/><circle cx="66" cy="26" r="1.5"/>
-    <circle cx="48" cy="32" r="1.5"/><circle cx="60" cy="32" r="1.5"/>
-    <circle cx="54" cy="38" r="1.5"/>
+  <g fill="#25292d" stroke="#4e575e" stroke-width=".75">
+    <circle cx="20.5" cy="28" r="4.3"/>
+    <circle cx="81.5" cy="28" r="4.3"/>
   </g>
-  <!-- Button A (left) -->
-  <circle cx="18" cy="22" r="4" fill="#333" stroke="#555" stroke-width="0.5"/>
-  <circle cx="18" cy="22" r="2.5" fill="#444"/>
-  <text x="18" y="32" text-anchor="middle" font-family="monospace" font-size="3" fill="#888">A</text>
-  <!-- Button B (right) -->
-  <circle cx="90" cy="22" r="4" fill="#333" stroke="#555" stroke-width="0.5"/>
-  <circle cx="90" cy="22" r="2.5" fill="#444"/>
-  <text x="90" y="32" text-anchor="middle" font-family="monospace" font-size="3" fill="#888">B</text>
-  <!-- Touch logo (V2 feature, between buttons) -->
-  <circle cx="54" cy="8" r="3" fill="#c0a040" stroke="#a08020" stroke-width="0.4"/>
-  <!-- USB connector (top center) -->
-  <rect x="48" y="0" width="12" height="4" rx="1" fill="#c0c0c0" stroke="#999" stroke-width="0.3"/>
-  <!-- Speaker grille (V2 feature, back side visible) -->
-  <circle cx="100" cy="36" r="2.5" fill="none" stroke="#444" stroke-width="0.4"/>
-  <circle cx="100" cy="36" r="1.5" fill="none" stroke="#444" stroke-width="0.3"/>
-  <!-- Edge connector pads at bottom (5 large + gaps) -->
-  <g fill="#c0a040" stroke="#a08020" stroke-width="0.3">
-    <rect x="14" y="42" width="10" height="14" rx="1"/>
-    <rect x="30" y="42" width="10" height="14" rx="1"/>
-    <rect x="46" y="42" width="10" height="14" rx="1"/>
-    <rect x="62" y="42" width="10" height="14" rx="1"/>
-    <rect x="78" y="42" width="10" height="14" rx="1"/>
+  <g fill="#eee" font-family="monospace" font-size="4" text-anchor="middle">
+    <text x="20.5" y="40">A</text>
+    <text x="81.5" y="40">B</text>
   </g>
-  <!-- Edge connector labels -->
-  <g font-family="monospace" font-size="3" fill="#888" text-anchor="middle">
-    <text x="19" y="52">0</text>
-    <text x="35" y="52">1</text>
-    <text x="51" y="52">2</text>
-    <text x="67" y="52">3V</text>
-    <text x="83" y="52">GND</text>
+  <!-- The matrix is unlit in the part artwork. -->
+  <g fill="#3b2630" stroke="#78414c" stroke-width=".3">
+    <path d="M36 16h3v3h-3z M42 16h3v3h-3z M48 16h3v3h-3z M54 16h3v3h-3z M60 16h3v3h-3z"/>
+    <path d="M36 21h3v3h-3z M42 21h3v3h-3z M48 21h3v3h-3z M54 21h3v3h-3z M60 21h3v3h-3z"/>
+    <path d="M36 26h3v3h-3z M42 26h3v3h-3z M48 26h3v3h-3z M54 26h3v3h-3z M60 26h3v3h-3z"/>
+    <path d="M36 31h3v3h-3z M42 31h3v3h-3z M48 31h3v3h-3z M54 31h3v3h-3z M60 31h3v3h-3z"/>
+    <path d="M36 36h3v3h-3z M42 36h3v3h-3z M48 36h3v3h-3z M54 36h3v3h-3z M60 36h3v3h-3z"/>
   </g>
-  <!-- Terminal pads -->
-  <circle cx="19" cy="56" r="2" fill="#c0c0c0"/>
-  <circle cx="35" cy="56" r="2" fill="#c0c0c0"/>
-  <circle cx="51" cy="56" r="2" fill="#c0c0c0"/>
-  <circle cx="67" cy="56" r="2" fill="#ff8800"/>
-  <circle cx="83" cy="56" r="2" fill="#666"/>
+  <path d="M8 47H94" fill="none" stroke="#bc944a" stroke-width=".6" stroke-dasharray="1.2 1.4"/>
+  <g fill="#dcb358" stroke="#967033" stroke-width=".55">
+    <rect x="13" y="48" width="12" height="7.5" rx="1.4"/>
+    <rect x="29" y="48" width="12" height="7.5" rx="1.4"/>
+    <rect x="45" y="48" width="12" height="7.5" rx="1.4"/>
+    <rect x="61" y="48" width="12" height="7.5" rx="1.4"/>
+    <rect x="77" y="48" width="12" height="7.5" rx="1.4"/>
+  </g>
+  <g fill="#242019" font-family="monospace" font-size="3.8" font-weight="700" text-anchor="middle">
+    <text x="19" y="53.9">0</text>
+    <text x="35" y="53.9">1</text>
+    <text x="51" y="53.9">2</text>
+    <text x="67" y="53.9">3V</text>
+    <text x="83" y="53.9">GND</text>
+  </g>
+  <circle cx="19" cy="56" r="1" fill="#dcb358"/>
+  <circle cx="35" cy="56" r="1" fill="#dcb358"/>
+  <circle cx="51" cy="56" r="1" fill="#dcb358"/>
+  <circle cx="67" cy="56" r="1" fill="#dcb358"/>
+  <circle cx="83" cy="56" r="1" fill="#dcb358"/>
 </svg>
