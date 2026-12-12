@@ -28,17 +28,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Measure the exact Board commit package.json pins, not a stale copy of it.
-      - name: Read the pinned Board commit
-        id: pin
-        run: echo "sha=$(node -p "/#([a-f0-9]{40})$/.exec(require('./package.json').devDependencies['bw-board'])[1]")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          repository: CrispStrobe/bw-board
-          ref: ${{ steps.pin.outputs.sha }}
-          path: engine-source
-          sparse-checkout: |
-            src
+      - name: Check out Board source from the declared package pin
+        run: |
+          set -eu
+          board_sha=$(node -p "/^github:CrispStrobe\/bw-board#([a-f0-9]{40})$/.exec(require('./package.json').devDependencies['bw-board'])[1]")
+          git init --quiet engine-source
+          git -C engine-source remote add origin https://github.com/CrispStrobe/bw-board.git
+          git -C engine-source sparse-checkout set src
+          git -C engine-source fetch --filter=blob:none --depth 1 origin "$board_sha"
+          git -C engine-source checkout --quiet --detach FETCH_HEAD
+          test "$(git -C engine-source rev-parse HEAD)" = "$board_sha"
       - name: Install declared packages
         id: install
         run: npm install --no-audit --no-fund

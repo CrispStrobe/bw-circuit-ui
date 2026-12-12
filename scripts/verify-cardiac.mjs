@@ -176,6 +176,8 @@ try {
   await page.evaluate(data => window.__setCircuitData(data), {vcc: 5, fileOnly: true,
     parts: ['one', 'two'].map((id, index) => ({id, kind: 'cardiac', x: 200 + index * 300, y: 250,
       params: {program: CARDIAC_EXAMPLES[0].program, instructionHz: 20}, terminals: ['IN', 'OUT', '5v', 'gnd']})), wires: []});
+  // The host applies circuitData in a React effect and collapses Instruments.
+  await page.waitForFunction(() => window.__circuit?.getPart('one') && window.__circuit?.getPart('two'));
   await openInstruments();
   panel = page.locator('[data-cardiac-panel="one"]');
   await panel.getByRole('textbox', {name: 'CARDIAC input cards', exact: true}).fill('123');
