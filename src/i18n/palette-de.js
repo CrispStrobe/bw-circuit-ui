@@ -62,8 +62,8 @@ export const PALETTE_DE = {
 
   // Part names (proper names and part numbers stay as they are)
   'KIM-1': 'KIM-1',
-  'KIM-1 learning computer. Six-digit display, hex keypad, NMOS 6502 programs and 15 user I/O pins. Opens live KIM-1 controls.':
-    'KIM-1-Lerncomputer. Sechsstellige Anzeige, Hex-Tastatur, NMOS-6502-Programme und 15 Benutzer-E/A-Pins. Öffnet die aktiven KIM-1-Bedienelemente.',
+  'KIM-1 learning computer. Six-digit display, hex keypad, NMOS 6502 programs and 15 user I/O pins. Open Instruments for live KIM-1 controls.':
+    'KIM-1-Lerncomputer. Sechsstellige Anzeige, Hex-Tastatur, NMOS-6502-Programme und 15 Benutzer-E/A-Pins. Für die KIM-1-Bedienelemente das Instrumentenpanel ausklappen.',
   'Kosmos CP1': 'Kosmos CP1',
   'Busch Microtronic 2090': 'Busch Microtronic 2090',
   'CARDIAC + Brickwright I/O adapter': 'CARDIAC + Brickwright-E/A-Adapter',
@@ -71,8 +71,8 @@ export const PALETTE_DE = {
   '100 decimal words and ten instructions. Modern adapter samples IN into input cards and drives OUT from output 001. Opens live CARDIAC controls.':
     '100 Dezimalwörter und zehn Befehle. Der moderne Adapter tastet IN in Eingabekarten ab und steuert OUT mit Ausgabe 001. Öffnet die aktiven CARDIAC-Bedienelemente.',
   'Behavioral model': 'Verhaltensmodell',
-  '4-bit learning computer. Hex keypad, 256 program words, four inputs and outputs, 1 Hz clock. Opens live Microtronic controls.':
-    '4-Bit-Lerncomputer. Hex-Tastatur, 256 Programmwörter, vier Ein- und Ausgänge, 1-Hz-Takt. Öffnet die aktiven Microtronic-Bedienelemente.',
+  '4-bit learning computer. Hex keypad, 256 program words, four inputs and outputs, 1 Hz clock. Open Instruments for live Microtronic controls.':
+    '4-Bit-Lerncomputer. Hex-Tastatur, 256 Programmwörter, vier Ein- und Ausgänge, 1-Hz-Takt. Für die Microtronic-Bedienelemente das Instrumentenpanel ausklappen.',
   'Kosmos CP1 + CP3': 'Kosmos CP1 + CP3',
   'CP1 system connector. Ports 1/2; CP3 enables ports 3/4/5. Use the built-in monitor or import a ROM in the debugger.':
     'CP1-Systemanschluss. Ports 1/2; CP3 aktiviert Ports 3/4/5. Im Debugger den eingebauten Monitor verwenden oder ein ROM laden.',

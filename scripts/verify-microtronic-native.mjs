@@ -13,13 +13,18 @@ try {
   await page.goto(`${base}/?examples=none&nopins`);
   await page.getByRole('button', {name: 'Busch Microtronic 2090', exact: true}).click();
   await page.locator('[data-canvas]').click({position: {x: 400, y: 150}});
+  await page.waitForFunction(() => window.__circuit?.parts.some(part => part.kind === 'busch-microtronic'));
+  const instruments = page.getByRole('button', {name: 'Expand instruments panel', exact: true});
+  await instruments.click();
   const mode = page.getByRole('combobox', {name: 'Microtronic execution mode'});
+  await mode.waitFor();
   assert.equal(await mode.inputValue(), 'documented-behavior');
   await mode.selectOption('tms1600');
   await page.waitForFunction(() => document.querySelector('.microtronic-model')?.value === 'tms1600');
   await page.getByRole('button', {name: 'Open wired I/O example'}).click();
 
   const panel = page.locator('[data-microtronic-panel="microtronic"]');
+  await panel.waitFor();
   assert.equal(await panel.getByRole('combobox', {name: 'Microtronic execution mode'}).inputValue(), 'tms1600');
   await page.locator('[data-switch-control="input1"]').click();
   await panel.getByRole('button', {name: 'Run', exact: true}).click();
@@ -37,6 +42,7 @@ try {
   await page.evaluate(data => window.__setCircuitData(data), circuit);
   await page.waitForFunction(() => window.__board?.getDeviceState('microtronic')?.model === 'tms1600');
 
+  await instruments.click();
   await panel.getByRole('combobox', {name: 'Microtronic execution mode'}).selectOption('documented-behavior');
   await page.waitForFunction(() =>
     window.__board?.getDeviceState('microtronic')?.model === 'documented-behavior');

@@ -21,12 +21,15 @@ try {
   await page.waitForFunction(()=>typeof window.__setCircuitData==='function');
   await page.getByRole('button',{name:'KIM-1',exact:true}).click();
   await page.locator('[data-canvas]').click({position:{x:400,y:150}});
-  await page.waitForSelector('[data-kim1-panel]');
-  let panel=page.locator('[data-kim1-panel]').first();
-  const firstId=await panel.getAttribute('data-kim1-panel');
-  await page.waitForSelector('[data-canvas] [data-part-id="'+firstId+'"][data-art-loaded="true"]');
+  const firstPart=await page.waitForFunction(()=>window.__circuit?.parts.find(part=>part.kind==='kim-1')?.id);
+  const firstId=await firstPart.jsonValue();
+  await page.waitForSelector(`[data-canvas] [data-part-id="${firstId}"][data-art-loaded="true"]`);
+  assert.equal(await page.locator('[data-kim1-panel]').count(),0);
+  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
+  let panel=page.locator(`[data-kim1-panel="${firstId}"]`);
+  await panel.waitFor();
   assert.equal(await panel.locator('[data-kim1-key]').count(),23);
-  checks.push('palette places KIM-1 with all 23 keys, SST switch and original connector artwork');
+  checks.push('palette places KIM-1 artwork; Instruments reveals its 23 keys and SST switch');
 
   await panel.getByRole('textbox',{name:'KIM-1 program',exact:true}).fill('0200: A9 2A 8D 00 03 00');
   await panel.locator('[data-kim1-key="GO"]').click();
@@ -117,6 +120,7 @@ try {
   await page.evaluate(data=>window.__setCircuitData(data),saved);
   await page.waitForFunction(id=>window.__board.getDeviceState(id)?.ram[0x300]===0xa5,firstId);
   assert.equal(await page.evaluate(id=>window.__circuit.getPart(id).params.program,firstId),exportedSource);
+  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
   checks.push('circuit save/load restores the exact accepted source and keypad-edited RAM');
 
   await panel.getByRole('button',{name:'Open wired I/O example',exact:true}).click();
@@ -183,6 +187,8 @@ try {
   const two={vcc:5,fileOnly:true,parts:['one','two'].map((id,i)=>({id,kind:'kim-1',x:200+i*350,y:250,
     params:{program:'0200: A9 5A 00',clockHz:1000},terminals:sidecar.terminals.map(t=>t.name)})),wires:[]};
   await page.evaluate(data=>window.__setCircuitData(data),two);
+  await page.waitForFunction(()=>window.__circuit.getPart('one'));
+  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
   await page.waitForSelector('[data-kim1-panel="one"]');
   await page.locator('[data-kim1-panel="one"] [data-kim1-key="GO"]').click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.cpu.a===0x5a);
