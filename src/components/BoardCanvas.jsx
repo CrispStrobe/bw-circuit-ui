@@ -41,7 +41,7 @@ import { BreadboardView } from './BreadboardView.jsx';
 import { ledDisplayLevel } from './led-perception.js';
 import { DrcOverlay } from './DrcOverlay.jsx';
 import { useTouch } from '../hooks/useTouch.js';
-import { WokwiLed, WokwiResistor, WokwiBuzzer, WokwiPushbutton, WokwiPotentiometer, WokwiSevenSegment, WokwiLcd1602, WokwiIrReceiver, WokwiArduinoUno, WokwiArduinoNano, WokwiArduinoMega } from '../wokwi-wrappers/index.js';
+import { WokwiLed, WokwiResistor, WokwiBuzzer, WokwiPushbutton, WokwiPotentiometer, WokwiSevenSegment, WokwiLcd1602, WokwiLcd2004, WokwiIrReceiver, WokwiArduinoUno, WokwiArduinoNano, WokwiArduinoMega } from '../wokwi-wrappers/index.js';
 import { partLabel, effectiveRailVolts, netIsHighlighted, railFraction } from '../model/format.js';
 import TransferReport from './TransferReport.jsx';
 import { CIRCUIT_EXPORTS, runExport } from '../model/exporters/registry.js';
@@ -154,6 +154,7 @@ function mcuChipInfo(device) {
   if (/atmega168/.test(d)) return { label: 'ATmega168P', pkg: 'DIP-28' };
   if (/atmega2560/.test(d)) return { label: 'ATmega2560', pkg: 'TQFP-100' };
   if (/atmega328/.test(d)) return { label: 'ATmega328P', pkg: 'DIP-28' };
+  if (d === 'stm32g030') return { label: 'STM32G030', pkg: 'GPIO interface', rail: 3.3 };
   if (d === 'esp8266') return { label: 'ESP8266', pkg: 'GPIO interface', rail: 3.3 };
   if (/arduino.?mega/.test(d)) return { label: 'Arduino Mega', pkg: 'Board' };
   if (/arduino.?nano/.test(d)) return { label: 'Arduino Nano', pkg: 'Board' };
@@ -291,7 +292,7 @@ function terminalOffsetsForPart(part) {
       // physical pin sits where the package puts it. Fallback: the old
       // declared-pins-only single-column layout.
       const device = String(part.params?.device || '').toLowerCase();
-      const sc = device === 'atmega328p' || device === 'atmega168p' || device === 'esp8266'
+      const sc = ['atmega328p', 'atmega168p', 'esp8266', 'stm32g030'].includes(device)
         ? getMcuSidecar(device) : getSidecar('mcu');
       if (sc && sc.terminals && sc.terminals.length > 2) {
         // The source sidecar uses a generous 200×260 art coordinate space;
@@ -2366,7 +2367,7 @@ const STC12_PIN_INFO = {
  */
 function pinInfoForPart(part, pin) {
   const normalized = String(pin).toUpperCase();
-  if (part.kind === 'mcu') return STC12_PIN_INFO[normalized] || '';
+  if (part.kind === 'mcu' && part.params?.device !== 'stm32g030') return STC12_PIN_INFO[normalized] || '';
   if (/GND|VCC|5V|3V3|VIN|AREF|RESET|VBUS|VSYS|RUN|AGND|SWD/.test(normalized)) {
     return 'power/control';
   }
@@ -3478,11 +3479,10 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
       case 'char_lcd':
       case 'hd44780':
       case 'char_lcd_i2c': {
-        // Wokwi LCD1602 screenOnly dimensions (mm → px):
-        // panelWidth = 16 cols × 3.5125 mm ≈ 56.2mm ≈ 212px
-        // panelHeight = 2 rows × 5.75mm ≈ 11.5mm ≈ 43px
-        const lcdElW = 16 * 3.5125 * 3.78;
-        const lcdElH = 2 * 5.75 * 3.78;
+        const is20x4 = part.params?.cols === 20 && part.params?.rows === 4;
+        const LcdScreen = is20x4 ? WokwiLcd2004 : WokwiLcd1602;
+        const lcdElW = (is20x4 ? 20 : 16) * 3.5125 * 3.78;
+        const lcdElH = (is20x4 ? 4 : 2) * 5.75 * 3.78;
         const lcdSeated = part.seat && part._seatTerminals;
         let lcdLeft = x - 60, lcdTop = y - 25, lcdScale;
         if (lcdSeated) {
@@ -3531,7 +3531,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
               const bl = !ds || ds.backlight === undefined ? true
                 : typeof ds.backlight === 'number' ? ds.backlight > 0.1
                 : !!ds.backlight;
-              const screen = <WokwiLcd1602 text={rows ? rows.join('\n') : ''}
+              const screen = <LcdScreen text={rows ? rows.join('\n') : ''}
                 color={`rgba(16,24,16,${c.toFixed(3)})`}
                 backlight={bl}
                 pins="none" screenOnly={true} />;
@@ -3553,7 +3553,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
                   {screen}
                   <div style={{ textAlign: 'center', color: '#a7f3d0', fontSize: 7,
                     fontFamily: 'monospace', opacity: 0.85, marginTop: 1 }}>
-                    LCD1602 · I²C {(part.params && part.params.address) ? `0x${Number(part.params.address).toString(16)}` : '0x27'}
+                    {is20x4 ? 'LCD2004' : 'LCD1602'} · I²C {(part.params && part.params.address) ? `0x${Number(part.params.address).toString(16)}` : '0x27'}
                   </div>
                 </div>
               );
