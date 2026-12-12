@@ -27,6 +27,11 @@ try {
   await page.waitForFunction(() => typeof window.__setCircuitData === 'function');
   await page.getByRole('button', {name: 'CARDIAC + Brickwright I/O adapter', exact: true}).click();
   await page.locator('[data-canvas]').click({position: {x: 400, y: 150}});
+  const openInstruments = async () => {
+    const expand = page.getByRole('button', {name: 'Expand instruments panel', exact: true});
+    if (await expand.isVisible()) await expand.click();
+  };
+  await openInstruments();
   await page.waitForSelector('[data-cardiac-panel]');
   let panel = page.locator('[data-cardiac-panel]').first();
   const firstId = await panel.getAttribute('data-cardiac-panel');
@@ -64,6 +69,7 @@ try {
   checks.push('the full-lab handoff identifies the existing active part');
 
   await panel.getByRole('button', {name: 'Open wired night-light example', exact: true}).click();
+  await openInstruments();
   await page.waitForSelector('[data-cardiac-panel="cardiac"]');
   panel = page.locator('[data-cardiac-panel="cardiac"]');
   assert.equal(await panel.getByRole('combobox', {name: 'CARDIAC input source', exact: true}).inputValue(), 'circuit');
@@ -170,6 +176,7 @@ try {
   await page.evaluate(data => window.__setCircuitData(data), {vcc: 5, fileOnly: true,
     parts: ['one', 'two'].map((id, index) => ({id, kind: 'cardiac', x: 200 + index * 300, y: 250,
       params: {program: CARDIAC_EXAMPLES[0].program, instructionHz: 20}, terminals: ['IN', 'OUT', '5v', 'gnd']})), wires: []});
+  await openInstruments();
   panel = page.locator('[data-cardiac-panel="one"]');
   await panel.getByRole('textbox', {name: 'CARDIAC input cards', exact: true}).fill('123');
   await panel.locator('[data-cardiac-enqueue]').click();

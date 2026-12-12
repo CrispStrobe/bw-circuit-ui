@@ -57,6 +57,8 @@ import { OperatingPointPanel } from './OperatingPointPanel.jsx';
 import { SourceAnalysisPanel } from './SourceAnalysisPanel.jsx';
 import { SchematicPanel } from './SchematicPanel.jsx';
 import BoardPanel from './BoardPanel.jsx';
+import { StudGridPanel } from './StudGridPanel.jsx';
+import { plateModuleFor } from '../model/studgrid/catalogue.js';
 import TransferReport from './TransferReport.jsx';
 import { useCircuit } from '../hooks/useCircuit.js';
 import { useBoard } from '../hooks/useBoard.js';
@@ -84,11 +86,12 @@ import { cardiacDemoCircuit } from '../model/cardiac-demo.js';
 import { Kim1Panel } from './Kim1Panel.jsx';
 import { KIM1_KIND, saveKim1Program } from '../model/kim1-controls.js';
 import { kim1DemoCircuit } from '../model/kim1-demo.js';
-import { MICROTRONIC_KIND, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
+import { MICROTRONIC_KIND, microtronicControl, saveMicrotronicExecutionMode, saveMicrotronicProgram } from '../model/microtronic-controls.js';
 import { microtronicDemoCircuit } from '../model/microtronic-demo.js';
 import { getEngine } from '../engine.js';
 import { FOOTPRINTS as BB_FOOTPRINTS, computeLeadMap } from '../model/footprints.js';
 import { breadboardFootprintForPart } from '../model/carriers.js';
+import { freeSeatHole } from '../model/auto-seat.js';
 import { buildSeatedFromDeclarations, makeCodeBoardFor } from '../model/infer-seated.js';
 import { isEsp32S040Device } from '../model/esp32-s040-face.js';
 import { runDrc } from '../model/drc.js';
@@ -115,12 +118,12 @@ function snapToGrid(v) {
  */
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
     parts, wires, powered, rev,
-    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides,
+    addPart, removePart, nudgeSeated, movePart, duplicatePart, rotatePart, flipPart, updateParams, setPartLimits, bindPhysicalPackage, setCarrier, setPcbOverrides, setStudGrid, replaceFromPlate,
     addWire, removeWire, addHoleWire, addTapWire, updateWire,
     setControl, setPartParam, setPin, advanceTo, advanceBy, advanceToLive, setPower,
     loadInferred, undo, redo, canUndo, canRedo, saveHistory,
@@ -271,6 +274,20 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     });
     setSelectedWire(null);
   }, []);
+  // The mode is the power switch (owner, 2026-12-08): SIM powers the board,
+  // Build switches it off. Leaving SIM goes through setPower(false), whose
+  // bw-power-off ends anything still running; the first Build on load is
+  // silent, so opening a circuit stops nothing.
+  const powerSynced = useRef(false);
+  useEffect(() => {
+    const on = mode === 'simulate';
+    if (!powerSynced.current) {
+      powerSynced.current = true;
+      if (circuit.powered !== on) { circuit.setPower(on); }
+      return;
+    }
+    if (circuit.powered !== on) setPower(on);
+  }, [mode, circuit, setPower]);
   const lastRunToken = useRef(0);
   const lastStopToken = useRef(0);
   useEffect(() => {
@@ -306,10 +323,36 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // Owner requirement: every fresh designer prioritizes bench space. A
   // debugger or lesson/bench context may explicitly demand Instruments;
   // simulation opens the column at the moment it is used.
-  const [rightOpen, setRightOpen] = useState(!!debuggerOn || !!benchOpen);
+  // Owner, 2026-12-08: loading an example HIDES the instruments; nothing
+  // opens them on its own except a debugger docked into the column (it lives
+  // there). Benches, trainers and retro CPUs no longer pull the column open;
+  // the ‹ toggle does, when the user wants it.
+  const [rightOpen, setRightOpen] = useState(!!debuggerOn);
+  const debuggerOnRef = useRef(!!debuggerOn);
+  debuggerOnRef.current = !!debuggerOn;
   useEffect(() => {
-    if (debuggerOn || benchOpen) setRightOpen(true);
-  }, [debuggerOn, benchOpen]);
+    if (debuggerOn) setRightOpen(true);
+  }, [debuggerOn]);
+  // A host may keep ONE designer alive while it moves between its embedded
+  // preview and the full Circuit tab (board, camera and owner survive). The
+  // panels follow the surface on arrival, as a fresh mount there would: the
+  // full designer opens its Parts selectors, the preview starts compact, and
+  // Instruments stay open only for a debugger docked into them.
+  const embeddedRef = useRef(embedded);
+  useEffect(() => {
+    if (embeddedRef.current === embedded) return;
+    embeddedRef.current = embedded;
+    setSelectorsOpen(!embedded && !narrowScreenNow());
+    setPartsOpen(!embedded);
+    setRightOpen(debuggerOnRef.current);
+  }, [embedded]);
+  // The host can present a newly loaded example with the canvas unobstructed.
+  // A token scopes this to the handoff so the user can reopen either rail.
+  useEffect(() => {
+    if (canvasFocusToken == null) return;
+    setSelectorsOpen(false);
+    if (!debuggerOnRef.current) setRightOpen(false);
+  }, [canvasFocusToken]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
   });
@@ -347,21 +390,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const cardiacs = parts.filter(p => p.kind === CARDIAC_KIND);
   const trainerIds = [...(microtronicInstruments ? microtronics : []), ...kim1s, ...cardiacs].map(p => p.id).join('\0');
   useEffect(() => {
-    if (trainerIds) setRightOpen(true);
-  }, [trainerIds]);
-  useEffect(() => {
     // The six-column keypad needs the phone's instrument width. A palette
     // opened on desktop must not consume half that width after rotation.
     if (trainerIds && rightOpen && narrowScreen) setSelectorsOpen(false);
   }, [trainerIds, rightOpen, narrowScreen]);
   const hasRetroCpu = hasCp1 || parts.some(p => p.kind === 'w65c02' || p.kind === 'z80'
     || p.kind === 'i8086' || p.kind === '8086' || p.kind === 'i8088' || p.kind === '8088');
-  useEffect(() => {
-    // Machine-class examples need Build Machine and their program loader,
-    // both of which live in Instruments. This is a contextual exception to
-    // the owner default; an empty or ordinary Circuit Designer stays closed.
-    if (hasRetroCpu) setRightOpen(true);
-  }, [hasRetroCpu]);
 
   // Build Machine action: run the extractor, show result, boot on success.
   // Extractors come from the engine (injected via setEngine) or via the
@@ -435,12 +469,29 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // edits land in circuit.pcb through setPcbOverrides, so they bump rev
   // and ride the same autosave as every structural change.
   const [showBoard, setShowBoard] = useState(false);
+  // Plate view: the circuit as Stud Grid press-stud modules (read-only).
+  const [showPlate, setShowPlate] = useState(false);
+  const plateActions = useRef(null);
+  const [plateSelection, setPlateSelection] = useState(() => new Set());
+  // The Plate view (Stud Grid) is opt-in for now: the host's settings turn it
+  // on with `bw-settings-change` {key: 'bw-plate-view', value: '1'}, kept in
+  // localStorage under the same key.
+  const [plateEnabled, setPlateEnabled] = useState(() => {
+    try { return localStorage.getItem('bw-plate-view') === '1'; } catch { return false; }
+  });
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('bw-circuit-theme') || 'light'; } catch { return 'light'; }
   });
   useEffect(() => {
     const onSettings = event => {
       const {key, value} = event.detail || {};
+      if (key === 'bw-plate-view') {
+        const on = value === '1';
+        setPlateEnabled(on);
+        if (!on) setShowPlate(false);
+        try { localStorage.setItem('bw-plate-view', on ? '1' : '0'); } catch { /* private mode */ }
+        return;
+      }
       if (key !== 'bw-circuit-theme' || (value !== 'light' && value !== 'dark')) return;
       setTheme(value);
       try { localStorage.setItem('bw-circuit-theme', value); } catch { /* private mode */ }
@@ -653,12 +704,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       // again — on the mode change, or on the external board's release.
       const live = liveRef.current;
       simClock.current?.pause(); // discard any target from the previous run
+      // SIM is the power: switch it on before arming, so the program's first
+      // write lands on a powered board (the mode effect follows after render).
+      if (live.circuit && !live.circuit.powered) live.circuit.setPower(true);
       if (greenFlagArmsOwnBoard({ ownBoard: live.board, externalBoard: live.externalBoard })) {
         const armed = armBoardForRun({ board: live.board, parts: live.parts, wires: live.wires, setPin: live.setPin });
         runArmedRef.current = live.mode === 'simulate' && !live.externalBoard ? null : { board: live.board, armed };
       }
+      // A run switches to SIM but leaves the instruments as the user left
+      // them: a collapsed column stays collapsed (owner, 2026-12-08).
       setMode('simulate');
-      setRightOpen(true);
       simPausedRef.current = false;
       setSimPaused(false);
       if (simClock.current?.restartAfterError()) setSimClockError(null);
@@ -667,6 +722,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     const onStopAll = () => {
       simClock.current?.pause();
       setMode('build');
+      // Leaving SIM here makes the host end a coupled run through this same
+      // event; that stop is the mode switch, which keeps the pause choice.
+      if (leavingSimRef.current) return;
       simPausedRef.current = false;
       setSimPaused(false);
     };
@@ -723,7 +781,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // What the green-flag handler (above) reads synchronously, and the run it
   // already armed — consumed by the next run of the effect below.
   const liveRef = useRef({});
-  liveRef.current = { board: circuit.board, parts, wires, setPin, externalBoard, mode };
+  liveRef.current = { board: circuit.board, circuit, parts, wires, setPin, externalBoard, mode };
   const runArmedRef = useRef(null);
   // Whether the previous run of the effect below had an external board: its
   // release is a hand-back mid-run, not a fresh start (designerClockPlan).
@@ -806,6 +864,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
   // Refs so pause/speed act immediately without rebuilding the clock.
   const simPausedRef = useRef(false); simPausedRef.current = simPaused;
+  // True while this designer's own Build switch asks the host to stop (onStopAll).
+  const leavingSimRef = useRef(false);
   const simSpeedRef = useRef(1); simSpeedRef.current = simSpeed;
 
   const handleSimStep = useCallback(() => {
@@ -1093,7 +1153,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       runArmedRef.current = {board: circuit.board, armed: classifyRunPins({parts, wires})};
     }
     setMode('simulate');
-    if (microtronicInstruments || !microtronics.length) setRightOpen(true);
     simPausedRef.current = false;
     setSimPaused(false);
     if (!externalBoard) simClock.current?.wake();
@@ -1115,6 +1174,11 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       if (typeof detail.program === 'string') handleMicrotronicProgram(detail.partId, detail.program);
       if (detail.executionMode) handleMicrotronicExecutionMode(detail.partId, detail.executionMode);
       if (detail.run) handleTrainerRun();
+      // HALT on the Microtronic ends the circuit run: back to Build.
+      if (detail.halt) {
+        simClock.current?.pause();
+        setMode('build');
+      }
     };
     window.addEventListener('bw-microtronic-control', handle);
     return () => window.removeEventListener('bw-microtronic-control', handle);
@@ -1322,6 +1386,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // The shared loader owns both precedence and persistence. Do not re-arm
     // a stale marker after a rejected file or a failed storage write.
     if (!loaded) return;
+    // A loaded example starts with the instruments hidden (owner, 2026-12-08),
+    // unless the debugger is docked into that column.
+    if (!debuggerOnRef.current) setRightOpen(false);
     // Auto-seat: if a breadboard and an unseated MCU-class part both exist,
     // seat the MCU onto the breadboard. Many legacy examples ship the MCU
     // floating off the breadboard; this is the leveraged fix rather than
@@ -1331,8 +1398,15 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       const bb = circuit.parts.find(p => p.kind === 'breadboard');
       const unseatMcu = circuit.parts.find(p => mcuKinds.has(p.kind) && !p.seat);
       const footprint = breadboardFootprintForPart(unseatMcu, BB_FOOTPRINTS);
-      if (bb && unseatMcu && footprint) {
-        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, 'e1'));
+      // Only into columns nothing else uses (model/auto-seat.js): the
+      // board's own parts keep their strips, and a full board leaves the
+      // MCU where the file put it.
+      const board = bb && circuit.breadboards?.get(bb.id);
+      const landing = (circuit.wires || []).flatMap(w => [w.from, w.to])
+        .filter(end => end && typeof end === 'object' && end.board === bb?.id).map(end => end.hole);
+      const ref = bb && unseatMcu && footprint ? freeSeatHole(board, footprint, { extraHoles: landing }) : null;
+      if (ref) {
+        circuit.seatPart(unseatMcu.id, bb.id, computeLeadMap(footprint, ref));
       }
     } catch { /* seating failed — leave as-is */ }
     if (circuitData.bootWiredExample && onWiredBootReady) {
@@ -1417,7 +1491,19 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const drcWarningsMemo = React.useMemo(() => {
     try {
-      const drc = runDrc(circuit, circuit.board);
+      // Build is unpowered (the mode is the power switch), but Circuit Check
+      // reads a powered board: check a powered copy, settled like the DRC
+      // tests settle theirs, instead of reporting nothing while editing.
+      let drc;
+      if (circuit.board?.powered) drc = runDrc(circuit, circuit.board);
+      else {
+        try {
+          const copy = Circuit.fromJSON(circuit.toJSON());
+          copy.setPower(true);
+          copy.advanceTo(25_000_000n);
+          drc = runDrc(copy, copy.board);
+        } catch { drc = []; }
+      }
       if (circuit.netlistError) {
         drc.unshift({
           severity: 'error',
@@ -1490,6 +1576,82 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     {toggle}<span>{label}</span>
   </div>;
 
+  // The Build/SIM switch, shared by the canvas toolbar and the Plate view.
+  const handleModeChange = nextMode => {
+    setMode(nextMode);
+    // Switching SIM on leaves the instrument column as the user left
+    // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
+    // SIM runs a Microtronic's program too, and leaving SIM halts it
+    // (owner, 2026-12-08): pressing its RUN / HALT keeps the
+    // Controller's Busch panel and the circuit in step.
+    const pressMicrotronics = verb => {
+      for (const part of microtronics) {
+        const running = Boolean(activeBoard?.getDeviceState?.(part.id)?.running);
+        if (verb === 'run' ? running : !running) continue;
+        try {
+          microtronicControl({ board: activeBoard, part, verb,
+            onProgramChange: (id, source) => handleMicrotronicProgram(id, source) });
+        } catch { /* the panel reports device refusals */ }
+      }
+    };
+    // Power on first: the mode effect runs after this render, and a
+    // Microtronic refuses RUN on an unpowered board.
+    if (nextMode === 'simulate' && !circuit.powered) circuit.setPower(true);
+    if (nextMode === 'simulate') pressMicrotronics('run');
+    else if (mode === 'simulate') pressMicrotronics('halt');
+    if (nextMode === 'simulate') {
+      // SIM runs the authored MCU program as well as the circuit.
+      if (onSimulationStart) onSimulationStart();
+    } else if (mode === 'simulate') {
+      leavingSimRef.current = true;
+      try { onSimulationStop?.(); } finally { leavingSimRef.current = false; }
+    }
+  };
+
+  // The Plate view is a surface under the designer's own toolbar (owner,
+  // 2026-12-09): the same palette (filtered to kit pieces), Build/SIM,
+  // undo/redo, rotate, delete and arrow keys act on the plate through
+  // plateActions; the view adds only what is the plate's own.
+  const plateSurface = showPlate && plateEnabled ? (
+    <div data-plate-view>
+      <div style={{ color: '#7f8c8d', fontFamily: 'monospace', fontSize: 10, marginBottom: 4 }}>
+        {t('plateCaptionLive', lang)}
+      </div>
+      <StudGridPanel circuit={circuit} rev={rev} lang={lang}
+        studgrid={circuit.studgrid} onStudGridChange={setStudGrid}
+        actionsRef={plateActions} onSelectionChange={setPlateSelection}
+        onRebuildFromPlate={replaceFromPlate}
+        getPrecomputedPlate={getPrecomputedPlate}
+        live={{
+          // The plate shows THIS designer's simulation: the same
+          // active board, readers and press/toggle handlers the canvas
+          // uses (one board, one truth). `tick` re-renders it at the
+          // board's 10 Hz.
+          simulate: mode === 'simulate', tick: renderState, board: activeBoard,
+          ledBrightness: readLedBrightness, buzzerTone: readBuzzerTone,
+          nodeVoltages: mode === 'simulate' ? effectiveNodeVoltages : null,
+          onButtonDown: handleButtonDown, onButtonUp: handleButtonUp,
+          onControlChange: handleControlChange, onModeChange: handleModeChange,
+        }} />
+    </div>
+  ) : null;
+  const plateCanvasProps = plateSurface ? {
+    surface: plateSurface,
+    selectedParts: plateSelection,
+    onSelectPart: (id) => { if (id == null) plateActions.current?.clear?.(); },
+    onRotatePart: () => plateActions.current?.rotate?.(),
+    // Edit plate removes the piece from the draft; Move pieces deletes the
+    // part from the circuit, exactly as the editor does.
+    onRemovePart: (ids) => (plateActions.current?.remove ? plateActions.current.remove() : removePart(ids)),
+    onMovePart: (id, x, y) => {
+      const p = parts.find(q => q.id === id);
+      if (p) plateActions.current?.nudge?.(Math.sign(Math.round(x - p.x)), Math.sign(Math.round(y - p.y)));
+    },
+    onNudgePart: undefined,
+    onNudgeSeated: (id, dcol, drow) => plateActions.current?.nudge?.(Math.sign(dcol), Math.sign(drow)),
+    onDuplicatePart: undefined, onFlipPart: undefined, onCopy: undefined, onPaste: undefined, onSelectAll: undefined,
+  } : {};
+
   return (
     <div
       className="bw-circuit-designer"
@@ -1520,7 +1682,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           <div data-parts-selector style={{position: 'relative', flex: partsOpen ? `${examplesOpen ? selectorSplit : 1} 1 0` : '0 0 30px', minHeight: partsOpen ? 80 : 30, display: 'flex', minWidth: 0, overflow: 'hidden'}}>
             {partsOpen ? (
               <PartPalette theme={theme} lang={lang} headingControl={partsToggle}
-                onAddPart={handleAddPart} onStartPlace={(kind, params) => setPlacingPart({kind, params})} />
+                only={plateSurface ? (p) => !!plateModuleFor(p.kind, p.params) : null}
+                onAddPart={handleAddPart} onStartPlace={plateSurface
+                  // On the plate: Edit plate places the piece; Move pieces
+                  // adds the part to the circuit, as the editor does.
+                  ? (kind, params) => { if (!plateActions.current?.place?.(kind, params)) handleAddPart(kind, params); }
+                  : (kind, params) => setPlacingPart({kind, params})} />
             ) : collapsedRail(partsToggle, partsLabel)}
           </div>
           {partsOpen && examplesOpen && <div data-selector-divider role="separator" aria-label={/^de/i.test(lang) ? 'Größe von Bauteilen und Beispielen ändern' : 'Resize Parts and Examples selectors'} tabIndex={0}
@@ -1649,12 +1816,14 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         <div data-designer-main style={{ flex: '1 1 auto', width: 'auto', minHeight: 0, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
         {(showSchematic || showBoard) && (
           <div data-schematic-escape data-circuit-view-switcher style={{display: 'inline-flex', gap: 4, alignItems: 'center', marginBottom: 8}}>
-            <button onClick={() => { setShowSchematic(false); setShowBoard(false); }} aria-label={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'} aria-pressed={false} title={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'}
+            <button onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'} aria-pressed={false} title={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'}
               style={{width: 34, height: 30, cursor: 'pointer', background: '#16213e', color: '#fff', border: '1px solid #3498db', borderRadius: 4}}>◉</button>
-            <button onClick={() => { setShowSchematic(true); setShowBoard(false); }} aria-label={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'} aria-pressed={showSchematic && !showBoard} title={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'}
+            <button onClick={() => { setShowSchematic(true); setShowBoard(false); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'} aria-pressed={showSchematic && !showBoard} title={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'}
               style={{width: 34, height: 30, cursor: 'pointer', background: showSchematic && !showBoard ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>⌁</button>
-            <button data-board-view-button onClick={() => { setShowSchematic(false); setShowBoard(true); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} aria-pressed={showBoard} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
+            <button data-board-view-button onClick={() => { setShowSchematic(false); setShowBoard(true); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} aria-pressed={showBoard} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
               style={{width: 34, height: 30, cursor: 'pointer', background: showBoard ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>▦</button>
+            {plateEnabled && <button data-plate-view-button onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} aria-pressed={showPlate} title={t('plateView', lang)}
+              style={{width: 34, height: 30, cursor: 'pointer', background: showPlate ? '#3498db' : '#16213e', color: '#fff', border: '1px solid #2c3e50', borderRadius: 4}}>⠿</button>}
           </div>
         )}
         {showBoard ? (
@@ -1682,19 +1851,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           wires={wires}
           theme={theme}
           mode={mode}
-          onModeChange={nextMode => {
-            setMode(nextMode);
-            // Simulation controls live in the instrument column. Selecting
-            // Sim must reveal that column even in the compact embedded view;
-            // otherwise the mode changes but its controls are unreachable.
-            if (nextMode === 'simulate') {
-              setRightOpen(true);
-              // SIM runs the authored MCU program as well as the circuit.
-              if (onSimulationStart) onSimulationStart();
-            } else if (mode === 'simulate') {
-              onSimulationStop?.();
-            }
-          }}
+          onModeChange={handleModeChange}
           powered={powered}
           onPowerToggle={next => setPower(typeof next === 'boolean' ? next : !powered)}
           simulate={mode === 'simulate'}
@@ -1724,7 +1881,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onNudgePart={handleNudgePart}
           onNudgeSeated={(id, dcol, drow) => {
             const before = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
-            nudgeSeated(id, dcol, drow);
+            // An occupied spot (a jumper end, another part's leg) is skipped:
+            // the part goes on to the next free position in that direction,
+            // up to the board's edge, instead of refusing the key outright
+            // (owner, 2026-12-08: "not even per arrow keys").
+            for (let k = 1; k <= 63; k++) {
+              if (circuit.nudgeSeated(id, dcol * k, drow * k)) break;
+              const probe = circuit.parts.find(q => q.id === id);
+              if (!probe?.seat) break;
+            }
+            nudgeSeated(id, 0, 0);
             const after = circuit.parts.find(q => q.id === id)?.seat?.leadMap;
             if (before && after && JSON.stringify(before) === JSON.stringify(after)) {
               // Refused for a reason the user cannot see: the target holes are
@@ -1750,11 +1916,17 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onKeypadKey={handleKeypadKey}
           onSetPartParam={handleSetPartParam}
           statusText={statusText}
+          statusAlert={mode === 'simulate' && simClockError ? `${t('simStopped', lang)} ${simClockError}` : null}
           placingProbe={placingProbe}
           placing={placingPart}
           onPlacingDone={() => setPlacingPart(null)}
           onTerminalClickForProbe={handleTerminalClickForProbe}
-          onDuplicatePart={(id) => { const dup = duplicatePart(id); if (dup) handleSelectPart(dup.id); }}
+          onDuplicatePart={(id) => {
+            // A selection is duplicated as one undo step, and the copies become the selection.
+            const dup = duplicatePart(id);
+            if (Array.isArray(dup)) { if (dup.length) { setSelectedParts(new Set(dup.map(p => p.id))); setSelectedWire(null); } }
+            else if (dup) handleSelectPart(dup.id);
+          }}
           onRotatePart={rotatePart}
           onFlipPart={flipPart}
           onBindPhysicalPackage={bindPhysicalPackage}
@@ -1849,22 +2021,26 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               // width measured: phone portrait, phone landscape, desktop 1024
               // and desktop 1440 all reported it outside the box and not
               // clickable. Not a small-screen bug; nobody could reach it.
-              // border-box so the declared 104 covers 3x34 of buttons plus the
-              // 1px borders, rather than 104 of content plus borders on top.
+              // border-box so the declared width covers the 34px buttons plus
+              // the 1px borders, rather than content plus borders on top:
+              // 104 for three views, 138 since the fourth (Plate).
               flexShrink: 0,
               boxSizing: 'border-box',
-              width: 104, height: 34,
+              width: 138, height: 34,
               border: '1px solid #64748b', borderRadius: 5,
               overflow: 'hidden', background: '#0f172a',
           }}>
-              <button data-circuit-toggle-state={!showSchematic && !showBoard ? 'selected' : 'unselected'} role="radio" aria-checked={!showSchematic && !showBoard} onClick={() => { setShowSchematic(false); setShowBoard(false); }} aria-label={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'} title={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'}
-                style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: !showSchematic && !showBoard ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>◉</button>
-              <button data-circuit-toggle-state={showSchematic ? 'selected' : 'unselected'} role="radio" aria-checked={showSchematic} onClick={() => { setShowSchematic(true); setShowBoard(false); }} aria-label={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'} title={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'}
+              <button data-circuit-toggle-state={!showSchematic && !showBoard && !showPlate ? 'selected' : 'unselected'} role="radio" aria-checked={!showSchematic && !showBoard && !showPlate} onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'} title={/^de/i.test(lang) ? 'Realistische Ansicht' : 'Realistic view'}
+                style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: !showSchematic && !showBoard && !showPlate ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>◉</button>
+              <button data-circuit-toggle-state={showSchematic ? 'selected' : 'unselected'} role="radio" aria-checked={showSchematic} onClick={() => { setShowSchematic(true); setShowBoard(false); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'} title={/^de/i.test(lang) ? 'Schaltplan-Ansicht' : 'Schematic view'}
                 style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showSchematic ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>⌁</button>
-              <button data-circuit-toggle-state={showBoard ? 'selected' : 'unselected'} role="radio" aria-checked={showBoard} onClick={() => { setShowSchematic(false); setShowBoard(true); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
-                style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showBoard ? '#2563eb' : '#475569', color: '#fff', border: 'none', fontSize: 17}}>▦</button>
+              <button data-circuit-toggle-state={showBoard ? 'selected' : 'unselected'} role="radio" aria-checked={showBoard} onClick={() => { setShowSchematic(false); setShowBoard(true); setShowPlate(false); }} aria-label={/^de/i.test(lang) ? 'Platinen-Ansicht' : 'Board view'} title={/^de/i.test(lang) ? 'Platinen-Ansicht (Leiterplatte)' : 'Board view (PCB)'}
+                style={{width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showBoard ? '#2563eb' : '#475569', color: '#fff', border: 'none', borderRight: '1px solid #cbd5e1', fontSize: 17}}>▦</button>
+              <button hidden={!plateEnabled} data-circuit-toggle-state={showPlate ? 'selected' : 'unselected'} role="radio" aria-checked={showPlate} onClick={() => { setShowSchematic(false); setShowBoard(false); setShowPlate(true); }} aria-label={t('plateView', lang)} title={t('plateView', lang)}
+                style={{display: plateEnabled ? undefined : 'none', width: 34, minWidth: 34, height: 34, padding: 0, cursor: 'pointer', background: showPlate ? '#2563eb' : '#475569', color: '#fff', border: 'none', fontSize: 17}}>⠿</button>
             </div>
           )}
+          {...plateCanvasProps}
         />))}
         </>) : (
           <div style={{ flex: 1, minWidth: 0, overflow: 'auto', overscrollBehavior: 'contain',
@@ -1926,7 +2102,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         {microtronicInstruments && microtronics.map(part => <MicrotronicPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleMicrotronicProgram}
           onExecutionModeChange={handleMicrotronicExecutionMode}
-          onRunClock={handleTrainerRun} onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
+          onRunClock={handleTrainerRun} onHaltClock={() => { simClock.current?.pause(); setMode('build'); }}
+          onOpenExample={() => handleLoad(microtronicDemoCircuit(part.params?.executionMode))} />)}
         {cardiacs.map(part => <CardiacPanel key={part.id} part={part} board={activeBoard} lang={lang}
           externalClock={!!externalBoard} onProgramChange={handleCardiacProgram}
           onRunClock={handleTrainerRun} onControlSettling={requestControlSettling}
@@ -2310,7 +2487,11 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               </details>
             </div>
             {simStepping && <div role="status">{t('simAdvancingTick', lang)}</div>}
-            {simClockError && <div role="alert">{t('simStopped', lang)} {simClockError}</div>}
+            {/* Where BoardCanvas is mounted (Realistic and Plate views) it renders
+                this alert under its toolbar, always visible; here only for the
+                schematic and board views. */}
+            {simClockError && (showSchematic || showBoard) &&
+              <div role="alert">{t('simStopped', lang)} {simClockError}</div>}
           </section>
         )}
         <div style={{ display: 'flex', flex: '0 0 auto', gap: 4, width: 280 }}>

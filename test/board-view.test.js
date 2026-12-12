@@ -25,11 +25,14 @@ const hook = readFileSync(join(here, '../src/hooks/useCircuit.js'), 'utf8');
 describe('the designer gains a third view', () => {
   test('both switchers carry a board button', () => {
     assert.ok(designer.includes('data-board-view-button'), 'escape switcher');
-    // The toolbar radiogroup: three data-circuit-toggle-state buttons.
+    // The toolbar radiogroup: four data-circuit-toggle-state buttons since
+    // the Plate (Stud Grid) view joined Realistic, Schematic and Board.
     const nav = designer.slice(designer.indexOf('data-circuit-view-toggle'));
     const group = nav.slice(0, nav.indexOf('</div>'));
-    assert.equal((group.match(/data-circuit-toggle-state/g) || []).length, 3);
+    assert.equal((group.match(/data-circuit-toggle-state/g) || []).length, 4);
     assert.ok(group.includes('Board view'));
+    assert.ok(group.includes("t('plateView', lang)"));
+    assert.ok(designer.includes('data-plate-view-button'), 'escape switcher carries Plate too');
   });
 
   test('the board pane mounts BoardPanel with the overrides action', () => {

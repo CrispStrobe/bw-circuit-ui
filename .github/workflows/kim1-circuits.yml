@@ -28,10 +28,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Measure the exact Board commit package.json pins, not a stale copy of it.
+      - name: Read the pinned Board commit
+        id: pin
+        run: echo "sha=$(node -p "/#([a-f0-9]{40})$/.exec(require('./package.json').devDependencies['bw-board'])[1]")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: CrispStrobe/bw-board
-          ref: 0f6b38a8d6d3b15861ee7b35eda45e5db45035f2
+          ref: ${{ steps.pin.outputs.sha }}
           path: engine-source
           sparse-checkout: |
             src

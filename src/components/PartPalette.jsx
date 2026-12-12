@@ -177,6 +177,14 @@ const CATEGORIES = [
       { kind: 'rgb_led', label: 'RGB LED', params: { vf_r: 2.0, vf_g: 2.2, vf_b: 3.0 }, color: '#e74c3c', tooltip: 'Common cathode' },
       { kind: 'neopixel', label: 'NeoPixel', params: {}, color: '#2ecc71', tooltip: 'WS2812B addressable LED' },
       { kind: 'buzzer', label: 'Buzzer', params: {}, color: '#1abc9c' },
+      // Sound modules (docs/STUDGRID.md "Sound modules"): behavioural models
+      // written from public datasheets (bw-board devices/audio-parts.js), our
+      // own names, and a press-stud piece each on the Plate view. They drive a
+      // speaker or piezo from OUT; nothing of any chip's ROM is copied.
+      { kind: 'um66t', label: 'Melody module', params: {}, color: '#8a4fb8',
+        tooltip: 'Plays a tune while it has more than 2 V: + to the supply, − to ground, OUT to a speaker or piezo (through a transistor for a speaker). The tune is a public-domain melody, written out note by note' },
+      { kind: 'kd9561', label: 'Siren module', params: {}, color: '#8a4fb8',
+        tooltip: 'Sound-effect module: with S1 and S2 open it wails like a siren. Tie S1 and/or S2 to + for the other three effects (fire engine, ambulance, machine gun). OUT drives a speaker or piezo' },
       // Sound from the coil CURRENT (bw-board transducers): pitch and loudness
       // come from buzzerTone() — {hz, on, level, amps}. ohms + henrys are the
       // voice coil, ratedWatts sets level 1. The speaker's optional motional
@@ -564,7 +572,11 @@ function PalettePartThumbnail({ kind, color, params }) {
   );
 }
 
-export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark', lang = 'en', headingControl }) {
+/**
+ * @param {{only?: (part: {kind: string, params?: object}) => boolean}} props  `only` narrows the
+ *   palette (the Plate view shows only parts that have a kit piece).
+ */
+export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark', lang = 'en', headingControl, only = null }) {
   const [filter, setFilter] = useState('');
   const [ledColor, setLedColor] = useState('red');
   const light = theme === 'light';
@@ -580,8 +592,9 @@ export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark
 
   // Search finds a part by its English AND its shown (translated) words.
   const needle = filter.toLowerCase();
+  const allowed = (p) => !only || only(p);
   const matchingParts = filter
-    ? ALL_PARTS.filter(p =>
+    ? ALL_PARTS.filter(allowed).filter(p =>
         p.label.toLowerCase().includes(needle) ||
         paletteText(p.label, lang).toLowerCase().includes(needle) ||
         p.kind.includes(needle) ||
@@ -633,7 +646,7 @@ export function PartPalette({ onAddPart, onDragPart, onStartPlace, theme = 'dark
             matchingParts.map((p, i) => <PartButton key={`${p.kind}-${p.label}-${i}`} palette={palette} part={p} onAddPart={onAddPart} onDragPart={onDragPart} onStartPlace={onStartPlace} ledColor={ledColor} onLedColorChange={setLedColor} lang={lang} />)
           )
         ) : (
-          CATEGORIES.map(cat => (
+          CATEGORIES.map(cat => ({ ...cat, parts: cat.parts.filter(allowed) })).filter(cat => cat.parts.length).map(cat => (
             <div key={cat.name}>
               <div style={{ color: palette.category, fontSize: '8px', marginTop: '4px', marginBottom: '2px', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700 }}>
                 {paletteText(cat.name, lang)}

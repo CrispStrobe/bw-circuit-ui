@@ -229,6 +229,8 @@ describe('direct file load keeps authority through host declaration feedback', (
       const args = {circuitData,prevCircuitDataRef:{current:null},projectData:{pins:[]},
         circuit,handleLoad:load,isLegacyFlatWire,buildSeatedFromDeclarations,BB_FOOTPRINTS,computeLeadMap,
         setSelectedParts:noop,setSelectedWire:noop,setMode:noop,setAnnotations:noop,
+        // A loaded example hides the instruments unless the debugger is on.
+        debuggerOnRef:{current:false},setRightOpen:noop,
         replaceMachineResult:result => replacements.push(result),
         handleBuildMachine:(scene, clear) => { boots.push(['build', scene, clear]); return 'built'; },
         onWiredBootReady,

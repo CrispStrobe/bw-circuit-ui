@@ -268,3 +268,27 @@ test('rewiring: grab a selected wire endpoint, drop on a new terminal', () => {
   machine.up(500, 400, {});
   assert.equal(rewires.length, 1, 'empty drop = no rewire');
 });
+
+test('a seated part is dragged by its body even where its legs are under the pointer', () => {
+  // Owner, 2026-12-08: a seated LED's terminals are its holes, and nearly its
+  // whole body lies within the terminal radius, so pressing it started a
+  // wire and the part moved only when grabbed at just the right spot.
+  const { machine, parts, log } = makeWorld();
+  parts[0].seat = { boardId: 'bb1', leadMap: { anode: 'a5', cathode: 'a6' } };
+  machine.hit.isSeated = (id) => !!parts.find(p => p.id === id)?.seat;
+  machine.down(92, 122, {}); // on the body, 3 px from the anode leg
+  for (let s = 1; s <= 5; s++) machine.move(92 + s * 10, 122);
+  machine.up(142, 122, {});
+  assert.ok(log.some(e => e[0] === 'move'), 'the press dragged the part');
+  assert.ok(!log.some(e => e[0] === 'wire'), 'no wire was started');
+  assert.equal(parts[0].x, 150);
+});
+
+test('an unseated part\'s leg still starts a wire', () => {
+  const { machine, log } = makeWorld();
+  machine.hit.isSeated = () => false;
+  machine.down(92, 125, {});
+  machine.move(300, 100);
+  machine.up(332, 100, {});
+  assert.ok(log.some(e => e[0] === 'wire'), 'leg press wires');
+});

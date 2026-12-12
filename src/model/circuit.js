@@ -262,6 +262,11 @@ export class Circuit {
     // {x, y, rotation, package}. Placement only -- the netlist always
     // wins; nothing in here may say what touches what.
     this.pcb = null;
+    // Stud Grid plate overrides (docs/STUDGRID.md "In the designer"):
+    // {overrides: [{key, x, y, rot, level}]} — accepted piece moves on the
+    // Plate view. Placement only: an override is kept only while the plate
+    // it produces has exactly the circuit's nets.
+    this.studgrid = null;
 
     /** @type {Function} — the BoardImpl constructor, from the injected engine */
     this._BoardImpl = getEngine().BoardImpl;
@@ -496,8 +501,81 @@ export class Circuit {
     return true;
   }
 
+  /**
+   * Run several edits as ONE undo step: history saves inside `fn` are held
+   * and made once at the end (only if any edit asked for one).
+   * @template T
+   * @param {() => T} fn
+   * @returns {T}
+   */
+  batch(fn) {
+    this._historyHold = (this._historyHold ?? 0) + 1;
+    try {
+      return fn();
+    } finally {
+      if (--this._historyHold === 0 && this._historyPending) {
+        this._historyPending = false;
+        this._saveHistory();
+      }
+    }
+  }
+
+  /**
+   * Set the Plate view's piece overrides as ONE undo step. Placement only:
+   * the caller has already proved the plate keeps the circuit's nets.
+   * @param {{overrides: Array<{key: string, x: number, y: number, rot: number, level: number}>}|null} studgrid
+   */
+  setStudGrid(studgrid) {
+    const next = studgrid && ((studgrid.overrides ?? []).length || studgrid.plate) ? JSON.parse(JSON.stringify(studgrid)) : null;
+    if (JSON.stringify(next) === JSON.stringify(this.studgrid)) return false;
+    this.studgrid = next;
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * After undo/redo: the snapshot's breadboards, seats and jumpers, when they
+   * differ from the boards in memory. Rebuilt exactly as a load does
+   * (fromJSON), so the strips conduct as they did when the snapshot was
+   * taken. Snapshots without `holeWires` (older stacks) leave the boards be.
+   */
+  _restoreBoardsIfChanged(state) {
+    if (!Array.isArray(state.holeWires)) return;
+    const boardIds = (parts) => parts.filter(p => p.kind === 'breadboard').map(p => p.id).join(',');
+    const same = JSON.stringify(state.holeWires) === JSON.stringify(this.holeWires())
+      && boardIds(this.parts) === [...this.breadboards.keys()].join(',');
+    if (same) return;
+    const fresh = Circuit.fromJSON({ vcc: this.vcc, parts: this.parts, wires: this.wires, holeWires: state.holeWires });
+    this.parts = fresh.parts;
+    this.wires = fresh.wires;
+    this.breadboards = fresh.breadboards;
+  }
+
+  /**
+   * Replace the whole circuit with `data` (a circuit.json), keeping its
+   * analysis state, as ONE undo step: the Plate view's "rebuild circuit"
+   * (docs/STUDGRID.md, "Editing the plate"). `studgrid` is stored with it.
+   * @param {object} data
+   * @param {object|null} [studgrid]
+   */
+  replaceFromPlate(data, studgrid = null) {
+    const parsed = Circuit.fromJSON(data);
+    // The state being replaced must be on the stack (a freshly loaded circuit
+    // has none yet); identical to the top, this is a no-op.
+    this._saveHistory();
+    this.vcc = parsed.vcc;
+    this.parts = parsed.parts;
+    this.wires = parsed.wires;
+    this.breadboards = parsed.breadboards;
+    this.studgrid = studgrid ? JSON.parse(JSON.stringify(studgrid)) : null;
+    this._syncNetlist();
+    this._saveHistory();
+    return true;
+  }
+
   /** Save current state to history. Called after structural mutations. */
   _saveHistory() {
+    if (this._historyHold > 0) { this._historyPending = true; return; }
     // Save both circuit layout AND engine state (capacitor voltages, etc.)
     const engineSnap = this.board.snapshot ? this.board.snapshot() : null;
     this.history.save({
@@ -507,6 +585,11 @@ export class Circuit {
       analysisBlockers: this.analysisBlockers,
       sourceDocuments: cloneSourceDocuments(this.sourceDocuments),
       sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis),
+      studgrid: this.studgrid,
+      // Jumpers live in the board models, not in parts/wires: without them an
+      // undo across a re-laid bench (a plate rebuild) kept the new board's
+      // jumpers under the old parts.
+      holeWires: this.holeWires(),
       engineSnap,
     });
   }
@@ -522,6 +605,8 @@ export class Circuit {
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
+    this.studgrid = state.studgrid ?? null;
+    this._restoreBoardsIfChanged(state);
     this._syncNetlist();
     // Restore engine state if available
     if (state.engineSnap && this.board.restore) {
@@ -541,6 +626,8 @@ export class Circuit {
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
     this.sourceAnalysis = cloneSourceAnalysis(state.sourceAnalysis);
+    this.studgrid = state.studgrid ?? null;
+    this._restoreBoardsIfChanged(state);
     this._syncNetlist();
     if (state.engineSnap && this.board.restore) {
       this.board.restore(state.engineSnap);
@@ -579,6 +666,29 @@ export class Circuit {
    * @returns {boolean} true if found and removed
    */
   removePart(partId) {
+    if (!this._dropPart(partId)) return false;
+    this._syncNetlist();
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * Remove several parts as ONE undo step (a selection deleted at once): one
+   * netlist rebuild, one history entry, so one Undo brings them all back.
+   * @param {Iterable<string>} partIds
+   * @returns {number} how many were removed
+   */
+  removeParts(partIds) {
+    let removed = 0;
+    for (const id of new Set(partIds)) if (this._dropPart(id)) removed++;
+    if (!removed) return 0;
+    this._syncNetlist();
+    this._saveHistory();
+    return removed;
+  }
+
+  /** Take a part and its wires out, without rebuilding or saving history. */
+  _dropPart(partId) {
     const idx = this.parts.findIndex(p => p.id === partId);
     if (idx === -1) return false;
     this.unseatPart(partId);
@@ -595,8 +705,6 @@ export class Circuit {
     this.wires = this.wires.filter(
       w => w.from.part !== partId && w.to.part !== partId
     );
-    this._syncNetlist();
-    this._saveHistory();
     return true;
   }
 
@@ -1338,6 +1446,7 @@ export class Circuit {
       ...(this.sourceDocuments.length ? { sourceDocuments: cloneSourceDocuments(this.sourceDocuments) } : {}),
       ...(this.sourceAnalysis ? { sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis) } : {}),
       ...(this.pcb ? { pcb: this.pcb } : {}),
+      ...(this.studgrid ? { studgrid: JSON.parse(JSON.stringify(this.studgrid)) } : {}),
     };
   }
 
@@ -1353,6 +1462,7 @@ export class Circuit {
     // power-less built-in `shift_register`, so every vcc/gnd wire on a real
     // 595 was dropped at load.
     c.pcb = data.pcb ?? null;
+    c.studgrid = data.studgrid && typeof data.studgrid === 'object' ? JSON.parse(JSON.stringify(data.studgrid)) : null;
     c.analysisBlockers = Array.isArray(data.analysisBlockers)
       ? data.analysisBlockers.filter(b => b && typeof b === 'object').map(b => ({ ...b }))
       : [];
@@ -1367,6 +1477,7 @@ export class Circuit {
     const savedKinds = new Map(data.parts.map(p => [p.id, p.kind]));
     c.parts = data.parts.map(p => {
       const kind = resolveLoadedKind(p.kind);
+      const params = withAliasDefaults(p, kind);
       return {
         ...p,
         kind,
@@ -1377,9 +1488,11 @@ export class Circuit {
         // over parts and a missing object took the whole app down).
         // Guarantee the object here, at the one choke point every load
         // shares, so no downstream reader needs to re-learn this.
-        params: withAliasDefaults(p, kind),
+        params,
         rotation: p.rotation ?? 0,
-        terminals: migrateTerminals(kind, p.terminals, p.params || {}),
+        // The alias defaults count here too: an `atmega168p` loaded as `mcu`
+        // needs its device to name the DIP-28 pins, not the STC DIP-40's.
+        terminals: migrateTerminals(kind, p.terminals, params),
       };
     });
     // An unresolved imported scalar must remain analysis-blocking even when a
@@ -1773,7 +1886,7 @@ export function terminalsForKind(kind, params) {
       // not only the declared ones - you wire to a real DIP-40, and the
       // declarations light up the pins the program drives. Falls back to
       // the declared list when no sidecar is registered (node tools).
-      const sc = ['atmega328p', 'esp8266', 'stm32g030'].includes(String(params?.device).toLowerCase())
+      const sc = ['atmega328p', 'atmega168p', 'esp8266', 'stm32g030'].includes(String(params?.device).toLowerCase())
         ? getMcuSidecar(params.device) : getSidecar('mcu');
       const declared = Array.isArray(params?.pins) ? params.pins : ['P1.0'];
       if (sc && sc.terminals && sc.terminals.length > 2) {

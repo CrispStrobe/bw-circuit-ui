@@ -22,7 +22,7 @@ export class History {
   /**
    * Save a snapshot. Truncates any redo states.
    * @param {{ vcc?: number, parts: Array, wires: Array, analysisBlockers?: Array,
-   * sourceDocuments?: Array, sourceAnalysis?: object, engineSnap?: object }} state
+   * sourceDocuments?: Array, sourceAnalysis?: object, studgrid?: object, engineSnap?: object }} state
    */
   save(state) {
     const json = JSON.stringify({
@@ -32,6 +32,10 @@ export class History {
       analysisBlockers: state.analysisBlockers || [],
       sourceDocuments: state.sourceDocuments || [],
       sourceAnalysis: state.sourceAnalysis || null,
+      // Plate-view piece moves (docs/STUDGRID.md "In the designer"); only
+      // written when set, so a circuit that never used them keeps its stack.
+      ...(state.studgrid ? { studgrid: state.studgrid } : {}),
+      ...(state.holeWires ? { holeWires: state.holeWires } : {}),
     });
 
     // Don't save if identical to current (e.g. movePart to same position)

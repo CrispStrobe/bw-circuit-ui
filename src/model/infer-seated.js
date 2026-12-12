@@ -22,7 +22,7 @@
 import { FOOTPRINTS, computeLeadMap, straddleRefRow } from './footprints.js';
 import { wirableKind } from './declared-part-kind.js';
 import { ESP32_S040_GPIO, isEsp32S040Device } from './esp32-s040-face.js';
-import { atmega328pFootprint } from './atmega328p-dip.js';
+import { atmega328pFootprint, atmegaDip28 } from './atmega328p-dip.js';
 
 /**
  * The MakeCode boards: device id → the board part a program for it seats.
@@ -73,7 +73,7 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
 
   // Device-specific board support
   const device = String(stc.device || '').toLowerCase();
-  const bareAvr = device === 'atmega328p';
+  const bareAvr = Boolean(atmegaDip28(device));
   const esp8266 = device === 'esp8266';
   const makeCode = makeCodeBoardFor(device);
   const isS040 = isEsp32S040Device(device);

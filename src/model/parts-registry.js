@@ -27,7 +27,7 @@
  * @property {*} variants
  */
 
-import { atmega328pDip } from './atmega328p-dip.js';
+import { atmegaDip28 } from './atmega328p-dip.js';
 
 /** @type {Map<string, PartSidecar>} */
 const _cache = new Map();
@@ -63,7 +63,30 @@ const SLUG_ALIASES = {
  * @returns {string}
  */
 export function resolveArtSlug(kind) {
-  return SLUG_ALIASES[kind] || kind;
+  return SLUG_ALIASES[kind] || (!_cache.has(kind) && _cache.has(hcTwin(kind)) ? hcTwin(kind) : kind);
+}
+
+/**
+ * A 74HCT chip has its 74HC twin's package and pinout (TTL input thresholds
+ * are the only difference), and bw-board registers e.g. 74hct245 as the
+ * 74hc245 device. Without its own sidecar the HCT kind borrows the twin's,
+ * relabelled, so it is drawn and seated instead of floating as a box.
+ * @param {string} kind
+ * @returns {string | null}
+ */
+function hcTwin(kind) {
+  return /^74hct\d/.test(kind) ? kind.replace(/^74hct/, '74hc') : null;
+}
+
+const _hct = new Map();
+function hctSidecar(kind) {
+  const twin = _cache.get(hcTwin(kind));
+  if (!twin) return null;
+  if (_hct.get(kind)?.twin === twin) return _hct.get(kind).sidecar;
+  const sidecar = { ...twin, kind };
+  if (twin.dip?.label) sidecar.dip = { ...twin.dip, label: twin.dip.label.replace(/^74HC/i, '74HCT') };
+  _hct.set(kind, { twin, sidecar });
+  return sidecar;
 }
 
 /**
@@ -73,13 +96,14 @@ export function resolveArtSlug(kind) {
  * @returns {PartSidecar | null}
  */
 export function getSidecar(kind) {
-  return _cache.get(kind) || _cache.get(SLUG_ALIASES[kind]) || null;
+  return _cache.get(kind) || _cache.get(SLUG_ALIASES[kind]) || (hcTwin(kind) && hctSidecar(kind)) || null;
 }
 
 /** The generic MCU kind also carries a selected device identity. */
 export function getMcuSidecar(device) {
   const key = String(device || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (key === 'atmega328p') return getSidecar(key) || atmega328pDip;
+  const atmega = atmegaDip28(key);
+  if (atmega) return getSidecar(key) || atmega;
   // The simulator exposes the ESP8266 GPIOs through a pin interface.
   // It is not the STC PDIP-40 fallback or a particular product's breakout.
   if (key === 'esp8266') return getSidecar(key) || esp8266Interface;

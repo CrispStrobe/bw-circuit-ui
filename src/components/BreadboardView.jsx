@@ -81,13 +81,15 @@ function BoardBg({ part, footprint }) {
             stroke="#3498db" strokeWidth={2} opacity={0.6} />
         </>
       )}
-      {/* Center notch */}
+      {/* Centre groove: the channel between rows e and f runs the board's
+          length. A single dot in its middle read as a stray part (owner). */}
       {(() => {
         const eRow = rows.find(r => r.name === 'e');
         const fRow = rows.find(r => r.name === 'f');
         if (!eRow || !fRow) return null;
         const cy = (eRow.y + fRow.y) / 2;
-        return <circle cx={origin.x + ((origin.cols - 1) * BB_PITCH) / 2} cy={cy} r={8} fill="#c5b99b" />;
+        return <rect data-bb-groove x={origin.x - 6} y={cy - 3} width={(origin.cols - 1) * BB_PITCH + 12} height={6}
+          rx={3} fill="#c5b99b" opacity={0.7} />;
       })()}
       {/* Row labels — left */}
       {[...TOP_ROWS, ...BOTTOM_ROWS].map(name => {

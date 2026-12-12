@@ -1,0 +1,68 @@
+{
+ "kind": "bh1750",
+ "w": 48,
+ "h": 44,
+ "terminals": [
+  {
+   "name": "vcc",
+   "x": 8,
+   "y": 44,
+   "functions": []
+  },
+  {
+   "name": "gnd",
+   "x": 16,
+   "y": 44,
+   "functions": []
+  },
+  {
+   "name": "sda",
+   "x": 32,
+   "y": 44,
+   "functions": [
+    "sda"
+   ]
+  },
+  {
+   "name": "scl",
+   "x": 24,
+   "y": 44,
+   "functions": [
+    "scl"
+   ]
+  },
+  {
+   "name": "addr",
+   "x": 40,
+   "y": 44,
+   "functions": []
+  }
+ ],
+ "variants": null,
+ "_note": "BH1750 ambient light sensor on the common GY-302 breakout (ROHM). I2C, 1-65535 lx. 5-pin header along the bottom edge: VCC, GND, SCL, SDA, ADDR (low = 0x23, high = 0x5C). Terminal ORDER follows bw-board's bh1750 device (vcc, gnd, sda, scl, addr); x positions follow the physical header.",
+ "footprint": {
+  "refTerminal": "vcc",
+  "leads": {
+   "vcc": {
+    "dRow": 0,
+    "dCol": 0
+   },
+   "gnd": {
+    "dRow": 0,
+    "dCol": 1
+   },
+   "scl": {
+    "dRow": 0,
+    "dCol": 2
+   },
+   "sda": {
+    "dRow": 0,
+    "dCol": 3
+   },
+   "addr": {
+    "dRow": 0,
+    "dCol": 4
+   }
+  }
+ }
+}

@@ -73,6 +73,7 @@ try {
       first: event.detail.bytes[0], name: event.detail.name,
     }); });
   });
+  await page.getByRole('button', {name: 'Expand instruments panel', exact: true}).click();
   await page.getByRole('button', {name: 'Machine bench help', exact: true}).click();
   const help = page.getByRole('dialog', {name: 'Machine bench', exact: true});
   await help.waitFor();
