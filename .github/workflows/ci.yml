@@ -42,12 +42,14 @@ jobs:
       # that reads as a pass is how the interaction gate sat red for months,
       # so the corpus is installed here rather than left to skip.
       - name: Install ngspice (its example decks are the SPICE import corpus)
+        id: ngspice
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends ngspice
           test -d /usr/share/doc/ngspice/examples || { echo "::error::ngspice example decks missing"; exit 1; }
 
       - run: npm install
+        id: npm-deps
       - name: Loaded Board provenance guard
         run: npm run verify:board-provenance
       - name: Admit the installed producer's literal-PULSE oracle
@@ -86,11 +88,11 @@ jobs:
 
       # The SPICE oracle was its own job with the same ngspice + npm install;
       # as a step here it costs no extra runner slot (free tier). It runs
-      # even when an earlier step failed, so its verdict is never lost.
+      # after earlier test failures when its own prerequisites succeeded.
       # The script exits 0 with a loud SKIPPED banner where ngspice is absent,
       # so this step asserts it actually RAN.
       - name: SPICE oracle (ngspice vs the engine)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.ngspice.outcome == 'success' && steps.npm-deps.outcome == 'success' }}
         run: |
           set -o pipefail
           ngspice --version | head -3

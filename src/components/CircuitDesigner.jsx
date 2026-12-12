@@ -333,10 +333,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // Owner requirement: every fresh designer prioritizes bench space. A
   // debugger or lesson/bench context may explicitly demand Instruments;
   // simulation opens the column at the moment it is used.
-  // Owner, 2026-12-08: loading an example HIDES the instruments; nothing
-  // opens them on its own except a debugger docked into the column (it lives
-  // there). Benches, trainers and retro CPUs no longer pull the column open;
-  // the ‹ toggle does, when the user wants it.
+  // Instruments start collapsed unless a debugger lives here or the incoming
+  // example explicitly needs the column. Users can always use the ‹ toggle.
   const [rightOpen, setRightOpen] = useState(!!debuggerOn);
   const debuggerOnRef = useRef(!!debuggerOn);
   debuggerOnRef.current = !!debuggerOn;
@@ -361,7 +359,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   useEffect(() => {
     if (canvasFocusToken == null) return;
     setSelectorsOpen(false);
-    if (!debuggerOnRef.current) setRightOpen(false);
+    if (!debuggerOnRef.current && circuitData?.openInstruments !== true) setRightOpen(false);
   }, [canvasFocusToken]);
   const [showScope, setShowScope] = useState(() => {
     try { return localStorage.getItem('bw-instr-scope') === '1'; } catch { return false; }
@@ -400,14 +398,6 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const cardiacs = parts.filter(p => p.kind === CARDIAC_KIND);
   const trainerIds = [...(microtronicInstruments ? microtronics : []), ...kim1s, ...cardiacs].map(p => p.id).join('\0');
 
-  // A trainer that appears on the canvas (placed, or loaded from an example or
-  // a saved circuit) brings its panel with it. Collapsing the column by hand
-  // stays collapsed: this only fires when the set of trainer parts changes.
-  const openedForTrainers = useRef('');
-  useEffect(() => {
-    if (trainerIds && trainerIds !== openedForTrainers.current) setRightOpen(true);
-    openedForTrainers.current = trainerIds;
-  }, [trainerIds]);
   useEffect(() => {
     // The six-column keypad needs the phone's instrument width. A palette
     // opened on desktop must not consume half that width after rotation.
@@ -1405,9 +1395,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // The shared loader owns both precedence and persistence. Do not re-arm
     // a stale marker after a rejected file or a failed storage write.
     if (!loaded) return;
-    // A loaded example starts with the instruments hidden (owner, 2026-12-08),
-    // unless the debugger is docked into that column.
-    if (!debuggerOnRef.current) setRightOpen(false);
+    // Apply the manifest preference once, after the example is accepted.
+    setRightOpen(debuggerOnRef.current || circuitData.openInstruments === true);
     // Auto-seat: if a breadboard and an unseated MCU-class part both exist,
     // seat the MCU onto the breadboard. Many legacy examples ship the MCU
     // floating off the breadboard; this is the leveraged fix rather than
