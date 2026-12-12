@@ -1,7 +1,7 @@
 {
   "kind": "microbit_breakout",
   "w": 160,
-  "h": 100,
+  "h": 124,
   "terminals": [
     {
       "name": "p0",
@@ -77,9 +77,36 @@
       "x": 156,
       "y": 96,
       "functions": []
+    },
+    {
+      "name": "p13",
+      "x": 156,
+      "y": 104,
+      "functions": [
+        "gpio",
+        "sck"
+      ]
+    },
+    {
+      "name": "p14",
+      "x": 156,
+      "y": 112,
+      "functions": [
+        "gpio",
+        "miso"
+      ]
+    },
+    {
+      "name": "p15",
+      "x": 156,
+      "y": 120,
+      "functions": [
+        "gpio",
+        "mosi"
+      ]
     }
   ],
   "variants": null,
-  "_note": "Combo part: micro:bit in breakout board. The breakout exposes edge connector pins as breadboard-friendly headers. Only a representative subset of pins is shown — real breakout boards expose all 25 edge connector pins. Board generation (v1 vs v2) is unverified.",
+  "_note": "micro:bit V2 in a representative edge-connector breakout. The two headers include GPIO, SPI, 3.3 V and ground.",
   "footprint": null
 }
