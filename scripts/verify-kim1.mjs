@@ -24,8 +24,8 @@ try {
   const firstPart=await page.waitForFunction(()=>window.__circuit?.parts.find(part=>part.kind==='kim-1')?.id);
   const firstId=await firstPart.jsonValue();
   await page.waitForSelector(`[data-canvas] [data-part-id="${firstId}"][data-art-loaded="true"]`);
-  assert.equal(await page.locator('[data-kim1-panel]').count(),0);
-  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
+  const expandInstruments=page.getByRole('button',{name:'Expand instruments panel',exact:true});
+  if(await expandInstruments.isVisible())await expandInstruments.click();
   let panel=page.locator(`[data-kim1-panel="${firstId}"]`);
   await panel.waitFor();
   assert.equal(await panel.locator('[data-kim1-key]').count(),23);
@@ -124,6 +124,7 @@ try {
   checks.push('circuit save/load restores the exact accepted source and keypad-edited RAM');
 
   await panel.getByRole('button',{name:'Open wired I/O example',exact:true}).click();
+  if(await expandInstruments.isVisible())await expandInstruments.click();
   await page.waitForSelector('[data-kim1-panel="kim1"]');
   panel=page.locator('[data-kim1-panel="kim1"]');
   await page.locator('[data-switch-control="input0"]').click();
@@ -186,10 +187,16 @@ try {
 
   const two={vcc:5,fileOnly:true,parts:['one','two'].map((id,i)=>({id,kind:'kim-1',x:200+i*350,y:250,
     params:{program:'0200: A9 5A 00',clockHz:1000},terminals:sidecar.terminals.map(t=>t.name)})),wires:[]};
-  await page.evaluate(data=>window.__setCircuitData(data),two);
-  await page.waitForFunction(()=>window.__circuit.getPart('one'));
-  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
+  await page.evaluate(data=>window.__setCircuitData({...data,openInstruments:true}),two);
   await page.waitForSelector('[data-kim1-panel="one"]');
+  await page.getByRole('button',{name:'Collapse instruments panel',exact:true}).click();
+  await expandInstruments.waitFor({state:'visible'});
+  await page.evaluate(data=>window.__setCircuitData({...data,openInstruments:true}),two);
+  await page.waitForSelector('[data-kim1-panel="one"]');
+  await page.evaluate(data=>window.__setCircuitData(data),two);
+  await expandInstruments.waitFor({state:'visible'});
+  await expandInstruments.click();
+  checks.push('an opted-in lesson opens Instruments once; a subsequent ordinary load keeps it collapsed');
   await page.locator('[data-kim1-panel="one"] [data-kim1-key="GO"]').click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.cpu.a===0x5a);
   assert.deepEqual(await page.evaluate(()=>{const s=window.__board.getDeviceState('two');return[s.cpu.a,s.pc,s.running];}),[0,0x0200,false]);
@@ -211,16 +218,14 @@ try {
     0xa9,0x3f,0x8d,0x40,0x17,0xa9,8,0x8d,0x42,0x17,0x4c,0x14,0x1c]);
   rom.copy(roms,1024); roms[2045]=0x1c;
   await panel.getByText('Firmware and TTY',{exact:true}).click();
-  const useKeypadMonitor=panel.getByRole('button',{name:'Use keypad monitor',exact:true});
   await panel.locator('[data-kim1-rom-input]').setInputFiles({
     name:'authored.rom',mimeType:'application/octet-stream',buffer:roms
   });
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.segments?.[0]===0x3f,undefined,{timeout:12000});
   assert.equal(await panel.locator('[data-kim1-display]').getAttribute('data-kim1-display'),'0     ');
   assert.equal(await page.evaluate(()=>JSON.stringify(window.__circuit.toJSON()).includes('roms')), false);
-  await useKeypadMonitor.click();
+  await panel.getByRole('button',{name:'Use keypad monitor',exact:true}).click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.roms===null);
-  await panel.getByRole('button',{name:'Build Machine',exact:true}).waitFor();
   checks.push('session-only ROM upload drives the real 6530 display and can return to the learning monitor');
 
   await panel.getByRole('button',{name:'Build Machine',exact:true}).click();
@@ -229,9 +234,8 @@ try {
   assert.equal(await panel.getByRole('button',{name:'Machine ready',exact:true}).isDisabled(), true);
   await panel.getByText('Memory map',{exact:true}).click();
   await panel.getByText('ROM $1800–$1FFF',{exact:true}).waitFor();
-  await useKeypadMonitor.click();
+  await panel.getByRole('button',{name:'Use keypad monitor',exact:true}).click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.roms===null);
-  await panel.getByRole('button',{name:'Build Machine',exact:true}).waitFor();
   checks.push('Build Machine boots the bundled Brickwright ROM through the physical 6530 display');
 
   await page.setViewportSize({width:390,height:844});
