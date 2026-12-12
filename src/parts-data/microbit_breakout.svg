@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
-  <rect x="4" y="31" width="152" height="68" rx="4" fill="#195449" stroke="#103b35" stroke-width=".8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 124" width="160" height="124">
+  <rect x="4" y="31" width="152" height="92" rx="4" fill="#195449" stroke="#103b35" stroke-width=".8"/>
   <path d="M23 95H137M21 91H139" fill="none" stroke="#317165" stroke-width=".55"/>
   <g fill="#16342f" stroke="#c1b992" stroke-width="1">
     <circle cx="13" cy="40" r="2.8"/>
@@ -8,10 +8,10 @@
   <!-- The two headers follow the breakout sidecar. -->
   <g fill="#24292a" stroke="#3b4943" stroke-width=".5">
     <rect x="5" y="60" width="13.5" height="38.5" rx="1.5"/>
-    <rect x="141.5" y="60" width="13.5" height="38.5" rx="1.5"/>
+    <rect x="141.5" y="60" width="13.5" height="62.5" rx="1.5"/>
   </g>
   <g fill="none" stroke-width="1.4">
-    <path d="M4 64H14M4 72H14M4 80H14M146 64H156M146 72H156M146 80H156" stroke="#c6ced1"/>
+    <path d="M4 64H14M4 72H14M4 80H14M146 64H156M146 72H156M146 80H156M146 104H156M146 112H156M146 120H156" stroke="#c6ced1"/>
     <path d="M4 88H14M146 88H156" stroke="#dd9c47"/>
     <path d="M4 96H14M146 96H156" stroke="#b09b78"/>
   </g>
@@ -27,6 +27,9 @@
       <text x="139" y="81.5">P16</text>
       <text x="139" y="89.5">3V</text>
       <text x="139" y="97.5">GND</text>
+      <text x="139" y="105.5">P13</text>
+      <text x="139" y="113.5">P14</text>
+      <text x="139" y="121.5">P15</text>
     </g>
   </g>
   <rect x="34" y="64" width="92" height="8" rx="1.5" fill="#292c2e" stroke="#111516" stroke-width=".8"/>
@@ -89,4 +92,7 @@
   <circle cx="156" cy="80" r="1" fill="#c6ced1"/>
   <circle cx="156" cy="88" r="1" fill="#dd9c47"/>
   <circle cx="156" cy="96" r="1" fill="#b09b78"/>
+  <circle cx="156" cy="104" r="1" fill="#c6ced1"/>
+  <circle cx="156" cy="112" r="1" fill="#c6ced1"/>
+  <circle cx="156" cy="120" r="1" fill="#c6ced1"/>
 </svg>
