@@ -399,6 +399,15 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const kim1s = parts.filter(p => p.kind === KIM1_KIND);
   const cardiacs = parts.filter(p => p.kind === CARDIAC_KIND);
   const trainerIds = [...(microtronicInstruments ? microtronics : []), ...kim1s, ...cardiacs].map(p => p.id).join('\0');
+
+  // A trainer that appears on the canvas (placed, or loaded from an example or
+  // a saved circuit) brings its panel with it. Collapsing the column by hand
+  // stays collapsed: this only fires when the set of trainer parts changes.
+  const openedForTrainers = useRef('');
+  useEffect(() => {
+    if (trainerIds && trainerIds !== openedForTrainers.current) setRightOpen(true);
+    openedForTrainers.current = trainerIds;
+  }, [trainerIds]);
   useEffect(() => {
     // The six-column keypad needs the phone's instrument width. A palette
     // opened on desktop must not consume half that width after rotation.
