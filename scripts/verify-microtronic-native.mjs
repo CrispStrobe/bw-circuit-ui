@@ -19,8 +19,10 @@ try {
   const mode = page.getByRole('combobox', {name: 'Microtronic execution mode'});
   await mode.waitFor();
   assert.equal(await mode.inputValue(), 'documented-behavior');
+  assert.equal(await page.evaluate(() => window.__board.powered), false);
   await mode.selectOption('tms1600');
-  await page.waitForFunction(() => document.querySelector('.microtronic-model')?.value === 'tms1600');
+  assert.equal(await mode.inputValue(), 'tms1600');
+  assert.equal(await page.evaluate(() => window.__board.powered), false);
   await page.getByRole('button', {name: 'Open wired I/O example'}).click();
 
   const panel = page.locator('[data-microtronic-panel="microtronic"]');
@@ -46,6 +48,8 @@ try {
   await panel.getByRole('combobox', {name: 'Microtronic execution mode'}).selectOption('documented-behavior');
   await page.waitForFunction(() =>
     window.__board?.getDeviceState('microtronic')?.model === 'documented-behavior');
+  assert.equal(await panel.getByRole('combobox', {name: 'Microtronic execution mode'}).inputValue(), 'documented-behavior');
+  assert.equal(await page.evaluate(() => window.__board.powered), false);
   console.log('PASS mode selection, native wired I/O and clock, saved circuit, and behavioral fallback');
 } finally {
   await browser.close();
