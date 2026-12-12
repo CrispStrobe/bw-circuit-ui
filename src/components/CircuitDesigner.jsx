@@ -118,6 +118,12 @@ function snapToGrid(v) {
  */
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
+// Kinds that carry their own control panel in the instruments column. Placing
+// or selecting one must reveal that column: `rightOpen` only ever went false
+// (the collapse button), so once collapsed a placed KIM-1, CARDIAC, Microtronic
+// or CP1 sat on the canvas with no way to reach its display or keypad.
+const TRAINER_KINDS = new Set(['kim-1', 'cardiac', 'busch-microtronic', 'kosmos-cp1', 'microtronic']);
+
 export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
@@ -264,6 +270,10 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
   const handleSelectPart = useCallback((id, additive) => {
     if (!id) { setSelectedParts(new Set()); return; }
+    // Selecting a trainer reveals the instruments column, so its panel is
+    // reachable even after the column was collapsed by hand.
+    const picked = circuit.parts?.find(p => p.id === id);
+    if (picked && TRAINER_KINDS.has(picked.kind)) setRightOpen(true);
     setSelectedParts(prev => {
       if (additive) {
         const next = new Set(prev);
@@ -1935,6 +1945,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
             // A snapped drop keeps the exact hole-lattice position; free
             // drops take the 20 px grid.
             const p = addPart(kind, params, seat ? x : snapToGrid(x), seat ? y : snapToGrid(y), declName);
+            if (p && TRAINER_KINDS.has(kind)) setRightOpen(true);
             if (p && seat && BB_FOOTPRINTS[kind]) {
               try {
                 const leadMap = computeLeadMap(BB_FOOTPRINTS[kind], seat.hole);

@@ -24,8 +24,8 @@ try {
   const firstPart=await page.waitForFunction(()=>window.__circuit?.parts.find(part=>part.kind==='kim-1')?.id);
   const firstId=await firstPart.jsonValue();
   await page.waitForSelector(`[data-canvas] [data-part-id="${firstId}"][data-art-loaded="true"]`);
-  assert.equal(await page.locator('[data-kim1-panel]').count(),0);
-  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
+  const expandInstruments=page.getByRole('button',{name:'Expand instruments panel',exact:true});
+  if(await expandInstruments.isVisible())await expandInstruments.click();
   let panel=page.locator(`[data-kim1-panel="${firstId}"]`);
   await panel.waitFor();
   assert.equal(await panel.locator('[data-kim1-key]').count(),23);
@@ -124,7 +124,6 @@ try {
   checks.push('circuit save/load restores the exact accepted source and keypad-edited RAM');
 
   await panel.getByRole('button',{name:'Open wired I/O example',exact:true}).click();
-  const expandInstruments=page.getByRole('button',{name:'Expand instruments panel',exact:true});
   if(await expandInstruments.isVisible())await expandInstruments.click();
   await page.waitForSelector('[data-kim1-panel="kim1"]');
   panel=page.locator('[data-kim1-panel="kim1"]');
