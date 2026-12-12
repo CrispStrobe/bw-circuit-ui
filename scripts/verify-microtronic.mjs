@@ -23,12 +23,15 @@ try {
   await page.waitForFunction(()=>typeof window.__setCircuitData==='function');
   await page.getByRole('button',{name:'Busch Microtronic 2090',exact:true}).click();
   await page.locator('[data-canvas]').click({position:{x:400,y:150}});
-  await page.waitForSelector('[data-microtronic-panel]');
-  let panel=page.locator('[data-microtronic-panel]').first();
-  const firstId=await panel.getAttribute('data-microtronic-panel');
+  const firstPart=await page.waitForFunction(()=>window.__circuit?.parts.find(part=>part.kind==='busch-microtronic')?.id);
+  const firstId=await firstPart.jsonValue();
   await page.waitForSelector(`[data-canvas] [data-part-id="${firstId}"][data-art-loaded="true"]`);
+  assert.equal(await page.locator('[data-microtronic-panel]').count(),0);
+  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
+  let panel=page.locator(`[data-microtronic-panel="${firstId}"]`);
+  await panel.waitFor();
   assert.equal(await panel.locator('[data-microtronic-key]').count(),24);
-  checks.push('palette places a wired-capable part and opens its complete front panel');
+  checks.push('palette places the Microtronic artwork; Instruments reveals its complete front panel');
 
   await panel.getByRole('textbox',{name:'Microtronic program',exact:true}).fill('00: 1A0\n01: FE0\n02: F00');
   await panel.locator('[data-microtronic-action="run"]').click();
@@ -115,6 +118,8 @@ try {
   checks.push('all eleven SVG contacts agree with real wire targets through every quarter turn and mirror');
   const two={vcc:5,fileOnly:true,parts:['one','two'].map((id,i)=>({id,kind:'busch-microtronic',x:200+i*300,y:250,params:{program:'1F0\nFE0\nF00'},terminals:sidecar.terminals.map(t=>t.name)})),wires:[]};
   await page.evaluate(data=>window.__setCircuitData(data),two);
+  await page.waitForFunction(()=>window.__circuit.getPart('one'));
+  await page.getByRole('button',{name:'Expand instruments panel',exact:true}).click();
   await page.waitForSelector('[data-microtronic-panel="one"]');
   await page.locator('[data-microtronic-panel="one"] [data-microtronic-action="run"]').click();
   await page.waitForFunction(()=>window.__board.getDeviceState('one')?.output===15);
