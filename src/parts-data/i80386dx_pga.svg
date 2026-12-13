@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="372" height="372" viewBox="0 0 372 372">
+<title>Intel386 DX · PGA-132 top-side pin diagram</title>
+<path d="M10 10H343L362 29V362H10Z" fill="#232834" stroke="#111827" stroke-width="2"/>
+<path d="M16 16H341L356 31V356H16Z" fill="none" stroke="#64748b"/>
+<rect x="99" y="115" width="174" height="142" rx="8" fill="#181e29" stroke="#75839b"/>
+<path d="M338 17h10l10 10v10z" fill="#f3c878"/>
+<g fill="#e2e8f0" font-family="monospace" text-anchor="middle" font-size="8">
+<text x="30" y="12">P</text>
+<text x="54" y="12">N</text>
+<text x="78" y="12">M</text>
+<text x="102" y="12">L</text>
+<text x="126" y="12">K</text>
+<text x="150" y="12">J</text>
+<text x="174" y="12">H</text>
+<text x="198" y="12">G</text>
+<text x="222" y="12">F</text>
+<text x="246" y="12">E</text>
+<text x="270" y="12">D</text>
+<text x="294" y="12">C</text>
+<text x="318" y="12">B</text>
+<text x="342" y="12">A</text>
+<text x="8" y="33">1</text>
+<text x="8" y="57">2</text>
+<text x="8" y="81">3</text>
+<text x="8" y="105">4</text>
+<text x="8" y="129">5</text>
+<text x="8" y="153">6</text>
+<text x="8" y="177">7</text>
+<text x="8" y="201">8</text>
+<text x="8" y="225">9</text>
+<text x="8" y="249">10</text>
+<text x="8" y="273">11</text>
+<text x="8" y="297">12</text>
+<text x="8" y="321">13</text>
+<text x="8" y="345">14</text>
+</g>
+<g text-anchor="middle" font-family="system-ui, sans-serif">
+<text x="186" y="176" fill="#f8fafc" font-size="30" font-weight="700">386DX</text>
+<text x="186" y="202" fill="#e0b56c" font-family="monospace" font-size="14">PGA-132</text>
+<text x="186" y="226" fill="#b9c7d9" font-size="11">Top-side pin diagram</text>
+</g>
+<g text-anchor="middle" font-family="monospace" font-size="7.5">
+<g><title>P1 · A30</title><circle cx="30" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="42" fill="#f3c878">A30</text></g>
+<g><title>N1 · A27</title><circle cx="54" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="42" fill="#f3c878">A27</text></g>
+<g><title>M1 · A26</title><circle cx="78" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="42" fill="#f3c878">A26</text></g>
+<g><title>L1 · A23</title><circle cx="102" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="102" y="42" fill="#f3c878">A23</text></g>
+<g><title>K1 · A21</title><circle cx="126" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="42" fill="#f3c878">A21</text></g>
+<g><title>J1 · A20</title><circle cx="150" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="150" y="42" fill="#f3c878">A20</text></g>
+<g><title>H1 · A17</title><circle cx="174" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="42" fill="#f3c878">A17</text></g>
+<g><title>G1 · A16</title><circle cx="198" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="198" y="42" fill="#f3c878">A16</text></g>
+<g><title>F1 · A15</title><circle cx="222" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="222" y="42" fill="#f3c878">A15</text></g>
+<g><title>E1 · A14</title><circle cx="246" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="246" y="42" fill="#f3c878">A14</text></g>
+<g><title>D1 · A11</title><circle cx="270" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="270" y="42" fill="#f3c878">A11</text></g>
+<g><title>C1 · A8</title><circle cx="294" cy="30" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="42" fill="#f3c878">A8</text></g>
+<g><title>B1 · VSS</title><circle cx="318" cy="30" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="318" y="42" fill="#95caff">VSS</text></g>
+<g><title>A1 · VCC</title><circle cx="342" cy="30" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="342" y="42" fill="#f89482">VCC</text></g>
+<g><title>P2 · VCC</title><circle cx="30" cy="54" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="30" y="66" fill="#f89482">VCC</text></g>
+<g><title>N2 · A31</title><circle cx="54" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="66" fill="#f3c878">A31</text></g>
+<g><title>M2 · A29</title><circle cx="78" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="66" fill="#f3c878">A29</text></g>
+<g><title>L2 · A24</title><circle cx="102" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="102" y="66" fill="#f3c878">A24</text></g>
+<g><title>K2 · A22</title><circle cx="126" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="66" fill="#f3c878">A22</text></g>
+<g><title>J2 · VSS</title><circle cx="150" cy="54" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="150" y="66" fill="#95caff">VSS</text></g>
+<g><title>H2 · A18</title><circle cx="174" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="66" fill="#f3c878">A18</text></g>
+<g><title>G2 · VCC</title><circle cx="198" cy="54" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="198" y="66" fill="#f89482">VCC</text></g>
+<g><title>F2 · VSS</title><circle cx="222" cy="54" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="222" y="66" fill="#95caff">VSS</text></g>
+<g><title>E2 · A13</title><circle cx="246" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="246" y="66" fill="#f3c878">A13</text></g>
+<g><title>D2 · A10</title><circle cx="270" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="270" y="66" fill="#f3c878">A10</text></g>
+<g><title>C2 · A7</title><circle cx="294" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="66" fill="#f3c878">A7</text></g>
+<g><title>B2 · A5</title><circle cx="318" cy="54" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="66" fill="#f3c878">A5</text></g>
+<g><title>A2 · VSS</title><circle cx="342" cy="54" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="342" y="66" fill="#95caff">VSS</text></g>
+<g><title>P3 · D30</title><circle cx="30" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="90" fill="#f3c878">D30</text></g>
+<g><title>N3 · VSS</title><circle cx="54" cy="78" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="54" y="90" fill="#95caff">VSS</text></g>
+<g><title>M3 · VCC</title><circle cx="78" cy="78" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="78" y="90" fill="#f89482">VCC</text></g>
+<g><title>L3 · A28</title><circle cx="102" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="102" y="90" fill="#f3c878">A28</text></g>
+<g><title>K3 · A25</title><circle cx="126" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="90" fill="#f3c878">A25</text></g>
+<g><title>J3 · VSS</title><circle cx="150" cy="78" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="150" y="90" fill="#95caff">VSS</text></g>
+<g><title>H3 · A19</title><circle cx="174" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="90" fill="#f3c878">A19</text></g>
+<g><title>G3 · VCC</title><circle cx="198" cy="78" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="198" y="90" fill="#f89482">VCC</text></g>
+<g><title>F3 · VSS</title><circle cx="222" cy="78" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="222" y="90" fill="#95caff">VSS</text></g>
+<g><title>E3 · A12</title><circle cx="246" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="246" y="90" fill="#f3c878">A12</text></g>
+<g><title>D3 · A9</title><circle cx="270" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="270" y="90" fill="#f3c878">A9</text></g>
+<g><title>C3 · A6</title><circle cx="294" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="90" fill="#f3c878">A6</text></g>
+<g><title>B3 · A4</title><circle cx="318" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="90" fill="#f3c878">A4</text></g>
+<g><title>A3 · A3</title><circle cx="342" cy="78" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="342" y="90" fill="#f3c878">A3</text></g>
+<g><title>P4 · D29</title><circle cx="30" cy="102" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="114" fill="#f3c878">D29</text></g>
+<g><title>N4 · VCC</title><circle cx="54" cy="102" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="54" y="114" fill="#f89482">VCC</text></g>
+<g><title>M4 · VSS</title><circle cx="78" cy="102" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="78" y="114" fill="#95caff">VSS</text></g>
+<g><title>C4 · A2</title><circle cx="294" cy="102" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="114" fill="#f3c878">A2</text></g>
+<g><title>B4 · NC</title><circle cx="318" cy="102" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="318" y="114" fill="#7a8698">NC</text></g>
+<g><title>A4 · NC</title><circle cx="342" cy="102" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="342" y="114" fill="#7a8698">NC</text></g>
+<g><title>P5 · D26</title><circle cx="30" cy="126" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="138" fill="#f3c878">D26</text></g>
+<g><title>N5 · D27</title><circle cx="54" cy="126" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="138" fill="#f3c878">D27</text></g>
+<g><title>M5 · D31</title><circle cx="78" cy="126" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="138" fill="#f3c878">D31</text></g>
+<g><title>C5 · VCC</title><circle cx="294" cy="126" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="294" y="138" fill="#f89482">VCC</text></g>
+<g><title>B5 · VSS</title><circle cx="318" cy="126" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="318" y="138" fill="#95caff">VSS</text></g>
+<g><title>A5 · VCC</title><circle cx="342" cy="126" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="342" y="138" fill="#f89482">VCC</text></g>
+<g><title>P6 · VSS</title><circle cx="30" cy="150" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="30" y="162" fill="#95caff">VSS</text></g>
+<g><title>N6 · D25</title><circle cx="54" cy="150" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="162" fill="#f3c878">D25</text></g>
+<g><title>M6 · D28</title><circle cx="78" cy="150" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="162" fill="#f3c878">D28</text></g>
+<g><title>C6 · NC</title><circle cx="294" cy="150" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="294" y="162" fill="#7a8698">NC</text></g>
+<g><title>B6 · NC</title><circle cx="318" cy="150" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="318" y="162" fill="#7a8698">NC</text></g>
+<g><title>A6 · VSS</title><circle cx="342" cy="150" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="342" y="162" fill="#95caff">VSS</text></g>
+<g><title>P7 · D24</title><circle cx="30" cy="174" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="186" fill="#f3c878">D24</text></g>
+<g><title>N7 · VCC</title><circle cx="54" cy="174" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="54" y="186" fill="#f89482">VCC</text></g>
+<g><title>M7 · VCC</title><circle cx="78" cy="174" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="78" y="186" fill="#f89482">VCC</text></g>
+<g><title>C7 · NC</title><circle cx="294" cy="174" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="294" y="186" fill="#7a8698">NC</text></g>
+<g><title>B7 · INTR</title><circle cx="318" cy="174" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="186" fill="#f3c878">INTR</text></g>
+<g><title>A7 · VCC</title><circle cx="342" cy="174" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="342" y="186" fill="#f89482">VCC</text></g>
+<g><title>P8 · VCC</title><circle cx="30" cy="198" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="30" y="210" fill="#f89482">VCC</text></g>
+<g><title>N8 · D23</title><circle cx="54" cy="198" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="210" fill="#f3c878">D23</text></g>
+<g><title>M8 · VSS</title><circle cx="78" cy="198" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="78" y="210" fill="#95caff">VSS</text></g>
+<g><title>C8 · PEREQ</title><circle cx="294" cy="198" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="210" fill="#f3c878">PEREQ</text></g>
+<g><title>B8 · NMI</title><circle cx="318" cy="198" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="210" fill="#f3c878">NMI</text></g>
+<g><title>A8 · ERROR#</title><circle cx="342" cy="198" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="342" y="210" fill="#f3c878">ERROR#</text></g>
+<g><title>P9 · D22</title><circle cx="30" cy="222" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="234" fill="#f3c878">D22</text></g>
+<g><title>N9 · D21</title><circle cx="54" cy="222" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="234" fill="#f3c878">D21</text></g>
+<g><title>M9 · D20</title><circle cx="78" cy="222" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="234" fill="#f3c878">D20</text></g>
+<g><title>C9 · RESET</title><circle cx="294" cy="222" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="234" fill="#f3c878">RESET</text></g>
+<g><title>B9 · BUSY#</title><circle cx="318" cy="222" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="234" fill="#f3c878">BUSY#</text></g>
+<g><title>A9 · VSS</title><circle cx="342" cy="222" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="342" y="234" fill="#95caff">VSS</text></g>
+<g><title>P10 · D19</title><circle cx="30" cy="246" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="258" fill="#f3c878">D19</text></g>
+<g><title>N10 · D17</title><circle cx="54" cy="246" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="258" fill="#f3c878">D17</text></g>
+<g><title>M10 · VSS</title><circle cx="78" cy="246" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="78" y="258" fill="#95caff">VSS</text></g>
+<g><title>C10 · LOCK#</title><circle cx="294" cy="246" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="258" fill="#f3c878">LOCK#</text></g>
+<g><title>B10 · W/R#</title><circle cx="318" cy="246" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="258" fill="#f3c878">W/R#</text></g>
+<g><title>A10 · VCC</title><circle cx="342" cy="246" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="342" y="258" fill="#f89482">VCC</text></g>
+<g><title>P11 · D18</title><circle cx="30" cy="270" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="282" fill="#f3c878">D18</text></g>
+<g><title>N11 · D16</title><circle cx="54" cy="270" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="282" fill="#f3c878">D16</text></g>
+<g><title>M11 · D15</title><circle cx="78" cy="270" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="282" fill="#f3c878">D15</text></g>
+<g><title>C11 · VSS</title><circle cx="294" cy="270" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="294" y="282" fill="#95caff">VSS</text></g>
+<g><title>B11 · VSS</title><circle cx="318" cy="270" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="318" y="282" fill="#95caff">VSS</text></g>
+<g><title>A11 · D/C#</title><circle cx="342" cy="270" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="342" y="282" fill="#f3c878">D/C#</text></g>
+<g><title>P12 · D14</title><circle cx="30" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="306" fill="#f3c878">D14</text></g>
+<g><title>N12 · D12</title><circle cx="54" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="306" fill="#f3c878">D12</text></g>
+<g><title>M12 · D10</title><circle cx="78" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="306" fill="#f3c878">D10</text></g>
+<g><title>L12 · VCC</title><circle cx="102" cy="294" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="102" y="306" fill="#f89482">VCC</text></g>
+<g><title>K12 · D7</title><circle cx="126" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="306" fill="#f3c878">D7</text></g>
+<g><title>J12 · VSS</title><circle cx="150" cy="294" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="150" y="306" fill="#95caff">VSS</text></g>
+<g><title>H12 · D0</title><circle cx="174" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="306" fill="#f3c878">D0</text></g>
+<g><title>G12 · VCC</title><circle cx="198" cy="294" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="198" y="306" fill="#f89482">VCC</text></g>
+<g><title>F12 · CLK2</title><circle cx="222" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="222" y="306" fill="#f3c878">CLK2</text></g>
+<g><title>E12 · BE0#</title><circle cx="246" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="246" y="306" fill="#f3c878">BE0#</text></g>
+<g><title>D12 · VCC</title><circle cx="270" cy="294" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="270" y="306" fill="#f89482">VCC</text></g>
+<g><title>C12 · VCC</title><circle cx="294" cy="294" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="294" y="306" fill="#f89482">VCC</text></g>
+<g><title>B12 · NC</title><circle cx="318" cy="294" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="318" y="306" fill="#7a8698">NC</text></g>
+<g><title>A12 · M/IO#</title><circle cx="342" cy="294" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="342" y="306" fill="#f3c878">M/IO#</text></g>
+<g><title>P13 · D13</title><circle cx="30" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="30" y="330" fill="#f3c878">D13</text></g>
+<g><title>N13 · D11</title><circle cx="54" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="330" fill="#f3c878">D11</text></g>
+<g><title>M13 · VCC</title><circle cx="78" cy="318" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="78" y="330" fill="#f89482">VCC</text></g>
+<g><title>L13 · D8</title><circle cx="102" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="102" y="330" fill="#f3c878">D8</text></g>
+<g><title>K13 · D5</title><circle cx="126" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="330" fill="#f3c878">D5</text></g>
+<g><title>J13 · VSS</title><circle cx="150" cy="318" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="150" y="330" fill="#95caff">VSS</text></g>
+<g><title>H13 · D1</title><circle cx="174" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="330" fill="#f3c878">D1</text></g>
+<g><title>G13 · READY#</title><circle cx="198" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="198" y="330" fill="#f3c878">READY#</text></g>
+<g><title>F13 · NC</title><circle cx="222" cy="318" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="222" y="330" fill="#7a8698">NC</text></g>
+<g><title>E13 · NC</title><circle cx="246" cy="318" r="4" fill="none" stroke="#7a8698" stroke-width="1.5"/><text x="246" y="330" fill="#7a8698">NC</text></g>
+<g><title>D13 · NA#</title><circle cx="270" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="270" y="330" fill="#f3c878">NA#</text></g>
+<g><title>C13 · BE1#</title><circle cx="294" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="330" fill="#f3c878">BE1#</text></g>
+<g><title>B13 · BE2#</title><circle cx="318" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="318" y="330" fill="#f3c878">BE2#</text></g>
+<g><title>A13 · BE3#</title><circle cx="342" cy="318" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="342" y="330" fill="#f3c878">BE3#</text></g>
+<g><title>P14 · VSS</title><circle cx="30" cy="342" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="30" y="354" fill="#95caff">VSS</text></g>
+<g><title>N14 · D9</title><circle cx="54" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="54" y="354" fill="#f3c878">D9</text></g>
+<g><title>M14 · HLDA</title><circle cx="78" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="78" y="354" fill="#f3c878">HLDA</text></g>
+<g><title>L14 · D6</title><circle cx="102" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="102" y="354" fill="#f3c878">D6</text></g>
+<g><title>K14 · D4</title><circle cx="126" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="126" y="354" fill="#f3c878">D4</text></g>
+<g><title>J14 · D3</title><circle cx="150" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="150" y="354" fill="#f3c878">D3</text></g>
+<g><title>H14 · D2</title><circle cx="174" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="174" y="354" fill="#f3c878">D2</text></g>
+<g><title>G14 · VCC</title><circle cx="198" cy="342" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="198" y="354" fill="#f89482">VCC</text></g>
+<g><title>F14 · VSS</title><circle cx="222" cy="342" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="222" y="354" fill="#95caff">VSS</text></g>
+<g><title>E14 · ADS#</title><circle cx="246" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="246" y="354" fill="#f3c878">ADS#</text></g>
+<g><title>D14 · HOLD</title><circle cx="270" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="270" y="354" fill="#f3c878">HOLD</text></g>
+<g><title>C14 · BS16#</title><circle cx="294" cy="342" r="4" fill="#191e28" stroke="#f3c878" stroke-width="1.5"/><text x="294" y="354" fill="#f3c878">BS16#</text></g>
+<g><title>B14 · VSS</title><circle cx="318" cy="342" r="4" fill="#191e28" stroke="#95caff" stroke-width="1.5"/><text x="318" y="354" fill="#95caff">VSS</text></g>
+<g><title>A14 · VCC</title><circle cx="342" cy="342" r="4" fill="#191e28" stroke="#f89482" stroke-width="1.5"/><text x="342" y="354" fill="#f89482">VCC</text></g>
+</g>
+</svg>

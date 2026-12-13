@@ -71,6 +71,7 @@ const FIRST_ART_FACES = [
   'busch-microtronic',
   'kim-1',
   'cardiac',
+  'i80386dx_pga',
   // Radio: the ceramic IF filter, the FM IF IC and the dipole (bw-parts, r7).
   'ceramic_filter',
   'fm_if',

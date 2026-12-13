@@ -66,6 +66,8 @@ const PASSTHROUGH_KINDS = new Set([
   // Z80 family
   'z80', 'mc6850',
   // Intel 8086/8088 family (machine-class, bw-board has the full tier)
+  // Physical wiring surface. The wired 386DX runner uses a separate digital board.
+  'i80386dx_pga',
   'i8086', 'i8088', 'i8255', 'i8254', 'i8259', 'i8251', 'i8284',
   // Video / retro DIPs (machine-class, engine has device models)
   'tms9918', 'mc6845', 'ns16c550',
@@ -179,8 +181,8 @@ export function resolveLoadedKind(kind) {
  */
 function migrateTerminals (kind, stored, params) {
   const live = terminalsForKind(kind, params);
-  // The S040 is a fixed H1 connector, never a generic whole-SoC pin list.
-  if (kind === 'esp32_4848s040') return live;
+  // These fixed packages have only their declared connector terminals.
+  if (kind === 'esp32_4848s040' || kind === 'i80386dx_pga') return live;
   if (!Array.isArray(stored)) return Array.isArray(live) ? live : [];
   if (!Array.isArray(live) || live.length === 0) return stored;
   return stored.map((t) => {
@@ -1624,15 +1626,17 @@ export class Circuit {
     // whose sidecar-derived terminals say "ser" must resolve, or _syncNetlist
     // silently produces 0 nets and the schematic draws 0 wires.
     const partMap = new Map(c.parts.map(p => [p.id, p]));
-    for (const w of c.wires) {
+    c.wires = c.wires.filter(w => {
       for (const e of [w.from, w.to]) {
         if (!e || e.board) continue;
         const p = partMap.get(e.part);
         if (p && !p.terminals.includes(e.terminal)) {
           e.terminal = resolveTerminal(p.kind, e.terminal, p.terminals);
+          if (p.kind === 'i80386dx_pga' && !p.terminals.includes(e.terminal)) return false;
         }
       }
-    }
+      return true;
+    });
     // Legacy wires also carry no netId — and _syncNetlist groups BY netId,
     // so they all landed in one `undefined` group: the entire circuit became
     // a single net, a silent short. Union wires that share an endpoint (the

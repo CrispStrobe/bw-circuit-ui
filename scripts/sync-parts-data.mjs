@@ -90,6 +90,7 @@ const LOCAL_ONLY = new Set([
   'busch-microtronic.json', 'busch-microtronic.svg',
   'cardiac.json', 'cardiac.svg',
   'kim-1.json', 'kim-1.svg',
+  'i80386dx_pga.json', 'i80386dx_pga.svg',
   'stm32f030.json', 'stm32f030.svg',
   // The MakeCode boards. Their faces are pxt-calliope / pxt-adafruit simulator
   // art (MIT); provenance is recorded in ART-PROVENANCE.md and THIRD-PARTY.md

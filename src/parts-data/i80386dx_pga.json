@@ -1,0 +1,877 @@
+{
+  "kind": "i80386dx_pga",
+  "w": 372,
+  "h": 372,
+  "_pinmap_source": "Intel 231630-011, Table 1-1, Figure 1-1; bw-board I80386DX_PGA132",
+  "_note": "Top-side pin diagram. NC pads are shown and are excluded from wire terminals.",
+  "terminals": [
+    {
+      "name": "P1",
+      "x": 30,
+      "y": 30,
+      "signal": "a30",
+      "label": "A30"
+    },
+    {
+      "name": "N1",
+      "x": 54,
+      "y": 30,
+      "signal": "a27",
+      "label": "A27"
+    },
+    {
+      "name": "M1",
+      "x": 78,
+      "y": 30,
+      "signal": "a26",
+      "label": "A26"
+    },
+    {
+      "name": "L1",
+      "x": 102,
+      "y": 30,
+      "signal": "a23",
+      "label": "A23"
+    },
+    {
+      "name": "K1",
+      "x": 126,
+      "y": 30,
+      "signal": "a21",
+      "label": "A21"
+    },
+    {
+      "name": "J1",
+      "x": 150,
+      "y": 30,
+      "signal": "a20",
+      "label": "A20"
+    },
+    {
+      "name": "H1",
+      "x": 174,
+      "y": 30,
+      "signal": "a17",
+      "label": "A17"
+    },
+    {
+      "name": "G1",
+      "x": 198,
+      "y": 30,
+      "signal": "a16",
+      "label": "A16"
+    },
+    {
+      "name": "F1",
+      "x": 222,
+      "y": 30,
+      "signal": "a15",
+      "label": "A15"
+    },
+    {
+      "name": "E1",
+      "x": 246,
+      "y": 30,
+      "signal": "a14",
+      "label": "A14"
+    },
+    {
+      "name": "D1",
+      "x": 270,
+      "y": 30,
+      "signal": "a11",
+      "label": "A11"
+    },
+    {
+      "name": "C1",
+      "x": 294,
+      "y": 30,
+      "signal": "a8",
+      "label": "A8"
+    },
+    {
+      "name": "B1",
+      "x": 318,
+      "y": 30,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "A1",
+      "x": 342,
+      "y": 30,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "P2",
+      "x": 30,
+      "y": 54,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "N2",
+      "x": 54,
+      "y": 54,
+      "signal": "a31",
+      "label": "A31"
+    },
+    {
+      "name": "M2",
+      "x": 78,
+      "y": 54,
+      "signal": "a29",
+      "label": "A29"
+    },
+    {
+      "name": "L2",
+      "x": 102,
+      "y": 54,
+      "signal": "a24",
+      "label": "A24"
+    },
+    {
+      "name": "K2",
+      "x": 126,
+      "y": 54,
+      "signal": "a22",
+      "label": "A22"
+    },
+    {
+      "name": "J2",
+      "x": 150,
+      "y": 54,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "H2",
+      "x": 174,
+      "y": 54,
+      "signal": "a18",
+      "label": "A18"
+    },
+    {
+      "name": "G2",
+      "x": 198,
+      "y": 54,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "F2",
+      "x": 222,
+      "y": 54,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "E2",
+      "x": 246,
+      "y": 54,
+      "signal": "a13",
+      "label": "A13"
+    },
+    {
+      "name": "D2",
+      "x": 270,
+      "y": 54,
+      "signal": "a10",
+      "label": "A10"
+    },
+    {
+      "name": "C2",
+      "x": 294,
+      "y": 54,
+      "signal": "a7",
+      "label": "A7"
+    },
+    {
+      "name": "B2",
+      "x": 318,
+      "y": 54,
+      "signal": "a5",
+      "label": "A5"
+    },
+    {
+      "name": "A2",
+      "x": 342,
+      "y": 54,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "P3",
+      "x": 30,
+      "y": 78,
+      "signal": "d30",
+      "label": "D30"
+    },
+    {
+      "name": "N3",
+      "x": 54,
+      "y": 78,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "M3",
+      "x": 78,
+      "y": 78,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "L3",
+      "x": 102,
+      "y": 78,
+      "signal": "a28",
+      "label": "A28"
+    },
+    {
+      "name": "K3",
+      "x": 126,
+      "y": 78,
+      "signal": "a25",
+      "label": "A25"
+    },
+    {
+      "name": "J3",
+      "x": 150,
+      "y": 78,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "H3",
+      "x": 174,
+      "y": 78,
+      "signal": "a19",
+      "label": "A19"
+    },
+    {
+      "name": "G3",
+      "x": 198,
+      "y": 78,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "F3",
+      "x": 222,
+      "y": 78,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "E3",
+      "x": 246,
+      "y": 78,
+      "signal": "a12",
+      "label": "A12"
+    },
+    {
+      "name": "D3",
+      "x": 270,
+      "y": 78,
+      "signal": "a9",
+      "label": "A9"
+    },
+    {
+      "name": "C3",
+      "x": 294,
+      "y": 78,
+      "signal": "a6",
+      "label": "A6"
+    },
+    {
+      "name": "B3",
+      "x": 318,
+      "y": 78,
+      "signal": "a4",
+      "label": "A4"
+    },
+    {
+      "name": "A3",
+      "x": 342,
+      "y": 78,
+      "signal": "a3",
+      "label": "A3"
+    },
+    {
+      "name": "P4",
+      "x": 30,
+      "y": 102,
+      "signal": "d29",
+      "label": "D29"
+    },
+    {
+      "name": "N4",
+      "x": 54,
+      "y": 102,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "M4",
+      "x": 78,
+      "y": 102,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "C4",
+      "x": 294,
+      "y": 102,
+      "signal": "a2",
+      "label": "A2"
+    },
+    {
+      "name": "P5",
+      "x": 30,
+      "y": 126,
+      "signal": "d26",
+      "label": "D26"
+    },
+    {
+      "name": "N5",
+      "x": 54,
+      "y": 126,
+      "signal": "d27",
+      "label": "D27"
+    },
+    {
+      "name": "M5",
+      "x": 78,
+      "y": 126,
+      "signal": "d31",
+      "label": "D31"
+    },
+    {
+      "name": "C5",
+      "x": 294,
+      "y": 126,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "B5",
+      "x": 318,
+      "y": 126,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "A5",
+      "x": 342,
+      "y": 126,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "P6",
+      "x": 30,
+      "y": 150,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "N6",
+      "x": 54,
+      "y": 150,
+      "signal": "d25",
+      "label": "D25"
+    },
+    {
+      "name": "M6",
+      "x": 78,
+      "y": 150,
+      "signal": "d28",
+      "label": "D28"
+    },
+    {
+      "name": "A6",
+      "x": 342,
+      "y": 150,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "P7",
+      "x": 30,
+      "y": 174,
+      "signal": "d24",
+      "label": "D24"
+    },
+    {
+      "name": "N7",
+      "x": 54,
+      "y": 174,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "M7",
+      "x": 78,
+      "y": 174,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "B7",
+      "x": 318,
+      "y": 174,
+      "signal": "intr",
+      "label": "INTR"
+    },
+    {
+      "name": "A7",
+      "x": 342,
+      "y": 174,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "P8",
+      "x": 30,
+      "y": 198,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "N8",
+      "x": 54,
+      "y": 198,
+      "signal": "d23",
+      "label": "D23"
+    },
+    {
+      "name": "M8",
+      "x": 78,
+      "y": 198,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "C8",
+      "x": 294,
+      "y": 198,
+      "signal": "pereq",
+      "label": "PEREQ"
+    },
+    {
+      "name": "B8",
+      "x": 318,
+      "y": 198,
+      "signal": "nmi",
+      "label": "NMI"
+    },
+    {
+      "name": "A8",
+      "x": 342,
+      "y": 198,
+      "signal": "error_n",
+      "label": "ERROR#"
+    },
+    {
+      "name": "P9",
+      "x": 30,
+      "y": 222,
+      "signal": "d22",
+      "label": "D22"
+    },
+    {
+      "name": "N9",
+      "x": 54,
+      "y": 222,
+      "signal": "d21",
+      "label": "D21"
+    },
+    {
+      "name": "M9",
+      "x": 78,
+      "y": 222,
+      "signal": "d20",
+      "label": "D20"
+    },
+    {
+      "name": "C9",
+      "x": 294,
+      "y": 222,
+      "signal": "reset",
+      "label": "RESET"
+    },
+    {
+      "name": "B9",
+      "x": 318,
+      "y": 222,
+      "signal": "busy_n",
+      "label": "BUSY#"
+    },
+    {
+      "name": "A9",
+      "x": 342,
+      "y": 222,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "P10",
+      "x": 30,
+      "y": 246,
+      "signal": "d19",
+      "label": "D19"
+    },
+    {
+      "name": "N10",
+      "x": 54,
+      "y": 246,
+      "signal": "d17",
+      "label": "D17"
+    },
+    {
+      "name": "M10",
+      "x": 78,
+      "y": 246,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "C10",
+      "x": 294,
+      "y": 246,
+      "signal": "lock_n",
+      "label": "LOCK#"
+    },
+    {
+      "name": "B10",
+      "x": 318,
+      "y": 246,
+      "signal": "w_r",
+      "label": "W/R#"
+    },
+    {
+      "name": "A10",
+      "x": 342,
+      "y": 246,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "P11",
+      "x": 30,
+      "y": 270,
+      "signal": "d18",
+      "label": "D18"
+    },
+    {
+      "name": "N11",
+      "x": 54,
+      "y": 270,
+      "signal": "d16",
+      "label": "D16"
+    },
+    {
+      "name": "M11",
+      "x": 78,
+      "y": 270,
+      "signal": "d15",
+      "label": "D15"
+    },
+    {
+      "name": "C11",
+      "x": 294,
+      "y": 270,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "B11",
+      "x": 318,
+      "y": 270,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "A11",
+      "x": 342,
+      "y": 270,
+      "signal": "d_c",
+      "label": "D/C#"
+    },
+    {
+      "name": "P12",
+      "x": 30,
+      "y": 294,
+      "signal": "d14",
+      "label": "D14"
+    },
+    {
+      "name": "N12",
+      "x": 54,
+      "y": 294,
+      "signal": "d12",
+      "label": "D12"
+    },
+    {
+      "name": "M12",
+      "x": 78,
+      "y": 294,
+      "signal": "d10",
+      "label": "D10"
+    },
+    {
+      "name": "L12",
+      "x": 102,
+      "y": 294,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "K12",
+      "x": 126,
+      "y": 294,
+      "signal": "d7",
+      "label": "D7"
+    },
+    {
+      "name": "J12",
+      "x": 150,
+      "y": 294,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "H12",
+      "x": 174,
+      "y": 294,
+      "signal": "d0",
+      "label": "D0"
+    },
+    {
+      "name": "G12",
+      "x": 198,
+      "y": 294,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "F12",
+      "x": 222,
+      "y": 294,
+      "signal": "clk2",
+      "label": "CLK2"
+    },
+    {
+      "name": "E12",
+      "x": 246,
+      "y": 294,
+      "signal": "be0_n",
+      "label": "BE0#"
+    },
+    {
+      "name": "D12",
+      "x": 270,
+      "y": 294,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "C12",
+      "x": 294,
+      "y": 294,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "A12",
+      "x": 342,
+      "y": 294,
+      "signal": "m_io",
+      "label": "M/IO#"
+    },
+    {
+      "name": "P13",
+      "x": 30,
+      "y": 318,
+      "signal": "d13",
+      "label": "D13"
+    },
+    {
+      "name": "N13",
+      "x": 54,
+      "y": 318,
+      "signal": "d11",
+      "label": "D11"
+    },
+    {
+      "name": "M13",
+      "x": 78,
+      "y": 318,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "L13",
+      "x": 102,
+      "y": 318,
+      "signal": "d8",
+      "label": "D8"
+    },
+    {
+      "name": "K13",
+      "x": 126,
+      "y": 318,
+      "signal": "d5",
+      "label": "D5"
+    },
+    {
+      "name": "J13",
+      "x": 150,
+      "y": 318,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "H13",
+      "x": 174,
+      "y": 318,
+      "signal": "d1",
+      "label": "D1"
+    },
+    {
+      "name": "G13",
+      "x": 198,
+      "y": 318,
+      "signal": "ready_n",
+      "label": "READY#"
+    },
+    {
+      "name": "D13",
+      "x": 270,
+      "y": 318,
+      "signal": "na_n",
+      "label": "NA#"
+    },
+    {
+      "name": "C13",
+      "x": 294,
+      "y": 318,
+      "signal": "be1_n",
+      "label": "BE1#"
+    },
+    {
+      "name": "B13",
+      "x": 318,
+      "y": 318,
+      "signal": "be2_n",
+      "label": "BE2#"
+    },
+    {
+      "name": "A13",
+      "x": 342,
+      "y": 318,
+      "signal": "be3_n",
+      "label": "BE3#"
+    },
+    {
+      "name": "P14",
+      "x": 30,
+      "y": 342,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "N14",
+      "x": 54,
+      "y": 342,
+      "signal": "d9",
+      "label": "D9"
+    },
+    {
+      "name": "M14",
+      "x": 78,
+      "y": 342,
+      "signal": "hlda",
+      "label": "HLDA"
+    },
+    {
+      "name": "L14",
+      "x": 102,
+      "y": 342,
+      "signal": "d6",
+      "label": "D6"
+    },
+    {
+      "name": "K14",
+      "x": 126,
+      "y": 342,
+      "signal": "d4",
+      "label": "D4"
+    },
+    {
+      "name": "J14",
+      "x": 150,
+      "y": 342,
+      "signal": "d3",
+      "label": "D3"
+    },
+    {
+      "name": "H14",
+      "x": 174,
+      "y": 342,
+      "signal": "d2",
+      "label": "D2"
+    },
+    {
+      "name": "G14",
+      "x": 198,
+      "y": 342,
+      "signal": "vcc",
+      "label": "VCC"
+    },
+    {
+      "name": "F14",
+      "x": 222,
+      "y": 342,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "E14",
+      "x": 246,
+      "y": 342,
+      "signal": "ads_n",
+      "label": "ADS#"
+    },
+    {
+      "name": "D14",
+      "x": 270,
+      "y": 342,
+      "signal": "hold",
+      "label": "HOLD"
+    },
+    {
+      "name": "C14",
+      "x": 294,
+      "y": 342,
+      "signal": "bs16_n",
+      "label": "BS16#"
+    },
+    {
+      "name": "B14",
+      "x": 318,
+      "y": 342,
+      "signal": "vss",
+      "label": "VSS"
+    },
+    {
+      "name": "A14",
+      "x": 342,
+      "y": 342,
+      "signal": "vcc",
+      "label": "VCC"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-## Intel386 DX PGA-132 editor package — ACTIVE, 2026-12-13
+## Intel386 DX PGA-132 editor package — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `985238f943ff79dae0ad227b0faa8f7746f74925`.
 Scope: An original Intel386 DX PGA-132 wiring-only palette and canvas part
@@ -7,6 +7,16 @@ sidecar and generated drawing, its generator and provenance, and only the
 palette, terminal-preserving engine passthrough, art registry, and focused
 Circuit tests needed for placement, wiring and round-trip. No CPU execution,
 PGA seating on a standard breadboard, adoption pins, or host UI changes.
+
+The original top-side diagram exposes 124 coordinate-named terminals and
+depicts eight unwireable NC pads. Placement, visual bounds, indexed art,
+netlist construction and JSON round-trip passed 86 focused tests against
+Brickwright's current bw-board pin `08957c5df`. The library's older
+development engine separately reports the pre-existing missing ST7735R
+palette model. Artifact regeneration matched the verified producer pinout,
+and reviving saved NC terminals failed the new regression. No browser
+or full hosted suite was run. The part is explicitly wiring-only until
+the editor can launch the phase-stepped runner.
 
 ## CP1 connector qualification with the collapsed instruments panel — DONE, 2026-12-09
 
