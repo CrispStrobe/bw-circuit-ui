@@ -10,6 +10,7 @@
  * wokwi web components positioned absolutely on top via CSS.
  */
 
+import {WIRED_386DX_FIXTURE, wired386FixtureSidecar} from '../model/i80386dx-wired-lesson.js';
 import React, { useState, useCallback, useRef } from 'react';
 import { Esp32S040Face } from './Esp32S040Face.jsx';
 import esp32S040Art from '../parts-data/esp32_4848s040.svg';
@@ -472,6 +473,7 @@ function terminalOffsetsForPart(part) {
  * Drawing only: the engine sees the resolved kind exactly as before.
  */
 function layoutSidecar(part) {
+  if (part.kind === WIRED_386DX_FIXTURE) return wired386FixtureSidecar(part);
   if (typeof getSidecar !== 'function') return null;
   const own = getSidecar(part.kind);
   const wanted = part.terminals || [];

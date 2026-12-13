@@ -8,6 +8,7 @@
  * This module is the testable core — no React, no DOM, no browser APIs.
  */
 
+import {WIRED_386DX_FIXTURE, wired386FixtureTerminals} from './i80386dx-wired-lesson.js';
 import { getEngine, engineTerminals, engineDevice } from '../engine.js';
 import { History } from './history.js';
 import {normalizeComponentLimits} from './component-measurements.js';
@@ -67,7 +68,7 @@ const PASSTHROUGH_KINDS = new Set([
   'z80', 'mc6850',
   // Intel 8086/8088 family (machine-class, bw-board has the full tier)
   // Physical wiring surface. The wired 386DX runner uses a separate digital board.
-  'i80386dx_pga',
+  'i80386dx_pga', WIRED_386DX_FIXTURE,
   'i8086', 'i8088', 'i8255', 'i8254', 'i8259', 'i8251', 'i8284',
   // Video / retro DIPs (machine-class, engine has device models)
   'tms9918', 'mc6845', 'ns16c550',
@@ -182,7 +183,7 @@ export function resolveLoadedKind(kind) {
 function migrateTerminals (kind, stored, params) {
   const live = terminalsForKind(kind, params);
   // These fixed packages have only their declared connector terminals.
-  if (kind === 'esp32_4848s040' || kind === 'i80386dx_pga') return live;
+  if (kind === 'esp32_4848s040' || kind === 'i80386dx_pga' || kind === WIRED_386DX_FIXTURE) return live;
   if (!Array.isArray(stored)) return Array.isArray(live) ? live : [];
   if (!Array.isArray(live) || live.length === 0) return stored;
   return stored.map((t) => {
@@ -1744,6 +1745,7 @@ function warnUnknownTerminals(kind) {
 
 /** @internal Exported for the contract test only. */
 export function terminalsForKind(kind, params) {
+  if (kind === WIRED_386DX_FIXTURE) return wired386FixtureTerminals(params);
   if (!ENGINE_AUTHORITY_EXEMPT.has(kind)) {
     const fromEngine = engineTerminals(kind, params);
     if (fromEngine) return fromEngine;

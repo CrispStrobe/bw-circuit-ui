@@ -1,3 +1,4 @@
+import {WIRED_386DX_FIXTURE, wired386FixtureSidecar} from '../model/i80386dx-wired-lesson.js';
 import { getSidecar } from '../model/parts-registry.js';
 import { boardVisualGeometry, MAKECODE_FACE_KINDS } from '../model/board-geometry.js';
 import { dipPackageGeometry } from '../model/dip-geometry.js';
@@ -134,6 +135,10 @@ export const DEFAULT_FOOTPRINT = { w: 48, h: 48 };
 
 /** @param {{kind: string}} part */
 export function footprintOf(part) {
+  if (part.kind === WIRED_386DX_FIXTURE) {
+    const {w, h} = wired386FixtureSidecar(part);
+    return {w, h};
+  }
   if (['arduino_uno', 'arduino_nano', 'arduino_mega', 'pi_pico', 'pybadge', 'esp32_4848s040', ...MAKECODE_FACE_KINDS].includes(part.kind)) {
     const geometry = boardVisualGeometry(part.kind, getSidecar(part.kind));
     if (geometry) return { w: geometry.w, h: geometry.h };

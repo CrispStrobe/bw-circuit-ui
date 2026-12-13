@@ -1,4 +1,4 @@
-## Exchange authored 386DX lesson wiring — ACTIVE, 2026-12-13
+## Exchange authored 386DX lesson wiring — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `b99bfd10352e69e509a114cce9cfc20522cea438`.
 Scope: Continue editor PGA candidate `40160d8` on its branch. Own a
@@ -6,6 +6,11 @@ versioned wired-lesson adapter, the rendering and passthrough of its four
 fixture blocks, and an opt-in headless save/load/run proof. Validate part
 identity and deliver the exact authored pin-to-pin wires to the provided
 Board factory. Exclude app pins, arbitrary hardware topology and launch UI.
+
+The editable 324-wire lesson survived the Circuit JSON round-trip. Both
+solvers halted after 135 phases with POST 0x5A, reported 0x59 after two
+POST wires were swapped, and faulted at H12 after the ROM data wire was
+cut. All 89 focused tests passed against the active Brickwright board pin.
 
 ## Intel386 DX PGA-132 editor package — DONE CANDIDATE, 2026-12-13
 
