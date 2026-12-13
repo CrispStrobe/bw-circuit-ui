@@ -29,3 +29,15 @@ The default proof reloads a Circuit Editor save and checks both net solvers.
 The original ROM halts with POST `0x5A`. Swapping the first two POST data
 wires changes it to `0x59`. Cutting the D0 wire from the ROM faults at the
 actual PGA pin H12.
+
+## Circuit Editor Run
+
+Give CircuitDesigner the bw-board factory as the `createWired386DXBoard`
+prop. Load the document from `createI80386DXLesson(factory)` through the
+existing `circuitData` prop or the circuit file picker. A marked lesson owns
+the editor's SIM toggle and host Run/Stop requests while no external emulator
+board is active. The run takes a fresh copy of the current topology and
+reports the POST byte or the solver fault beside the canvas. Build, Stop,
+document replacement, and edits cancel an in-progress run. Execution yields
+between batches of at most 16 bus phases and stops at 512 phases if the ROM
+has yet to halt.

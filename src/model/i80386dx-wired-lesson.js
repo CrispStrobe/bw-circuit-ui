@@ -3,6 +3,11 @@ import {isBoardEndpoint, wireEndpoint} from './wire-endpoints.js';
 export const WIRED_386DX_FIXTURE = 'i80386dx_fixture';
 
 const VERSION = 'memory-v1';
+
+export function isI80386DXLesson(parts) {
+  return parts.some(part => part.kind === WIRED_386DX_FIXTURE ||
+    (part.kind === 'i80386dx_pga' && Object.hasOwn(part.params ?? {}, 'wired386dx')));
+}
 const FIXTURES = {
   decode: {label: 'Address decoder', x: 760, y: 430},
   control: {label: 'Bus control', x: 540, y: 120},

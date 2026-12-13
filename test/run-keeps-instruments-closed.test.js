@@ -22,9 +22,11 @@ test('switching SIM on keeps the instrument column as it was', () => {
   assert.doesNotMatch(toggle, /setRightOpen\(true\)/);
 });
 
-test('run and stop tokens only switch the mode', () => {
-  const tokens = src.slice(src.indexOf('const lastRunToken = useRef(0);'), src.indexOf('}, [stopToken]);'));
-  assert.doesNotMatch(tokens, /setRightOpen/);
+test('run and stop tokens leave the instruments where the user left them', () => {
+  const start = src.indexOf('const lastRunToken = useRef(0);');
+  const end = src.indexOf('// THE RAIL STARTS CLOSED ON A PHONE', start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(src.slice(start, end), /setRightOpen/);
 });
 
 test('current-flow dots move only in SIM mode', () => {

@@ -23,6 +23,9 @@
  *     kept moving while the program was halted; the panel must render that
  *     differently from a genuinely frozen simulation.
  *
+ *   createWired386DXBoard?: (options) => Board
+ *     Factory from bw-board for the wired 386DX memory lesson.
+ *
  *   circuitData?: { vcc, parts, wires }
  *     When set to a non-null value, loads the circuit (replacing the
  *     current one). Previous state is pushed to history, so Ctrl+Z
@@ -39,6 +42,7 @@
  * Every electrical value comes from bw-board. Nothing is fabricated.
  */
 
+import {useWired386DXLesson} from '../hooks/useWired386DXLesson.js';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { BoardCanvas, FileMenu } from './BoardCanvas.jsx';
@@ -119,7 +123,31 @@ function snapToGrid(v) {
 const TONE_KINDS = new Set(['buzzer', 'piezo', 'speaker', 'earphone']);
 
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, benchTemperature, onBenchTemperatureChange }) {
+function Wired386DXStatus({receipt, onRun, lang}) {
+  const de = /^de/i.test(lang);
+  const status = receipt?.status;
+  const label = {
+    running: de ? 'Läuft' : 'Running',
+    halted: de ? 'Angehalten' : 'Halted',
+    stopped: de ? 'Gestoppt' : 'Stopped',
+    faulted: de ? 'Fehler' : 'Fault',
+  }[status];
+  const post = receipt?.postByte;
+  return (
+    <div data-wired-386dx-status style={{display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '4px 8px', fontSize: 12}}>
+      <strong>386DX</strong>
+      <button type="button" onClick={() => onRun(status !== 'running')}>
+        {status === 'running' ? (de ? 'Stopp' : 'Stop') : (de ? 'Start' : 'Run')}
+      </button>
+      {receipt && <span role={status === 'faulted' ? 'alert' : 'status'}>
+        {label}{post != null && ` · POST 0x${post.toString(16).padStart(2, '0').toUpperCase()}`}
+        {receipt.error && ` · ${receipt.error}`}
+      </span>}
+    </div>
+  );
+}
+
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, createWired386DXBoard, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
@@ -148,6 +176,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // The active board: external (from host/emulator) or internal (from circuit model)
   const activeBoard = externalBoard || circuit.board;
   const [mode, setMode] = useState(externalBoard ? 'simulate' : 'build');
+  const wired386DX = useWired386DXLesson(circuit, rev, externalBoard, createWired386DXBoard);
+  const setWired386DXRunning = wired386DX.setRunning;
+  const wired386DXRunning = wired386DX.receipt?.status === 'running';
 
   // Subscribe to board changes for automatic re-rendering
   const { renderState, refresh } = useBoard(activeBoard, performanceProbe);
@@ -294,13 +325,15 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   useEffect(() => {
     if (!runToken || runToken === lastRunToken.current) return;
     lastRunToken.current = runToken;
+    if (setWired386DXRunning(true)) return;
     setMode('simulate');
-  }, [runToken]);
+  }, [runToken, setWired386DXRunning]);
   useEffect(() => {
     if (!stopToken || stopToken === lastStopToken.current) return;
     lastStopToken.current = stopToken;
+    if (setWired386DXRunning(false)) return;
     setMode('build');
-  }, [stopToken]);
+  }, [stopToken, setWired386DXRunning]);
   // THE RAIL STARTS CLOSED ON A PHONE, and only starts closed — the ‹/›
   // toggle below is untouched, so the palette is one tap away.
   //
@@ -703,6 +736,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       // The arming is left for the effect to reuse whenever the effect will run
       // again — on the mode change, or on the external board's release.
       const live = liveRef.current;
+      if (live.setWired386DXRunning(true)) return;
       simClock.current?.pause(); // discard any target from the previous run
       // SIM is the power: switch it on before arming, so the program's first
       // write lands on a powered board (the mode effect follows after render).
@@ -720,6 +754,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
       else simClock.current?.wake();
     };
     const onStopAll = () => {
+      if (liveRef.current.setWired386DXRunning(false)) return;
       simClock.current?.pause();
       setMode('build');
       // Leaving SIM here makes the host end a coupled run through this same
@@ -781,7 +816,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // What the green-flag handler (above) reads synchronously, and the run it
   // already armed — consumed by the next run of the effect below.
   const liveRef = useRef({});
-  liveRef.current = { board: circuit.board, circuit, parts, wires, setPin, externalBoard, mode };
+  liveRef.current = { board: circuit.board, circuit, parts, wires, setPin, externalBoard, mode, setWired386DXRunning };
   const runArmedRef = useRef(null);
   // Whether the previous run of the effect below had an external board: its
   // release is a hand-back mid-run, not a fresh start (designerClockPlan).
@@ -798,7 +833,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // Skip scripted sim when external board drives the simulation
     setSimStepping(false);
     setSimClockError(null);
-    if (hasExternalBoard) return;
+    if (hasExternalBoard || wired386DX.ownsRun) return;
 
     const mcu = parts.find(p => ['mcu', 'arduino_uno', 'arduino_nano', 'arduino_mega', 'pi_pico', 'pybadge'].includes(p.kind));
     // A project that declares PINs has a program, and the program is the
@@ -860,7 +895,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     };
     // hasExternalBoard: the clock must restart when an external board is
     // released, or the board handed back stays unclocked (task B8).
-  }, [mode, parts, wires, stc, hasExternalBoard, advanceToLive]);
+  }, [mode, parts, wires, stc, hasExternalBoard, wired386DX.ownsRun, advanceToLive]);
 
   // Refs so pause/speed act immediately without rebuilding the clock.
   const simPausedRef = useRef(false); simPausedRef.current = simPaused;
@@ -1577,6 +1612,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
   // The Build/SIM switch, shared by the canvas toolbar and the Plate view.
   const handleModeChange = nextMode => {
+    if (setWired386DXRunning(nextMode === 'simulate')) return;
     setMode(nextMode);
     // Switching SIM on leaves the instrument column as the user left
     // it (owner, 2026-12-08); its ‹ toggle opens it when wanted.
@@ -1812,6 +1848,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
             {/^de/i.test(lang) ? 'nur Verdrahtung — keine Simulation' : 'wiring only — no sim'}
           </div>
         )}
+        {wired386DX.ownsRun && (
+          <Wired386DXStatus receipt={wired386DX.receipt} onRun={setWired386DXRunning} lang={lang} />
+        )}
         <div data-designer-main style={{ flex: '1 1 auto', width: 'auto', minHeight: 0, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
         {(showSchematic || showBoard) && (
           <div data-schematic-escape data-circuit-view-switcher style={{display: 'inline-flex', gap: 4, alignItems: 'center', marginBottom: 8}}>
@@ -1849,7 +1888,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           parts={parts}
           wires={wires}
           theme={theme}
-          mode={mode}
+          mode={wired386DXRunning ? 'simulate' : mode}
           onModeChange={handleModeChange}
           powered={powered}
           onPowerToggle={next => setPower(typeof next === 'boolean' ? next : !powered)}

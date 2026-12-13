@@ -28,6 +28,7 @@
 export { setEngine } from './engine.js';
 export { CircuitDesigner } from './components/CircuitDesigner.jsx';
 export { Circuit } from './model/circuit.js';
+export { createI80386DXLesson, isI80386DXLesson } from './model/i80386dx-wired-lesson.js';
 export {
   BOUNDED_RESEARCH_OBSERVATION_PROFILE, SOURCE_OBSERVATION_PROFILE,
   runSourceAnalyses, sourceAnalysisDescriptors,

@@ -1,4 +1,4 @@
-## Execute the wired 386DX lesson from the Circuit Editor — ACTIVE, 2026-12-13
+## Execute the wired 386DX lesson from the Circuit Editor — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `e459ced0cae12dd28358bcd64c8e0767657dc08f`.
 Scope: Continue `759fa6c` with an opt-in wired 386DX lesson runner in
@@ -6,6 +6,13 @@ CircuitDesigner. Own the editor Run/Stop routing, bounded run and receipt,
 and focused tests. Reuse the authored-document adapter and accept the
 host's board factory. Exclude host pins, arbitrary CPU circuits and unrelated
 simulator clocks or Instruments defaults.
+
+The injected runner uses the Circuit Editor's live topology on Run and
+reports POST or the solver fault beside the canvas. Stop and edit replacement
+cancel pending work. 102 focused tests and nine registration checks passed
+with bw-board `417569fcb`. The real scheduled path halted at 135 phases
+with POST 0x5A, reported 0x59 after a POST rewire, and surfaced the H12 fault.
+No browser run or Brickwright host activation was performed.
 
 ## Exchange authored 386DX lesson wiring — DONE CANDIDATE, 2026-12-13
 

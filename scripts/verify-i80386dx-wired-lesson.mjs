@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import '../test/_setup.js';
 import {Circuit} from '../src/model/circuit.js';
+import {startI80386DXLessonExecution} from '../src/model/i80386dx-lesson-execution.js';
 import {createI80386DXLesson, createI80386DXLessonRunner} from '../src/model/i80386dx-wired-lesson.js';
 
 const [factoryPath, mode, circuitPath, ...extra] = process.argv.slice(2);
@@ -24,6 +25,11 @@ const boot = (document, netBackend) => {
   runner.stepPhase({reset: true});
   return runner.runPhases(512);
 };
+const runInEditor = document => new Promise(resolveReceipt => {
+  startI80386DXLessonExecution(document, createBoard, receipt => {
+    if (receipt.status !== 'running') resolveReceipt(receipt);
+  });
+});
 const show = ({phases, cpu, postByte}) =>
   `${cpu.status} after ${phases} phases, POST ${postByte === null ? 'unwritten' : `0x${postByte.toString(16).padStart(2, '0')}`}`;
 
@@ -55,12 +61,22 @@ if (mode === '--run') {
     removeLink('post', 'd1');
     assert.ok(edited.addWire('cpu', 'H12', 'post', 'd1'));
     assert.ok(edited.addWire('cpu', 'H13', 'post', 'd0'));
-    const swapped = boot(reload(edited).toJSON(), netBackend);
+    const swappedDocument = reload(edited).toJSON();
+    const swapped = boot(swappedDocument, netBackend);
     assert.equal(swapped.cpu.status, 'halted');
     assert.equal(swapped.postByte, 0x59);
 
     removeLink('rom0', 'd0');
-    assert.throws(() => boot(reload(edited).toJSON(), netBackend), /FLOATING: cpu\.h12/);
+    const cutDocument = reload(edited).toJSON();
+    assert.throws(() => boot(cutDocument, netBackend), /FLOATING: cpu\.h12/);
+    if (netBackend === 'compiled') {
+      const completed = await runInEditor(saved);
+      assert.deepEqual(completed, {status: 'halted', phases: 135, postByte: 0x5a, error: undefined});
+      assert.equal((await runInEditor(swappedDocument)).postByte, 0x59);
+      const fault = await runInEditor(cutDocument);
+      assert.equal(fault.status, 'faulted');
+      assert.match(fault.error, /FLOATING: cpu\.h12/);
+    }
     console.log(`${netBackend} — ${show(original)}. Swapped POST 0x59. Cut ROM data wire faults at H12.`);
   }
 
