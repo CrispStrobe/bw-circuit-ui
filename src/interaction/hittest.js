@@ -139,6 +139,7 @@ export function footprintOf(part) {
     if (geometry) return { w: geometry.w, h: geometry.h };
   }
   const sidecar = getSidecar(part.kind);
+  if (part.kind === 'st7735r' && sidecar) return {w: sidecar.w, h: sidecar.h};
   if (sidecar?.footprint?.straddlesGutter) {
     const dip = dipPackageGeometry(sidecar);
     if (dip) return { w: dip.w, h: dip.h };

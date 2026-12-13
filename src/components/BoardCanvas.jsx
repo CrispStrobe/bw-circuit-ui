@@ -330,8 +330,7 @@ function terminalOffsetsForPart(part) {
       return { a: r(-15, 0), b: r(15, 0) };
     }
     case 'st7735r': {
-      const sidecar = getSidecar(part.kind);
-      const offsets = boardTerminalOffsets(part.kind, sidecar);
+      const offsets = sidecarCenterOffsets(part.kind) || {};
       return Object.fromEntries(Object.entries(offsets).map(([name, p]) => [name, r(p.dx, p.dy)]));
     }
     case 'ili9341':
@@ -1215,17 +1214,20 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         const isSt7735 = part.kind === 'st7735r';
         const ds = deviceStates?.get(id);
         const displayHeight = isSt7735 ? 60 : 64;
+        const screenX = isSt7735 ? -19 : -10;
+        const sidecar = isSt7735 && getSidecar(part.kind);
+        const bodyWidth = sidecar?.w ?? 68, bodyHeight = sidecar?.h ?? 112;
         const dark = ds && (ds.sleeping || !ds.displayOn);
         return (
           <g key={id} data-st7735r-display={isSt7735 ? id : undefined} transform={xform} onClick={handleClick} style={{ cursor: 'pointer' }}>
             {/* PCB body */}
-            <rect x={-24} y={-54} width={68} height={112} rx={3}
+            <rect x={isSt7735 ? -bodyWidth / 2 : -24} y={isSt7735 ? -bodyHeight / 2 : -54} width={bodyWidth} height={bodyHeight} rx={3}
               fill={isSt7735 ? '#813540' : '#1a472a'} stroke={selStroke || '#2ecc71'} strokeWidth={1.5} />
             {/* Screen area — 240x320 scaled to ~48x64 */}
-            <rect x={-10} y={-48} width={48} height={displayHeight} rx={1}
+            <rect x={screenX} y={-48} width={48} height={displayHeight} rx={1}
               fill={dark ? '#111' : '#000'} stroke="#333" strokeWidth={0.5} />
             {ds && ds.gram && !dark && (
-              <foreignObject x={-10} y={-48} width={48} height={displayHeight}>
+              <foreignObject x={screenX} y={-48} width={48} height={displayHeight}>
                 <canvas
                   ref={el => {
                     if (!el) return;
