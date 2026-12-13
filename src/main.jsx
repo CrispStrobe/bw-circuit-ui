@@ -15,6 +15,7 @@
  *                      the simulator exists to make. Adding three curriculum
  *                      examples to this harness displaced that panel, and the
  *                      tests had no way back to it.
+ *   ?lesson=386dx    — editable Intel386 DX memory and POST lesson
  *   ?lang=de         — the German designer
  *   (default)        — standalone demo mode
  */
@@ -30,6 +31,8 @@ import { registerAllDevices } from 'bw-board/register-all.js';
 import { getDevice } from 'bw-board/devices.js';
 import { runDcSweep, runAcSweep, logSpace } from 'bw-board/sweep.js';
 import { extractCp1Machine } from 'bw-board/cp1-extract.js';
+import { createI80386DXMemoryBoard } from 'bw-board/experimental/i80386dx-memory-board.js';
+import { createI80386DXLesson } from './model/i80386dx-wired-lesson.js';
 
 // The dev app must register devices like production (lite) does, or every
 // registered kind (keypad_4x4, at24c02, …) rejects the netlist and the
@@ -58,6 +61,7 @@ import { CircuitDesigner } from './components/CircuitDesigner.jsx';
 
 const params = new URLSearchParams(window.location.search);
 const debugMode = params.get('debug');
+const load386DX = params.get('lesson') === '386dx';
 
 function getDebugProps() {
   switch (debugMode) {
@@ -87,11 +91,12 @@ function getDebugProps() {
 }
 
 function App() {
-  const debugProps = getDebugProps();
+  const debugProps = load386DX ? {} : getDebugProps();
   // Test hook: scripts/verify-a2-sim.mjs injects authored example circuit
   // files here so they travel the REAL circuitData load path (legacy/rich
   // detection and all), not a bespoke side door.
-  const [circuitData, setCircuitData] = React.useState(null);
+  const [circuitData, setCircuitData] = React.useState(() =>
+    load386DX ? createI80386DXLesson(createI80386DXMemoryBoard) : null);
   React.useEffect(() => { window.__setCircuitData = setCircuitData; }, []);
   return (
     <div style={{ height: '100%', overflow: 'clip',
@@ -104,7 +109,8 @@ function App() {
         lang={new URLSearchParams(location.search).get('lang') === 'de' ? 'de' : 'en'}
         onBoardReady={(b) => { window.__board = b; }}
         onCircuitReady={(c) => { window.__circuit = c; }}
-        project={new URLSearchParams(location.search).has('nopins') ? { pins: [] } : {
+        createWired386DXBoard={createI80386DXMemoryBoard}
+        project={load386DX || params.has('nopins') ? { pins: [] } : {
           device: new URLSearchParams(location.search).get('device') || 'STC12C5A60S2',
           clock: 11059200,
           pins: [

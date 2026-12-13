@@ -1,4 +1,4 @@
-## Qualify the wired 386DX in the standalone Circuit Editor — ACTIVE, 2026-12-13
+## Qualify the wired 386DX in the standalone Circuit Editor — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `c823bb1d9e7cc7fc2050e0a093d93bf56d8d8640`.
 Scope: Continue `ec7e779` on its branch. Advance the editor's development
@@ -6,6 +6,14 @@ Board package and runtime provenance to the exact source-qualified
 `417569fcb`, add a standalone lesson entry, and verify both supplier
 packaging and authored circuit execution. Exclude Brickwright dependency
 pins, independent CI policy changes, and secondary machine routes.
+
+The standalone editor can open and run the lesson at `/?lesson=386dx`.
+The exact Board package passed the runtime tree provenance check. All 112
+focused and registration checks passed, and Vite built the production app.
+A browser-free DOM probe loaded that bundle, clicked Run, read POST 0x5A,
+then loaded a circuit with the ROM wire removed and read FLOATING at H12.
+Both net solvers passed the authored wire proof. A live display engine was
+outside this probe.
 
 ## Execute the wired 386DX lesson from the Circuit Editor — DONE CANDIDATE, 2026-12-13
 

@@ -1,3 +1,6 @@
+import './_setup.js';
+import {createI80386DXMemoryBoard} from 'bw-board/experimental/i80386dx-memory-board.js';
+import {Circuit} from '../src/model/circuit.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -101,4 +104,25 @@ test('the editor routes the canvas, host Run tokens and global controls through 
   assert.match(source, /if \(liveRef\.current\.setWired386DXRunning\(false\)\) return;/);
   assert.match(source, /if \(setWired386DXRunning\(nextMode === 'simulate'\)\) return;/);
   assert.match(source, /if \(hasExternalBoard \|\| wired386DX\.ownsRun\) return;/);
+});
+
+
+test('the installed Board boots from a reloaded editor document and reports a cut ROM wire', async () => {
+  const document = createI80386DXLesson(createI80386DXMemoryBoard);
+  const scene = Circuit.fromJSON(JSON.parse(JSON.stringify(document)));
+  assert.equal(scene.netlistError, null);
+  const run = () => new Promise(resolve => {
+    startI80386DXLessonExecution(scene.toJSON(), createI80386DXMemoryBoard, receipt => {
+      if (receipt.status !== 'running') resolve(receipt);
+    });
+  });
+  assert.deepEqual(await run(), {status: 'halted', phases: 135, postByte: 0x5a, error: undefined});
+
+  const romData = scene.wires.find(({from, to}) =>
+    from.part === 'cpu' && from.terminal === 'H12' && to.part === 'rom0' && to.terminal === 'd0');
+  assert.ok(romData);
+  scene.removeWire(romData.id);
+  const fault = await run();
+  assert.equal(fault.status, 'faulted');
+  assert.match(fault.error, /FLOATING: cpu\.h12/);
 });

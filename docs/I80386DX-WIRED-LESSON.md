@@ -41,3 +41,8 @@ reports the POST byte or the solver fault beside the canvas. Build, Stop,
 document replacement, and edits cancel an in-progress run. Execution yields
 between batches of at most 16 bus phases and stops at 512 phases if the ROM
 has yet to halt.
+
+The standalone Circuit Editor opens this circuit at `/?lesson=386dx`.
+Start the editor with `npm run dev` and add the query to the URL printed by
+Vite. Use Run beside the canvas to see POST `0x5A`. You can also open a saved
+lesson through the standalone editor's file picker.
