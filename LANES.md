@@ -1,3 +1,13 @@
+## Intel386 DX PGA-132 editor package — ACTIVE, 2026-12-13
+
+Owner: Codex. Worktree: isolated sparse checkout. Base: `985238f943ff79dae0ad227b0faa8f7746f74925`.
+Scope: An original Intel386 DX PGA-132 wiring-only palette and canvas part
+derived from the verified bw-board pin contract `8c43aa5f9`. Own the local
+sidecar and generated drawing, its generator and provenance, and only the
+palette, terminal-preserving engine passthrough, art registry, and focused
+Circuit tests needed for placement, wiring and round-trip. No CPU execution,
+PGA seating on a standard breadboard, adoption pins, or host UI changes.
+
 ## CP1 connector qualification with the collapsed instruments panel — DONE, 2026-12-09
 
 Owner: Codex. Base: `f4f8b3153983cb9817caacd7a87ed943e3a8b2c5`. Scope: the CP1 connector browser
