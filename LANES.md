@@ -1,3 +1,12 @@
+## Repair Circuit Editor qualification for the wired 386DX — ACTIVE, 2026-12-14
+
+Owner: Codex. Worktree: isolated sparse checkout. Base: `b466716b2ac9a4d13ae500acf1fece15a79f8985`.
+Scope: Continue PR #232 at `9d1e8d7`. Fix the failed simulation and API
+contracts and missing 386DX and TFT palette translations. Reconcile the
+micro:bit breakout's three SPI contacts between the registered board,
+local editor sidecar and the pinned bw-parts source. Exclude app pins
+and unrelated hosted policy.
+
 ## Qualify the wired 386DX in the standalone Circuit Editor — ACTIVE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `c823bb1d9e7cc7fc2050e0a093d93bf56d8d8640`.
