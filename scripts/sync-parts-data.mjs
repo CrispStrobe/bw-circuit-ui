@@ -106,6 +106,8 @@ const LOCAL_ONLY = new Set([
 ]);
 
 const HELD_BACK = new Map([
+  ['microbit_breakout.json', 'local V2 drawing and model add P13/P14/P15 SPI contacts to the original breakout'],
+  ['microbit_breakout.svg', 'the original art lacks the three contacts defined in the local V2 sidecar'],
   // char_lcd came off this list on 2026-08-27: bw-parts ff2fc7d renamed its
   // terminals to the engine's spelling, so vendoring it no longer renames
   // pins under the PRECHIN-A2 preset. The entry is removed rather than kept
@@ -149,6 +151,7 @@ for (const f of readdirSync(src).filter(f => f.endsWith('.json') && !skip(f) && 
 // Also vendor SVG art files — same sync, same check
 let svgChanged = 0, svgTotal = 0;
 for (const f of readdirSync(src).filter(f => f.endsWith('.svg') && !skip(f) && selected(f))) {
+  if (held(f)) continue;
   if (ADD_ONLY && existsSync(join(dst, f))) continue;
   svgTotal++;
   const body = readFileSync(join(src, f), 'utf8');

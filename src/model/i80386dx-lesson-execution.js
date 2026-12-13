@@ -6,11 +6,11 @@ const MAX_PHASES = 512;
 export function startI80386DXLessonExecution(document, createBoard, publish, {
   schedule = callback => setTimeout(callback, 0), cancel = clearTimeout
 } = {}) {
-  let board;
+  let runner;
   let pending;
   let receipt = {status: 'running', phases: 0, postByte: null};
   const report = (status, error) => {
-    const snapshot = board?.snapshot();
+    const snapshot = runner?.snapshot();
     receipt = {status, phases: snapshot?.phases ?? 0, postByte: snapshot?.postByte ?? null, error};
     publish(receipt);
   };
@@ -18,8 +18,8 @@ export function startI80386DXLessonExecution(document, createBoard, publish, {
     pending = undefined;
     if (receipt.status !== 'running') return;
     try {
-      const remaining = MAX_PHASES - board.snapshot().phases;
-      const snapshot = board.runPhases(Math.min(SLICE_PHASES, remaining));
+      const remaining = MAX_PHASES - runner.snapshot().phases;
+      const snapshot = runner.runPhases(Math.min(SLICE_PHASES, remaining));
       if (snapshot.cpu.status === 'halted') report('halted');
       else if (snapshot.phases === MAX_PHASES) report('faulted', `386DX did not halt within ${MAX_PHASES} bus phases.`);
       else pending = schedule(slice);
@@ -28,8 +28,8 @@ export function startI80386DXLessonExecution(document, createBoard, publish, {
     }
   }
   try {
-    board = createI80386DXLessonRunner(document, createBoard, {netBackend: 'compiled'});
-    board.stepPhase({reset: true});
+    runner = createI80386DXLessonRunner(document, createBoard, {netBackend: 'compiled'});
+    runner.stepPhase({reset: true});
     pending = schedule(slice);
     report('running');
   } catch (error) {

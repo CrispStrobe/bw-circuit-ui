@@ -1,4 +1,4 @@
-## Repair Circuit Editor qualification for the wired 386DX — ACTIVE, 2026-12-14
+## Repair Circuit Editor qualification for the wired 386DX — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `b466716b2ac9a4d13ae500acf1fece15a79f8985`.
 Scope: Continue PR #232 at `9d1e8d7`. Fix the failed simulation and API
@@ -6,6 +6,16 @@ contracts and missing 386DX and TFT palette translations. Reconcile the
 micro:bit breakout's three SPI contacts between the registered board,
 local editor sidecar and the pinned bw-parts source. Exclude app pins
 and unrelated hosted policy.
+
+The hosted failures reproduced against the pinned engine and catalogue.
+The BoardImpl method guard stays intact, with 386DX methods verified on the
+actual lesson runner. The green-flag test now proves that ownership and the
+electrical-clock restart. The two palette additions have German coverage.
+The original ten breakout terminals still match bw-parts exactly. The
+three V2 SPI contacts are checked against the installed engine and editor
+art, and catalogue sync preserves the expanded drawing and sidecar.
+All 378 focused tests and 82 board preset and geometry tests passed.
+Brickwright's own evidence check accepted board run 49164469396.
 
 ## Qualify the wired 386DX in the standalone Circuit Editor — DONE CANDIDATE, 2026-12-13
 

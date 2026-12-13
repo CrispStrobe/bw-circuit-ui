@@ -293,7 +293,12 @@ describe('actual model proxy and designer clock command wiring',()=>{
     assert.equal(h.pending.size, 0, 'ordinary resume cannot advance failed history');
 
     const board = {reset() { h.resetTime(); }};
-    const liveRef = {current: {board, parts: [], wires: [], setPin() {}, mode: 'simulate'}};
+    let wiredOwnsRun = true;
+    const wiredRequests = [];
+    const liveRef = {current: {
+      board, parts: [], wires: [], setPin() {}, mode: 'simulate',
+      setWired386DXRunning(running) { wiredRequests.push(running); return wiredOwnsRun; }
+    }};
     const messages = [];
     options.failure = null;
     const run = Function(
@@ -303,7 +308,12 @@ describe('actual model proxy and designer clock command wiring',()=>{
     )(liveRef, {current: h.driver}, greenFlagArmsOwnBoard, armBoardForRun, {}, () => {},
       () => {}, {current: true}, h.setPaused, value => messages.push(value));
     run();
+    assert.equal(h.time, 10_000_000n, 'a wired lesson owns Run without restarting the electrical clock');
+    assert.equal(h.pending.size, 0);
+    assert.deepEqual(wiredRequests, [true]);
 
+    wiredOwnsRun = false;
+    run();
     assert.equal(h.time, 0n, 'the board is reset before any new advance');
     assert.equal(h.pending.size, 1, 'the green flag queues a fresh clock tick');
     assert.deepEqual(messages, [null], 'the old error is cleared');
@@ -322,7 +332,8 @@ describe('actual model proxy and designer clock command wiring',()=>{
     assert.doesNotMatch(src,/advanceBy\((?:1n|50n) \* MS\)/,'no unsafe GUI settling/step bypass');
     assert.doesNotMatch(src,/simInterval|simStep\.current/,'no parallel interval clock');
     const effect=src.slice(src.indexOf('const armedByFlag = runArmedRef.current;'),src.indexOf('// Refs so pause/speed'));
-    assert.ok(effect.indexOf('if (hasExternalBoard) return;')<effect.indexOf('createDesignerLiveClock({'));
+    const ownerCheck = effect.indexOf('if (hasExternalBoard || wired386DX.ownsRun) return;');
+    assert.ok(ownerCheck >= 0 && ownerCheck < effect.indexOf('createDesignerLiveClock({'));
     assert.match(effect,/clock\.stop\(\)/);assert.match(effect,/advanceToLive,/);
     // 3fb5237 ("Compact circuit controls") stopped rendering pause/step/speed
     // at all under an external (emulator-clocked) board instead of showing
@@ -563,7 +574,9 @@ describe('one board per run: the designer binding (task B8)', () => {
     assert.doesNotMatch(handler, /!live\.externalBoard && live\.board/, 'the old skip-while-anything-external rule');
     assert.match(handler, /runArmedRef\.current = live\.mode === 'simulate' && !live\.externalBoard \? null/, 'the arming waits for the hand-back too');
     const effect = src.slice(src.indexOf('const armedByFlag = runArmedRef.current;'));
-    assert.match(effect, /\}, \[mode, parts, wires, stc, hasExternalBoard, advanceToLive\]\);/, 'the effect re-runs when the external board comes or goes');
+    const clockDependencies = /\}, \[([^\]]+)\]\);/.exec(effect)?.[1].split(',').map(name => name.trim());
+    assert.ok(clockDependencies?.includes('hasExternalBoard'), 'the effect re-runs on an external-board hand-back');
+    assert.ok(clockDependencies.includes('wired386DX.ownsRun'), 'the effect re-runs when the wired lesson takes or releases ownership');
     assert.match(effect, /const released = hadExternalRef\.current && !hasExternalBoard;/);
   });
 });

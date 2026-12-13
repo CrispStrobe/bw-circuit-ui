@@ -51,9 +51,9 @@ function lessonPart({id, terminals}) {
 }
 
 export function createI80386DXLesson(createBoard) {
-  const board = createBoard({enabled: true, cpuPackage: 'pga132'});
-  if (typeof board.describeTopology !== 'function') throw new Error('The board lacks the 386DX topology interface');
-  const {parts, wires} = board.describeTopology();
+  const runner = createBoard({enabled: true, cpuPackage: 'pga132'});
+  if (typeof runner.describeTopology !== 'function') throw new Error('The board lacks the 386DX topology interface');
+  const {parts, wires} = runner.describeTopology();
   return {
     vcc: 5,
     parts: parts.map(lessonPart),

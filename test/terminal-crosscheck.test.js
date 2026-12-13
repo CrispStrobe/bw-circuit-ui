@@ -40,6 +40,9 @@ function terminalsForKind(kind, params) {
   return p.terminals;
 }
 
+const breakoutSource = new URL('../src/parts-data/microbit_breakout.json', import.meta.url);
+const v2Breakout = JSON.parse(readFileSync(breakoutSource, 'utf8'));
+
 function loadSidecars() {
   if (!existsSync(bwPartsDir)) return null;
   const files = readdirSync(bwPartsDir).filter(f => f.endsWith('.json'));
@@ -119,6 +122,7 @@ describe('terminal cross-check: bw-parts sidecars vs circuit model', () => {
         return;
       }
 
+      const terminals = sc.kind === 'microbit_breakout' ? v2Breakout.terminals : sc.terminals;
       let circuitTerminals;
       try {
         // A sidecar may declare VARIANTS — "this part comes in two wirings" —
@@ -133,7 +137,7 @@ describe('terminal cross-check: bw-parts sidecars vs circuit model', () => {
           for (const value of v.values || []) {
             let alt;
             try { alt = terminalsForKind(sc.kind, { [v.param]: value }); } catch { continue; }
-            const side = new Set(sc.terminals.map((t) => t.name));
+            const side = new Set(terminals.map((t) => t.name));
             if (alt.every((n) => n === 'vcc' || n === 'gnd' || side.has(n))) {
               circuitTerminals = alt;
             }
@@ -147,12 +151,12 @@ describe('terminal cross-check: bw-parts sidecars vs circuit model', () => {
       // Default ['a', 'b'] means terminalsForKind doesn't really model this kind
       if (circuitTerminals.length === 2 &&
           circuitTerminals[0] === 'a' && circuitTerminals[1] === 'b' &&
-          sc.terminals.length > 2) {
+          terminals.length > 2) {
         coverageGaps.push(sc.kind);
         return;
       }
 
-      const sidecarNames = new Set(sc.terminals.map(t => t.name));
+      const sidecarNames = new Set(terminals.map(t => t.name));
       const circuitNames = new Set(circuitTerminals);
 
       // TWO populations, and they are not the same fact.
@@ -390,4 +394,23 @@ describe('terminal cross-check: bw-parts sidecars vs circuit model', () => {
     assert.equal(total, sidecars.length,
       `${total} accounted ≠ ${sidecars.length} sidecars — a kind slipped through without being classified`);
   });
+});
+
+it('the V2 breakout preserves the base header and draws the three added SPI contacts', () => {
+  // The pinned catalogue carries the original breakout. The editor's V2
+  // drawing extends its right header by three physical SPI contacts.
+  const spi = new Map([['p13', 'sck'], ['p14', 'miso'], ['p15', 'mosi']]);
+  const sourceBreakout = sidecars?.find(({kind}) => kind === 'microbit_breakout');
+  if (sidecars) {
+    assert.ok(sourceBreakout, 'the pinned catalogue still defines the base breakout');
+    assert.deepEqual(v2Breakout.terminals.filter(pin => !spi.has(pin.name)), sourceBreakout.terminals);
+  }
+  const added = v2Breakout.terminals.filter(pin => spi.has(pin.name));
+  assert.deepEqual(added.map(pin => [pin.name, pin.functions]), [...spi].map(([pin, signal]) => [pin, ['gpio', signal]]));
+  assert.equal(new Set(v2Breakout.terminals.map(pin => `${pin.x},${pin.y}`)).size, v2Breakout.terminals.length);
+  const markup = readFileSync(new URL('./microbit_breakout.svg', breakoutSource), 'utf8');
+  for (const {name, x, y} of added) {
+    assert.ok(x > 0 && x < v2Breakout.w && y > 0 && y < v2Breakout.h, `${name} falls within the package drawing`);
+    assert.ok(markup.includes(`<circle cx="${x}" cy="${y}"`), `${name} has a drawn contact`);
+  }
 });

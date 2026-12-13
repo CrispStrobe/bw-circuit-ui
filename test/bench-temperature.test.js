@@ -66,6 +66,9 @@ test('the designer puts it in the More menu, never on the toolbar row, and only 
     'a host that does not set the temperature gets no control');
   assert.match(canvas, /<BenchTemperature value=\{benchTemperature \?\? 25\} onChange=\{onBenchTemperatureChange\} lang=\{lang\} \/>/);
   const designer = readFileSync(join(SRC, 'CircuitDesigner.jsx'), 'utf8');
-  assert.match(designer, /performanceProbe = null, benchTemperature, onBenchTemperatureChange \}\) \{/);
+  const props = /export function CircuitDesigner\(\{([^}]*)\}\)/.exec(designer)?.[1];
+  assert.ok(props, 'CircuitDesigner declares its input props');
+  const names = props.split(',').map(parameter => parameter.split('=')[0].trim());
+  assert.ok(names.includes('benchTemperature') && names.includes('onBenchTemperatureChange'));
   assert.match(designer, /benchTemperature=\{benchTemperature\}\s*onBenchTemperatureChange=\{onBenchTemperatureChange\}/);
 });
