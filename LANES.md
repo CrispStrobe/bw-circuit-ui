@@ -1,3 +1,12 @@
+## Exchange authored 386DX lesson wiring — ACTIVE, 2026-12-13
+
+Owner: Codex. Worktree: isolated sparse checkout. Base: `b99bfd10352e69e509a114cce9cfc20522cea438`.
+Scope: Continue editor PGA candidate `40160d8` on its branch. Own a
+versioned wired-lesson adapter, the rendering and passthrough of its four
+fixture blocks, and an opt-in headless save/load/run proof. Validate part
+identity and deliver the exact authored pin-to-pin wires to the provided
+Board factory. Exclude app pins, arbitrary hardware topology and launch UI.
+
 ## Intel386 DX PGA-132 editor package — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `985238f943ff79dae0ad227b0faa8f7746f74925`.
