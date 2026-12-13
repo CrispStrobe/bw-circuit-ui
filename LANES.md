@@ -1,3 +1,12 @@
+## Execute the wired 386DX lesson from the Circuit Editor — ACTIVE, 2026-12-13
+
+Owner: Codex. Worktree: isolated sparse checkout. Base: `e459ced0cae12dd28358bcd64c8e0767657dc08f`.
+Scope: Continue `759fa6c` with an opt-in wired 386DX lesson runner in
+CircuitDesigner. Own the editor Run/Stop routing, bounded run and receipt,
+and focused tests. Reuse the authored-document adapter and accept the
+host's board factory. Exclude host pins, arbitrary CPU circuits and unrelated
+simulator clocks or Instruments defaults.
+
 ## Exchange authored 386DX lesson wiring — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `b99bfd10352e69e509a114cce9cfc20522cea438`.
