@@ -400,6 +400,8 @@ const CATEGORIES = [
       { kind: 'clock_display', label: 'Clock Display', params: {}, color: '#e74c3c', tooltip: 'TM1637 4-digit' },
       { kind: 'ssd1306', label: 'OLED 128×64', params: {}, color: '#2c3e50',
         tooltip: 'SSD1306 I²C OLED — 4-pin module (VCC, GND, SDA, SCL)' },
+      { kind: 'st7735r', label: 'ST7735R TFT 128×160', params: {}, color: '#b04a58',
+        tooltip: '3.3 V write-only SPI colour display' },
       { kind: 'seven_seg_3', label: '3-Digit 7-Seg', params: {}, color: '#e74c3c',
         tooltip: '056SMG 3-digit — multiplexed segments + 3 commons, no colon' },
       { kind: 'seven_seg_4', label: '4-Digit 7-Seg', params: {}, color: '#e74c3c',

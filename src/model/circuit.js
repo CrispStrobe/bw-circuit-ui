@@ -1793,6 +1793,7 @@ export function terminalsForKind(kind, params) {
     case '555': return ['vcc', 'gnd', 'trigger', 'threshold', 'control', 'discharge', 'output', 'reset'];
     case 'relay': return ['coil_a', 'coil_b', 'com', 'nc', 'no'];
     case 'servo': return ['signal', 'vcc', 'gnd'];
+    case 'st7735r': return ['vcc', 'gnd', 'cs', 'rst', 'dc', 'mosi', 'sck'];
     case 'ili9341': return ['vcc', 'gnd', 'cs', 'rst', 'dc', 'mosi', 'sck', 'miso', 'led'];
     // Engine device names = datasheet names (vss/vdd/v0, a/k backlight).
     // The sidecar already says these; this list disagreeing was the ghost-

@@ -11,25 +11,23 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '../src/components/BoardCanvas.jsx'), 'utf8');
 
+const displayStart = src.indexOf("case 'st7735r':", src.indexOf('SPI and parallel TFT displays'));
+const displayEnd = src.indexOf('10-LED bargraph display', displayStart);
+const block = src.slice(displayStart, displayEnd);
+
 test('ili9341 render case reads GRAM from deviceStates', () => {
-  const caseStart = src.indexOf("ILI9341 TFT display");
-  assert.ok(caseStart > 0, 'ILI9341 render section found');
-  const block = src.slice(caseStart, caseStart + 2000);
+  assert.ok(displayStart > 0 && displayEnd > displayStart, 'TFT render section found');
   assert.ok(block.includes('ds.gram'), 'reads GRAM from device state');
   assert.ok(block.includes('RGB565'), 'converts RGB565 to RGBA');
   assert.ok(block.includes('putImageData'), 'paints pixels on canvas');
 });
 
 test('ili9341 face respects sleeping and displayOn flags', () => {
-  const caseStart = src.indexOf("ILI9341 TFT display");
-  const block = src.slice(caseStart, caseStart + 2000);
   assert.ok(block.includes('ds.sleeping'), 'reads sleeping flag');
   assert.ok(block.includes('ds.displayOn') || block.includes('displayOn'), 'reads displayOn flag');
 });
 
 test('all three ili9341 variants share the same render case', () => {
-  const caseStart = src.indexOf("ILI9341 TFT display");
-  const block = src.slice(caseStart, caseStart + 300);
   assert.ok(block.includes("case 'ili9341':"), 'SPI variant');
   assert.ok(block.includes("case 'ili9341_par':"), '8080 parallel variant');
   assert.ok(block.includes("case 'ili9341_parallel':"), 'parallel alias variant');
@@ -40,6 +38,7 @@ test('all ili9341 variants in deviceStates gathering', () => {
   assert.ok(gatherer.includes("p.kind === 'ili9341'"), 'ili9341 in deviceStates');
   assert.ok(gatherer.includes("p.kind === 'ili9341_par'"), 'ili9341_par in deviceStates');
   assert.ok(gatherer.includes("p.kind === 'ili9341_parallel'"), 'ili9341_parallel in deviceStates');
+  assert.ok(gatherer.includes("p.kind === 'st7735r'"), 'st7735r in deviceStates');
 });
 
 /** A function's body, by brace balance — not by a byte count that rots. */
