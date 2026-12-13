@@ -15,6 +15,7 @@
  *        commonest edit a lesson asks for and the one most likely to be
  *        mistaken for "nothing happened".
  *   IN   wire endpoints — made and broken connections are the topology.
+ *   OUT  the currently held key on a matrix keypad, a momentary input.
  *   OUT  part POSITION. Dragging a part across the canvas changes the
  *        drawing, not the circuit; a host that treated it as an edit would
  *        fire continuously while the pointer moved.
@@ -26,7 +27,11 @@
  */
 export function circuitSignature(parts, wires) {
   return JSON.stringify({
-    parts: (parts || []).map(p => [p.id, p.kind, p.params ?? null]),
+    parts: (parts || []).map(part => {
+      if (part.kind !== 'keypad_4x4') return [part.id, part.kind, part.params ?? null];
+      const { pressed, ...configuration } = part.params ?? {};
+      return [part.id, part.kind, configuration];
+    }),
     wires: (wires || []).map(w => [
       w.from?.part, w.from?.terminal, w.to?.part, w.to?.terminal,
     ]),

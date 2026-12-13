@@ -20,6 +20,14 @@ const R = (id, ohms) => ({ id, kind: 'resistor', params: { ohms }, x: 0, y: 0 })
 const wire = (a, at, b, bt) => ({ from: { part: a, terminal: at }, to: { part: b, terminal: bt } });
 
 describe('circuitSignature', () => {
+  it('treats a held matrix key as an input and the rest of the keypad as configuration', () => {
+    const keypad = params => [{ id: 'keypad', kind: 'keypad_4x4', params }];
+    assert.equal(circuitSignature(keypad({ pressed: -1 }), []),
+      circuitSignature(keypad({ pressed: 9 }), []));
+    assert.notEqual(circuitSignature(keypad({ pressed: -1, layout: 'numeric' }), []),
+      circuitSignature(keypad({ pressed: -1, layout: 'hex' }), []));
+  });
+
   it('moves when a part param changes — the commonest edit a lesson asks for', () => {
     const before = circuitSignature([R('r1', 1000)], []);
     const after = circuitSignature([R('r1', 470)], []);
