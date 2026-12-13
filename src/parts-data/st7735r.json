@@ -1,0 +1,85 @@
+{
+  "kind": "st7735r",
+  "w": 68,
+  "h": 112,
+  "terminals": [
+    {
+      "name": "vcc",
+      "x": 0,
+      "y": 6,
+      "functions": []
+    },
+    {
+      "name": "gnd",
+      "x": 0,
+      "y": 16,
+      "functions": []
+    },
+    {
+      "name": "cs",
+      "x": 0,
+      "y": 26,
+      "functions": []
+    },
+    {
+      "name": "rst",
+      "x": 0,
+      "y": 36,
+      "functions": []
+    },
+    {
+      "name": "dc",
+      "x": 0,
+      "y": 46,
+      "functions": []
+    },
+    {
+      "name": "mosi",
+      "x": 0,
+      "y": 56,
+      "functions": []
+    },
+    {
+      "name": "sck",
+      "x": 0,
+      "y": 66,
+      "functions": []
+    }
+  ],
+  "variants": null,
+  "_note": "128×160 ST7735R, 3.3 V write-only SPI module with an integrated backlight.",
+  "footprint": {
+    "refTerminal": "vcc",
+    "leads": {
+      "vcc": {
+        "dRow": 0,
+        "dCol": 0
+      },
+      "gnd": {
+        "dRow": 0,
+        "dCol": 1
+      },
+      "cs": {
+        "dRow": 0,
+        "dCol": 2
+      },
+      "rst": {
+        "dRow": 0,
+        "dCol": 3
+      },
+      "dc": {
+        "dRow": 0,
+        "dCol": 4
+      },
+      "mosi": {
+        "dRow": 0,
+        "dCol": 5
+      },
+      "sck": {
+        "dRow": 0,
+        "dCol": 6
+      }
+    },
+    "minCols": 7
+  }
+}

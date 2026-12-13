@@ -329,6 +329,11 @@ function terminalOffsetsForPart(part) {
       }
       return { a: r(-15, 0), b: r(15, 0) };
     }
+    case 'st7735r': {
+      const sidecar = getSidecar(part.kind);
+      const offsets = boardTerminalOffsets(part.kind, sidecar);
+      return Object.fromEntries(Object.entries(offsets).map(([name, p]) => [name, r(p.dx, p.dy)]));
+    }
     case 'ili9341':
       return { vcc: r(-30, -50), gnd: r(-30, -40), cs: r(-30, -30), rst: r(-30, -20),
         dc: r(-30, -10), mosi: r(-30, 0), sck: r(-30, 10), miso: r(-30, 20), led: r(-30, 30) };
@@ -1202,44 +1207,47 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         );
       }
 
-      // ── ILI9341 TFT display (SPI + 8080 parallel variants) ───────
+      // ── SPI and parallel TFT displays ───────
+      case 'st7735r':
       case 'ili9341':
       case 'ili9341_par':
       case 'ili9341_parallel': {
+        const isSt7735 = part.kind === 'st7735r';
         const ds = deviceStates?.get(id);
+        const displayHeight = isSt7735 ? 60 : 64;
         const dark = ds && (ds.sleeping || !ds.displayOn);
         return (
-          <g key={id} transform={xform} onClick={handleClick} style={{ cursor: 'pointer' }}>
+          <g key={id} data-st7735r-display={isSt7735 ? id : undefined} transform={xform} onClick={handleClick} style={{ cursor: 'pointer' }}>
             {/* PCB body */}
             <rect x={-24} y={-54} width={68} height={112} rx={3}
-              fill="#1a472a" stroke={selStroke || '#2ecc71'} strokeWidth={1.5} />
+              fill={isSt7735 ? '#813540' : '#1a472a'} stroke={selStroke || '#2ecc71'} strokeWidth={1.5} />
             {/* Screen area — 240x320 scaled to ~48x64 */}
-            <rect x={-10} y={-48} width={48} height={64} rx={1}
+            <rect x={-10} y={-48} width={48} height={displayHeight} rx={1}
               fill={dark ? '#111' : '#000'} stroke="#333" strokeWidth={0.5} />
             {ds && ds.gram && !dark && (
-              <foreignObject x={-10} y={-48} width={48} height={64}>
+              <foreignObject x={-10} y={-48} width={48} height={displayHeight}>
                 <canvas
                   ref={el => {
                     if (!el) return;
                     // Convert RGB565 GRAM to RGBA inline (no sibling import)
-                    const W = 240, H = 320;
+                    const W = isSt7735 ? 128 : 240, H = isSt7735 ? 160 : 320;
                     const rgba = new Uint8ClampedArray(W * H * 4);
                     for (let i = 0; i < ds.gram.length; i++) {
                       const px = ds.gram[i];
-                      rgba[i * 4] = ((px >> 11) & 0x1f) << 3;
-                      rgba[i * 4 + 1] = ((px >> 5) & 0x3f) << 2;
-                      rgba[i * 4 + 2] = (px & 0x1f) << 3;
+                      rgba[i * 4] = (((px >> 11) & 0x1f) << 3) | (isSt7735 ? px >> 13 : 0);
+                      rgba[i * 4 + 1] = (((px >> 5) & 0x3f) << 2) | (isSt7735 ? (px >> 9) & 3 : 0);
+                      rgba[i * 4 + 2] = ((px & 0x1f) << 3) | (isSt7735 ? (px >> 2) & 7 : 0);
                       rgba[i * 4 + 3] = 255;
                     }
                     if (el.width !== W) el.width = W;
                     if (el.height !== H) el.height = H;
                     el.style.width = '48px';
-                    el.style.height = '64px';
+                    el.style.height = `${displayHeight}px`;
                     el.style.imageRendering = 'pixelated';
                     const ctx = el.getContext('2d');
                     ctx.putImageData(new ImageData(rgba, W, H), 0, 0);
                   }}
-                  style={{ width: 48, height: 64, imageRendering: 'pixelated' }}
+                  style={{ width: 48, height: displayHeight, imageRendering: 'pixelated' }}
                 />
               </foreignObject>
             )}
@@ -5905,7 +5913,7 @@ export function BoardCanvas({
               if (!eb) return null;
               const m = new Map();
               for (const p of parts) {
-                if (p.kind === 'mcu' || p.kind === 'servo' || p.kind === 'ili9341' || p.kind === 'ili9341_par' || p.kind === 'ili9341_parallel' || p.kind === 'char_lcd' || p.kind === 'hd44780' || p.kind === 'char_lcd_i2c' || p.kind === 'matrix8x8' || p.kind === 'matrix16x8' || p.kind === 'matrix9x9' || p.kind === 'ssd1306' || p.kind === 'max7219' || p.kind === 'bargraph' || p.kind === 'keypad' || p.kind === 'sevenseg8' || p.kind === 'ledbank8' || p.kind === 'joystick' || p.kind === 'slider' || p.kind === 'gauge' || p.kind === 'mono_lcd' || p.kind === 'rgb_light') {
+                if (p.kind === 'mcu' || p.kind === 'servo' || p.kind === 'st7735r' || p.kind === 'ili9341' || p.kind === 'ili9341_par' || p.kind === 'ili9341_parallel' || p.kind === 'char_lcd' || p.kind === 'hd44780' || p.kind === 'char_lcd_i2c' || p.kind === 'matrix8x8' || p.kind === 'matrix16x8' || p.kind === 'matrix9x9' || p.kind === 'ssd1306' || p.kind === 'max7219' || p.kind === 'bargraph' || p.kind === 'keypad' || p.kind === 'sevenseg8' || p.kind === 'ledbank8' || p.kind === 'joystick' || p.kind === 'slider' || p.kind === 'gauge' || p.kind === 'mono_lcd' || p.kind === 'rgb_light') {
                   let ds = eb.getDeviceState(p.id);
                   // Bargraph brightness is a magnitude-only visual property;
                   // raw branch current itself remains signed positive OUT.
