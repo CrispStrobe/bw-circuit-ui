@@ -1,3 +1,12 @@
+## Qualify the wired 386DX in the standalone Circuit Editor — ACTIVE, 2026-12-13
+
+Owner: Codex. Worktree: isolated sparse checkout. Base: `c823bb1d9e7cc7fc2050e0a093d93bf56d8d8640`.
+Scope: Continue `ec7e779` on its branch. Advance the editor's development
+Board package and runtime provenance to the exact source-qualified
+`417569fcb`, add a standalone lesson entry, and verify both supplier
+packaging and authored circuit execution. Exclude Brickwright dependency
+pins, independent CI policy changes, and secondary machine routes.
+
 ## Execute the wired 386DX lesson from the Circuit Editor — DONE CANDIDATE, 2026-12-13
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `e459ced0cae12dd28358bcd64c8e0767657dc08f`.
