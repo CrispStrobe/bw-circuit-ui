@@ -315,7 +315,7 @@ const CATEGORIES = [
       { kind: 'potentiometer', label: 'Pot 10kΩ', params: { ohms: 10000 }, color: '#9b59b6' },
       { kind: 'button', label: 'Button', params: { pressed: 0 }, color: '#f39c12' },
       { kind: 'dip_switch', label: 'DIP Switch', params: { switches: 4 }, color: '#bdc3c7', tooltip: '4-position SPST' },
-      { kind: 'keypad', label: '4×4 Keypad', params: {}, color: '#7f8c8d' },
+      { kind: 'keypad_4x4', label: '4×4 Keypad', params: {pressed: -1}, color: '#7f8c8d' },
       { kind: 'ir_remote', label: 'IR Remote', params: {}, color: '#c0392b', tooltip: 'Transmitter' },
       { kind: 'mcu', label: 'MCU (STC12)', params: { pins: ['P1.0', 'P1.3', 'P1.5', 'P3.2'] }, color: '#7f8c8d' },
     ],

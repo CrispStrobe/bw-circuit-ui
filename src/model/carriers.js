@@ -1,5 +1,5 @@
 /**
- * Explicit SMD-to-breadboard carrier assemblies.
+ * Explicit device-to-breadboard carrier assemblies.
  *
  * A bare surface-mount package is never breadboard-seat-able.  Mounting one
  * on a carrier is a separate, persisted physical choice: the device keeps its
@@ -41,6 +41,18 @@ export const CARRIERS = Object.freeze({
     pinCount: 5,
     layout: 'single-row',
     compatibleKinds: Object.freeze(['adp151']),
+  }),
+  'keypad-ribbon-header8': Object.freeze({
+    label: 'Keypad ribbon to 1×8 header adapter',
+    package: 'Membrane keypad, eight individual leads',
+    // The catalogue specifies terminal identities, not the membrane tail's
+    // pitch or a supplier connector. Each lead is connected to this header.
+    inputPitchMm: null,
+    headerPitchMm: 2.54,
+    sourcing: 'vendor-neutral',
+    pinCount: 8,
+    layout: 'single-row',
+    compatibleKinds: Object.freeze(['keypad_4x4']),
   }),
 });
 
@@ -86,6 +98,19 @@ export function carrierFootprintForPart(part) {
     minCols: terminals.length,
     carrier: part.carrier,
   };
+}
+
+/** An eight-pin straight header cannot turn across the breadboard gutter. */
+export function keypadRibbonSeatIsValid(part, leadMap) {
+  if (part?.kind !== 'keypad_4x4') return true;
+  if (!carrierForPart(part) || !leadMap) return false;
+  const names = getSidecar(part.kind).terminals.map(terminal => terminal.name);
+  if (Object.keys(leadMap).length !== names.length) return false;
+  const holes = names.map(name => /^([a-j])(\d+)$/.exec(leadMap[name] || ''));
+  if (holes.some(hole => !hole)) return false;
+  const step = Number(holes[1][2]) - Number(holes[0][2]);
+  return Math.abs(step) === 1 && holes.every((hole, index) =>
+    hole[1] === holes[0][1] && Number(hole[2]) === Number(holes[0][2]) + index * step);
 }
 
 /** Bare THT sidecar footprint, or an explicit carrier footprint. */

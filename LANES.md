@@ -1,4 +1,4 @@
-## Seat membrane keypads through an explicit ribbon header adapter — CLAIMED, 2026-12-14
+## Seat membrane keypads through an explicit ribbon header adapter — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/keypad-ribbon-carrier`. Isolated checkout.
 Base: `a18f9bf5852f328da4c8444486051074d383fbc9`.
@@ -10,6 +10,24 @@ qualification. Keep the bare membrane nonseatable and do not invent its
 ribbon pitch. No bw-parts or Board changes, dependency pin updates, COM1
 paths, or workflow policy changes. Brickwright owns downstream fixture and
 pin adoption in its native-app final-gates lane (#2782).
+
+The consumer supplier commit is `f99d69f009e0bd23449d20f753e7e19ef97e1627`,
+with the single parent `985238f943ff79dae0ad227b0faa8f7746f74925`.
+`integrate/keypad-ribbon-carrier` merges that narrow backport into current
+master while preserving the standalone Board pin and all intervening work.
+No generated sidecar or dependency specification changed in the backport.
+
+The exact consumer Board `c584734bbe72fc962e8a089b7de97614262afad9` was
+explicitly source-injected for local compatibility: 130 focused and adjacent
+checks passed without skips, and the production Vite build passed. The real
+Chromium journey selected the carrier from the palette, dragged it onto the
+board, measured all eight contacts at their holes, reopened twice, observed
+key 9 press and captured release in the engine, and removed the adapter.
+Negative controls cover a bare membrane, cross-package adapter, partial and
+renamed pins, a gap or gutter-crossing header, another key and released input.
+The old backport base's unrelated missing ST7735R German labels reproduce on
+the pristine base; current master already carries that translation repair.
+Hosted integration qualification is recorded on the implementation PR.
 
 ## Qualify Circuit Editor COM1 with the exact Board package — CLAIMED, 2026-12-14
 

@@ -2,6 +2,7 @@ import {WIRED_386DX_FIXTURE, wired386FixtureSidecar} from '../model/i80386dx-wir
 import { getSidecar } from '../model/parts-registry.js';
 import { boardVisualGeometry, MAKECODE_FACE_KINDS } from '../model/board-geometry.js';
 import { dipPackageGeometry } from '../model/dip-geometry.js';
+import { keypadCarrierGeometry, KEYPAD_BODY_SIZE } from '../model/keypad-carrier-geometry.js';
 
 /**
  * Model-space hit testing — parts, terminals, wires — as pure math.
@@ -94,6 +95,7 @@ export const FOOTPRINTS = {
   gas_sensor: { w: 50, h: 50 }, tilt_sensor: { w: 36, h: 36 },
   tmp36: { w: 32, h: 44 }, ky002: { w: 36, h: 36 },
   header: { w: 80, h: 20 }, usb_a: { w: 50, h: 30 },
+  keypad_4x4: { w: KEYPAD_BODY_SIZE, h: KEYPAD_BODY_SIZE },
   ir_remote: { w: 36, h: 44 }, solar_cell: { w: 60, h: 50 },
   light_bulb: { w: 36, h: 50 },
   // Speaker, earphone and crystal-set parts: their sidecar bodies. The tuning
@@ -139,6 +141,8 @@ export function footprintOf(part) {
     const {w, h} = wired386FixtureSidecar(part);
     return {w, h};
   }
+  const keypad = keypadCarrierGeometry(part);
+  if (keypad) return {w: keypad.extent.right - keypad.extent.left, h: keypad.extent.bottom - keypad.extent.top};
   if (['arduino_uno', 'arduino_nano', 'arduino_mega', 'pi_pico', 'pybadge', 'esp32_4848s040', ...MAKECODE_FACE_KINDS].includes(part.kind)) {
     const geometry = boardVisualGeometry(part.kind, getSidecar(part.kind));
     if (geometry) return { w: geometry.w, h: geometry.h };
@@ -158,6 +162,8 @@ export function footprintOf(part) {
  * @param {{x: number, y: number, kind: string, rotation?: number}} part
  */
 export function partBounds(part) {
+  const keypad = keypadCarrierGeometry(part);
+  if (keypad) return keypad.bounds;
   if (part.kind === 'breadboard' && part.params && (part.params.size === 'half' || part.params.size === 'mini')) {
     const cols = part.params.size === 'half' ? 30 : 17;
     const w = (cols - 1) * 14 + 54;
