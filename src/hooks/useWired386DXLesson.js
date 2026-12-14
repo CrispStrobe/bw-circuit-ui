@@ -17,6 +17,7 @@ export function useWired386DXLesson(circuit, revision, externalBoard, createBoar
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
+      sendSerialBytes(bytes) { return current.stop?.sendSerialBytes(bytes) ?? false; },
       sendSerial(byte) { return current.stop?.sendSerial(byte) ?? false; }
     } : null;
     return current;

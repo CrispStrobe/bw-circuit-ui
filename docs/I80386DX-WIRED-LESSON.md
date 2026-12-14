@@ -62,7 +62,7 @@ the SRAM and POST lesson.
 
 Embedded hosts pass `createWired386DXEchoROM` with their board factory.
 `onWired386DXTerminal` supplies `onSerial(listener)` and
-`sendSerial(byte)` for the host's Controller. The subscription returns
+`sendSerial(byte)` and atomic `sendSerialBytes(bytes)` for the host's Controller. The subscription returns
 an unsubscribe function, and the callback receives `null` when the
 terminal is detached. Send returns false when the run is stopped or
 the input queue is full. The embedded editor leaves display placement

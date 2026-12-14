@@ -137,3 +137,16 @@ test('embedded hosts receive a revocable terminal and the standalone widget unsu
   const console = readFileSync(new URL('../src/components/SerialConsole.jsx', import.meta.url), 'utf8');
   assert.match(console, /if \(typeof unsubscribe === 'function'\) return unsubscribe/);
 });
+
+
+test('a line that exceeds the remaining UART queue is rejected without sending its prefix', () => {
+  const h = harness();
+  const session = h.start();
+  assert.equal(session.sendSerialBytes(new Uint8Array(255).fill(0x41)), true);
+  assert.equal(session.sendSerialBytes(Uint8Array.of(0x42, 0x43)), false);
+  assert.equal(session.sendSerial(0x44), true);
+  assert.equal(session.sendSerial(0x45), false);
+  for (let i = 0; i < 512; i++) h.ticks.shift()();
+  assert.deepEqual(h.output, [...Array(255).fill(0x41), 0x44]);
+  assert.equal(h.ticks.length, 0);
+});

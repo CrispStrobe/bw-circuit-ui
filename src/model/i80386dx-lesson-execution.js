@@ -65,12 +65,14 @@ export function startI80386DXLessonExecution(document, createBoard, publish, {
     if (silent) receipt = {...receipt, status: 'stopped'};
     else report('stopped');
   };
-  stop.sendSerial = byte => {
-    if (!com1 || receipt.status !== 'running' || input.length >= MAX_QUEUED_BYTES ||
-        !Number.isInteger(byte) || byte < 0 || byte > 255) return false;
-    input.push(byte);
+  stop.sendSerialBytes = bytes => {
+    if (!com1 || receipt.status !== 'running' || !(bytes instanceof Uint8Array) ||
+        bytes.length === 0 || bytes.length > MAX_QUEUED_BYTES - input.length) return false;
+    input.push(...bytes);
     requestSlice();
     return true;
   };
+  stop.sendSerial = byte => Number.isInteger(byte) && byte >= 0 && byte <= 255 &&
+    stop.sendSerialBytes(Uint8Array.of(byte));
   return stop;
 }
