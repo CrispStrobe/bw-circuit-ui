@@ -387,11 +387,15 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
 
       {/* ── Confirm dialog with device chooser ─────────────────── */}
       {pendingLoad && (() => {
-        const {example: pEx, device: pDev, variant} = pendingLoad;
+        const {example: pEx, device: pDev, variant: pendingVariant} = pendingLoad;
+        const variants = (pEx.variants ?? []).filter(item =>
+          !item.availableDevices || item.availableDevices.includes(pDev));
+        const variant = variants.find(item => item.id === pendingVariant)?.id ?? variants[0]?.id;
+        const languageUnavailable = pEx.variants?.length > 0 && !variant;
         const pTitle = pEx.title?.[lang] || pEx.title?.en || pEx.id;
         const pDevices = isCardiacExample(pEx) ? [] : pEx.devices || [];
         const handleOk = () => {
-          if (onLoadExample && (!pDevices.length || pDev && !pEx.transformRefused?.[pDev])) {
+          if (onLoadExample && !languageUnavailable && (!pDevices.length || pDev && !pEx.transformRefused?.[pDev])) {
             const d = pDev;
             // Picking the AUTHORED device means the authored pairing —
             // no opts, so the host loads the curated circuit instead of a
@@ -469,7 +473,7 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                     }}
                     style={{display: 'block', width: '100%', marginTop: 4, padding: '4px 8px', fontSize: 12,
                       background: palette.input, color: palette.text, border: `1px solid ${palette.buttonBorder}`, borderRadius: 4}}>
-                    {pEx.variants.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    {variants.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
                 </label>
               )}
@@ -480,7 +484,7 @@ export function ExamplesBrowser({ examples, lang = 'en', onLoadExample, theme: t
                     background: palette.button, color: palette.text,
                     border: `1px solid ${palette.buttonBorder}`,
                   }}>{ebt('Cancel', lang)}</button>
-                <button type="button" onClick={handleOk} disabled={pDevices.length > 0 && !pDev}
+                <button type="button" onClick={handleOk} disabled={languageUnavailable || pDevices.length > 0 && !pDev}
                   style={{
                     padding: '5px 14px', fontSize: 12, borderRadius: 4, cursor: 'pointer',
                     background: palette.accent, color: '#fff', border: 'none',
@@ -522,7 +526,7 @@ function FilterSelect({title, label, value, onChange, options, palette}) {
 export const DEVICE_LABELS = {
   stc12c5a60s2: 'STC12', stc89c52rc: 'STC89', stc15f2k60s2: 'STC15',
   'arduino-uno': 'Uno', 'arduino-nano': 'Nano', 'arduino-mega': 'Mega',
-  pico: 'Pico', attiny85: 'ATtiny85', attiny88: 'ATtiny88', attiny13: 'ATtiny13', attiny2313: 'ATtiny2313',
+  pico: 'Pico', pico2: 'Pico 2', attiny85: 'ATtiny85', attiny88: 'ATtiny88', attiny13: 'ATtiny13', attiny2313: 'ATtiny2313',
   atmega168p: 'ATmega168P', atmega328p: 'ATmega328P', atmega2560: 'ATmega2560',
   eater6502: '6502 Breadboard', gpascal: 'G-Pascal', z80: 'Z80', microbit: 'micro:bit',
 };
