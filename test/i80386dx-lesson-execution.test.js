@@ -2,13 +2,14 @@ import './_setup.js';
 import {
   createI80386DXCOM1EchoROM, createI80386DXMemoryBoard
 } from 'bw-board/experimental/i80386dx-memory-board.js';
+import * as wiredBoard from 'bw-board/experimental/i80386dx-memory-board.js';
 import {Circuit} from '../src/model/circuit.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {startI80386DXLessonExecution} from '../src/model/i80386dx-lesson-execution.js';
 import {
-  createI80386DXLesson, isI80386DXLesson, WIRED_386DX_COM1
+  createI80386DXLesson, isI80386DXLesson, WIRED_386DX_COM1, WIRED_386DX_IRQ
 } from '../src/model/i80386dx-wired-lesson.js';
 
 const manifest = [{id: 'cpu', terminals: ['H12']}, {id: 'post', terminals: ['d0']}];
@@ -101,7 +102,7 @@ test('a bare PGA package keeps normal Run ownership, and an incomplete lesson ke
 
 test('the editor routes the canvas, host Run tokens and global controls through the wired hook', () => {
   const source = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
-  assert.match(source, /useWired386DXLesson\(circuit, rev, externalBoard, createWired386DXBoard, createWired386DXEchoROM\)/);
+  assert.match(source, /useWired386DXLesson\(circuit, rev, externalBoard, createWired386DXBoard,\s*createWired386DXEchoROM, createWired386DXInterruptROM\)/);
   assert.match(source, /lastRunToken\.current = runToken;\s+if \(setWired386DXRunning\(true\)\) return;/);
   assert.match(source, /lastStopToken\.current = stopToken;\s+if \(setWired386DXRunning\(false\)\) return;/);
   assert.match(source, /if \(live\.setWired386DXRunning\(true\)\) return;/);
@@ -176,3 +177,39 @@ test('the pinned Board echoes UTF-8 after a Circuit document reload and faults o
   assert.match(receipts.at(-1).error, /FLOATING: com1\.d0/);
   assert.equal(new TextDecoder().decode(Uint8Array.from(output)), 'Grüße\n');
 });
+
+test('the installed IRQ Board reaches the handler after a Circuit reload and faults with INTR grounded',
+  {skip: typeof wiredBoard.createI80386DXTimerInterruptROM !== 'function' && 'requires the IRQ Board candidate'}, () => {
+    const document = createI80386DXLesson(createI80386DXMemoryBoard, {profile: WIRED_386DX_IRQ});
+    const reload = data => Circuit.fromJSON(JSON.parse(JSON.stringify(data)));
+    const scene = reload(reload(document).toJSON());
+    assert.equal(scene.netlistError, null);
+    assert.deepEqual(scene.wires.map(({from, to}) => [from, to]), document.wires.map(({from, to}) => [from, to]));
+
+    const run = data => {
+      const callbacks = [], receipts = [];
+      startI80386DXLessonExecution(data, createI80386DXMemoryBoard, receipt => receipts.push(receipt), {
+        createInterruptROM: wiredBoard.createI80386DXTimerInterruptROM,
+        schedule: callback => { callbacks.push(callback); return callback; }
+      });
+      for (let i = 0; callbacks.length && i < 40; i++) callbacks.shift()();
+      assert.equal(callbacks.length, 0);
+      return receipts;
+    };
+
+    const receipts = run(scene.toJSON());
+    assert.ok(receipts.some(receipt => receipt.status === 'running' && receipt.irq.waiting));
+    const completed = receipts.at(-1);
+    assert.equal(completed.status, 'halted');
+    assert.equal(completed.postByte, 0x86);
+    assert.deepEqual(completed.irq, {waiting: false, count: 1, vector: 8, pending: 0, inService: 0});
+
+    const changed = scene.toJSON();
+    const intr = changed.wires.find(({from, to}) => from.part === 'pic' && from.terminal === 'int' && to.part === 'cpu');
+    assert.ok(intr);
+    intr.from = {part: 'inputs', terminal: 'gnd'};
+    const grounded = run(reload(changed).toJSON()).at(-1);
+    assert.equal(grounded.status, 'faulted');
+    assert.equal(grounded.postByte, null);
+    assert.match(grounded.error, /did not receive a timer interrupt/);
+  });

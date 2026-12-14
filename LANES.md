@@ -1,3 +1,15 @@
+## Wired 386DX timer-interrupt lesson — DONE CANDIDATE, 2026-12-14
+
+Owner: Codex. Branch: `feat/wired-386dx-irq`. Base: `f52ca57`.
+Scope: authored IRQ topology, bounded lesson scheduler, and Circuit
+status for waiting in HLT and resumed execution. Preserve COM1, keypad
+and Pico 2. Host launch is in the Brickwright IRQ app lane.
+
+Verified 23 focused checks with exact Board `a0197c443`. The real solver
+booted a reloaded 18-part, 512-wire document through vector 8 to POST 0x86.
+Grounding INTR preserved a pending PIC request and produced a bounded
+fault at 512 phases. No additional hosted run for the isolated candidate.
+
 ## Preserve Pico 2 language selection in the keypad supplier — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branches: `feat/keypad-pico2-supplier` and

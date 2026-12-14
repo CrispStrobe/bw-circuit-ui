@@ -1,21 +1,28 @@
-import {createI80386DXLessonRunner, WIRED_386DX_COM1, wired386DXProfile} from './i80386dx-wired-lesson.js';
+import {createI80386DXLessonRunner, WIRED_386DX_COM1, WIRED_386DX_IRQ, wired386DXProfile} from './i80386dx-wired-lesson.js';
 
 const SLICE_PHASES = 16;
 const MAX_PHASES = 512;
 const MAX_QUEUED_BYTES = 256;
 
 export function startI80386DXLessonExecution(document, createBoard, publish, {
-  schedule = callback => setTimeout(callback, 0), cancel = clearTimeout, createEchoROM, onSerial
+  schedule = callback => setTimeout(callback, 0), cancel = clearTimeout, createEchoROM, createInterruptROM, onSerial
 } = {}) {
   let runner;
   let pending;
   let receipt = {status: 'running', phases: 0, postByte: null};
-  const com1 = wired386DXProfile(document?.parts ?? []) === WIRED_386DX_COM1;
+  const profile = wired386DXProfile(document?.parts ?? []);
+  const com1 = profile === WIRED_386DX_COM1;
+  const irq = profile === WIRED_386DX_IRQ;
+  const waitingForInterrupt = cpu => irq && cpu.status === 'halted' && Boolean(cpu.eflags & 0x200);
   const input = [];
   let receiveDeadline = null;
   const report = (status, error) => {
     const snapshot = runner?.snapshot();
     receipt = {status, phases: snapshot?.phases ?? 0, postByte: snapshot?.postByte ?? null, error};
+    if (irq && snapshot) {
+      receipt.irq = {waiting: waitingForInterrupt(snapshot.cpu), count: snapshot.cpu.interruptCount,
+        vector: snapshot.cpu.lastVector, pending: snapshot.pic?.irr, inService: snapshot.pic?.isr};
+    }
     publish(receipt);
   };
   const requestSlice = () => {
@@ -32,7 +39,7 @@ export function startI80386DXLessonExecution(document, createBoard, publish, {
       }
       const deadline = com1 ? receiveDeadline : MAX_PHASES;
       const snapshot = runner.runPhases(Math.min(SLICE_PHASES, deadline - now));
-      if (snapshot.cpu.status === 'halted') {
+      if (snapshot.cpu.status === 'halted' && !waitingForInterrupt(snapshot.cpu)) {
         report('halted');
         return;
       }
@@ -45,14 +52,18 @@ export function startI80386DXLessonExecution(document, createBoard, publish, {
       }
       if (snapshot.phases === deadline && (!com1 || receiveDeadline !== null)) {
         report('faulted', com1 ? `COM1 did not transmit within ${MAX_PHASES} bus phases.` :
-          `386DX did not halt within ${MAX_PHASES} bus phases.`);
-      } else if (!com1 || receiveDeadline !== null || input.length) requestSlice();
+          waitingForInterrupt(snapshot.cpu) ? '386DX halted and did not receive a timer interrupt.' :
+            `386DX did not halt within ${MAX_PHASES} bus phases.`);
+      } else if (!com1 || receiveDeadline !== null || input.length) {
+        if (irq) report('running');
+        requestSlice();
+      }
     } catch (error) {
       report('faulted', error.message);
     }
   }
   try {
-    runner = createI80386DXLessonRunner(document, createBoard, {netBackend: 'compiled', createEchoROM});
+    runner = createI80386DXLessonRunner(document, createBoard, {netBackend: 'compiled', createEchoROM, createInterruptROM});
     runner.stepPhase({reset: true});
     if (!com1) requestSlice();
     report('running');
