@@ -1,3 +1,17 @@
+## Qualify view navigation with Plate enabled and disabled — CLAIMED, 2026-12-14
+
+Owner: Codex. Branch: `integrate/keypad-ribbon-carrier` (PR #235).
+Base: `7ade52aaeedf9ac381339d7e50e38751ddec7469`.
+Scope: repair the existing view-toggle browser verifier to honor the
+`bw-plate-view` feature flag, and prove available views remain reachable
+with Plate both disabled and enabled across its three viewport sizes.
+The original browser run 49235361008 passed all 84 interaction scenarios
+and the part-face census, then demanded clickability from the hidden Plate
+control. Keep the failed receipt and reproduce the baseline. This is an
+integration-only verifier repair; keep the narrow keypad supplier
+`e14d901fe8058b01e33a25c832c673b2516abcbc`, runtime, workflows, and
+COM1 work unchanged.
+
 ## Seat membrane keypads through an explicit ribbon header adapter — CLAIMED, 2026-12-14
 
 Owner: Codex. Branch: `feat/keypad-ribbon-carrier`. Isolated checkout.
