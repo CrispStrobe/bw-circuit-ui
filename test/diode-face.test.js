@@ -34,7 +34,9 @@ test('diode SVG contains triangle (diode symbol) and cathode bar', () => {
 test('diode terminal offsets use anode/cathode (not a/b)', () => {
   const offsetSwitch = src.indexOf('function terminalOffsetsForPart');
   assert.ok(offsetSwitch > 0, 'terminalOffsetsForPart found');
-  const offsetBlock = src.slice(offsetSwitch, offsetSwitch + 2000);
+  const offsetEnd = src.indexOf('function terminalPos(', offsetSwitch);
+  assert.ok(offsetEnd > offsetSwitch, 'the terminal-offset function boundary is present');
+  const offsetBlock = src.slice(offsetSwitch, offsetEnd);
   // Find the diode case in the offset switch
   const diodeOffset = offsetBlock.indexOf("case 'diode':");
   assert.ok(diodeOffset > 0, 'diode has terminal offset case');

@@ -37,6 +37,7 @@ import { KIND_ALIASES } from '../model/terminal-aliases.js';
 import { distToSegment as distToSeg } from '../interaction/hittest.js';
 import { FOOTPRINTS as BB_FOOTPRINTS, computeLeadMap } from '../model/footprints.js';
 import { breadboardFootprintForPart, carrierOptionsForPart } from '../model/carriers.js';
+import { keypadCarrierGeometry, KEYPAD_BODY_SIZE } from '../model/keypad-carrier-geometry.js';
 import { physicalPackageBindingsForPart } from '../model/physical-package-bindings.js';
 import { BreadboardView } from './BreadboardView.jsx';
 import { ledDisplayLevel } from './led-perception.js';
@@ -203,6 +204,10 @@ function terminalOffsetsForPart(part) {
     return flip ? { dx: -rotated.dx, dy: rotated.dy } : rotated;
   };
 
+  const keypad = keypadCarrierGeometry(part);
+  if (keypad) return Object.fromEntries(Object.entries(keypad.terminals).map(([name, point]) =>
+    [name, {dx: point.x - part.x, dy: point.y - part.y}]));
+
   // An art face's pins are its art's legs (src/model/part-art.js): the
   // sidecar's terminal x/y about the body centre, or those of the variant
   // its params select. Only when every terminal the part has is a leg; a
@@ -288,6 +293,8 @@ function terminalOffsetsForPart(part) {
       r1: r(-21, 35), r2: r(-15, 35), r3: r(-9, 35), r4: r(-3, 35),
       c1: r(3, 35), c2: r(9, 35), c3: r(15, 35), c4: r(21, 35),
     };
+    case 'keypad_4x4': return Object.fromEntries(Object.entries(sidecarCenterOffsets(part.kind) || {})
+      .map(([name, point]) => [name, r(point.dx, point.dy)]));
     case 'mcu': {
       // Sidecar geometry (datasheet DIP-40) scaled to the canvas: every
       // physical pin sits where the package puts it. Fallback: the old
@@ -3034,18 +3041,44 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
         const KP_LABELS = ['1','2','3','A','4','5','6','B','7','8','9','C','*','0','#','D'];
         const kpPressed = part.params?.pressed ?? -1;
         const KS = 15, KG = 3;
-        const KW = 4 * KS + 3 * KG;
+        const carrier = keypadCarrierGeometry(part);
+        const extent = carrier?.extent || {left: -KEYPAD_BODY_SIZE / 2, right: KEYPAD_BODY_SIZE / 2,
+          top: -KEYPAD_BODY_SIZE / 2, bottom: KEYPAD_BODY_SIZE / 2};
+        const body = carrier?.membrane || {x: 0, y: 0};
+        const width = extent.right - extent.left, height = extent.bottom - extent.top;
         return (
-          <div key={id}
-            data-keypad={id}
-            style={{ ...baseStyle, left: x - KW / 2 - 5, top: y - KW / 2 - 5,
-              width: KW + 10, padding: 5, background: '#1b2733',
-              border: '1.5px solid #345', borderRadius: 4,
-              cursor: simulate ? 'default' : 'move',
-              pointerEvents: 'auto',
-              display: 'grid', gridTemplateColumns: `repeat(4, ${KS}px)`, gap: KG }}
+          <div key={id} data-keypad={id} data-part-face={kind} data-carrier={carrier ? part.carrier : undefined}
+            style={{ ...baseStyle, left: (carrier?.x ?? x) + extent.left,
+              top: (carrier?.y ?? y) + extent.top, width, height,
+              ...(carrier ? {transform: `matrix(${carrier.a}, ${carrier.b}, ${carrier.c}, ${carrier.d}, 0, 0)`,
+                transformOrigin: `${-extent.left}px ${-extent.top}px`} : {}),
+              pointerEvents: 'none' }}
             onClick={simulate ? (e) => e.stopPropagation() : (e) => { e.stopPropagation(); onSelectPart(id, e.shiftKey); }}
             onMouseDown={simulate ? undefined : (e) => { e.stopPropagation(); onDragStart(id); }}>
+            {carrier && <svg data-keypad-ribbon width={width} height={height}
+              viewBox={`${extent.left} ${extent.top} ${width} ${height}`}
+              style={{position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none'}}>
+              {Object.entries(carrier.localTerminals).map(([name, point], index) => (
+                <path key={name} data-ribbon-lead={name}
+                  d={`M ${(index - 3.5) * 8} ${body.y + KEYPAD_BODY_SIZE / 2} L ${point.x} -8 L ${point.x} 0`}
+                  fill="none" stroke={index === 0 ? '#e87969' : '#c4a66a'} strokeWidth={2} />
+              ))}
+              <rect data-keypad-header x={-56} y={-7} width={112} height={14} rx={2}
+                fill="#242e38" stroke="#9ca3af" strokeWidth={1} />
+              {Object.entries(carrier.localTerminals).map(([name, point], index) => (
+                <g key={name}>
+                  <circle cx={point.x} cy={point.y} r={2.5} data-carrier-pin={index + 1}
+                    data-carrier-terminal={name} fill="#d8b35a" stroke="#fff2b2" strokeWidth={0.5} />
+                </g>
+              ))}
+            </svg>}
+            <div data-keypad-membrane style={{position: 'absolute',
+              left: body.x - KEYPAD_BODY_SIZE / 2 - extent.left,
+              top: body.y - KEYPAD_BODY_SIZE / 2 - extent.top,
+              width: KEYPAD_BODY_SIZE, height: KEYPAD_BODY_SIZE, boxSizing: 'border-box',
+              padding: 5, background: '#1b2733', border: '1.5px solid #345', borderRadius: 4,
+              cursor: simulate ? 'default' : 'move', pointerEvents: 'auto',
+              display: 'grid', gridTemplateColumns: `repeat(4, ${KS}px)`, gap: KG }}>
             {KP_LABELS.map((lbl, k) => {
               const down = kpPressed === k;
               return (
@@ -3057,7 +3090,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
                   onPointerDown={(e) => { e.stopPropagation(); if (simulate && onKeypadKey) { e.currentTarget.setPointerCapture(e.pointerId); onKeypadKey(id, k); } }}
                   onPointerUp={(e) => { e.stopPropagation(); if (simulate && onKeypadKey) onKeypadKey(id, -1); }}
                   onPointerCancel={() => { if (simulate && onKeypadKey) onKeypadKey(id, -1); }}
-                  style={{ width: KS, height: KS, borderRadius: 2, userSelect: 'none',
+                  style={{ width: KS, height: KS, boxSizing: 'border-box', borderRadius: 2, userSelect: 'none',
                     background: down ? '#e74c3c' : '#37475a',
                     border: '1px solid #0d1520',
                     color: down ? '#fff' : '#ccdddd',
@@ -3068,6 +3101,7 @@ function WokwiParts({ parts, ledBrightness, buzzerTones, meterReadings, cubeScan
                 </div>
               );
             })}
+            </div>
           </div>
         );
       }
@@ -4530,7 +4564,7 @@ export function BoardCanvas({
               const fp = breadboardFootprintForPart(pp, BB_FOOTPRINTS);
               const anchor = fp && (pp._legDx != null ? { dx: pp._legDx, dy: pp._legDy } : terminalOffsetsForPart(pp)[fp.refTerminal]);
               const sg = snapGhost({ kind: pp.kind, x: pp.x, y: pp.y, anchorDx: anchor?.dx || 0, anchorDy: anchor?.dy || 0 }, partsRef.current);
-              let g = sg.snapped ? ghostWithLegs(sg) : null;
+              let g = sg.snapped ? ghostWithLegs(sg, pp) : null;
               // Loose fallback: seatSnapHole finds the nearest valid seat
               // even when the ref pin isn't directly over a hole.
               if (!g && fp) {
@@ -4542,7 +4576,7 @@ export function BoardCanvas({
                     try { computeLeadMap(fp, h); return true; } catch { return false; }
                   });
                   if (hole) {
-                    g = ghostWithLegs({ ...sg, snapped: true, boardId: bb.id, hole, kind: pp.kind });
+                    g = ghostWithLegs({ ...sg, snapped: true, boardId: bb.id, hole, kind: pp.kind }, pp);
                     break;
                   }
                 }
@@ -4686,13 +4720,14 @@ export function BoardCanvas({
   }, [placing]);
 
   // Decorate a snapped ghost with per-leg hole positions and availability.
-  const ghostWithLegs = (s) => {
-    if (!s.snapped || !BB_FOOTPRINTS[s.kind]) return s;
+  const ghostWithLegs = (s, part = {kind: s.kind}) => {
+    const footprint = breadboardFootprintForPart(part, BB_FOOTPRINTS);
+    if (!s.snapped || !footprint) return s;
     const bb = partsRef.current.find(q => q.id === s.boardId);
     const c = circuitRef.current;
     if (!bb || !c) return s;
     let leadMap;
-    try { leadMap = computeLeadMap(BB_FOOTPRINTS[s.kind], s.hole); }
+    try { leadMap = computeLeadMap(footprint, s.hole); }
     catch { return { ...s, legs: [], ok: false }; }
     const legs = [];
     let ok = true;
@@ -5299,7 +5334,8 @@ export function BoardCanvas({
             ever drift again; auto cannot. */}
         {!toolbarCramped && !toolbarCompact && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
         {!toolbarCramped && toolbarCompact && React.isValidElement(viewNav) ? (() => {
-          const views = React.Children.toArray(viewNav.props.children).filter(React.isValidElement);
+          const views = React.Children.toArray(viewNav.props.children)
+            .filter(item => React.isValidElement(item) && !item.props.hidden);
           const current = views.find(item => item.props['aria-checked']) || views[0];
           return <CircuitMenuPopup data-circuit-view-dropdown open={viewMenuOpen} onOpenChange={setViewMenuOpen} lang={lang}
             label={/^de/i.test(lang) ? 'Ansicht wählen' : 'Choose view'}
@@ -5456,8 +5492,9 @@ export function BoardCanvas({
             {React.isValidElement(panelNav) ? React.cloneElement(panelNav, {
               menu: true, onPick: () => setToolbarMoreOpen(false),
             }) : panelNav}
-            {React.isValidElement(viewNav) && React.Children.map(viewNav.props.children, item => (
-              <button type="button" className="circuit-menu-row" role="menuitemradio"
+            {React.isValidElement(viewNav) && React.Children.toArray(viewNav.props.children)
+              .filter(item => React.isValidElement(item) && !item.props.hidden).map(item => (
+              <button key={item.key ?? item.props['aria-label']} type="button" className="circuit-menu-row" role="menuitemradio"
                 aria-checked={item.props['aria-checked']} title={item.props.title}
                 onClick={event => {item.props.onClick(event); setToolbarMoreOpen(false);}}>
                 <span aria-hidden="true" style={{width: 18, textAlign: 'center'}}>{item.props.children}</span>
@@ -5675,7 +5712,7 @@ export function BoardCanvas({
                 onChange={(e) => onSetCarrier(selectedPartId, e.target.value || null)}
                 title={t('carrierTitle', lang)}
                 style={{height: 30, maxWidth: 170, cursor: 'pointer'}}>
-                <option value="">{t('carrierBare', lang)}</option>
+                <option value="">{t(selectedPartModel.kind === 'keypad_4x4' ? 'carrierBareKeypad' : 'carrierBare', lang)}</option>
                 {carrierOptionsForPart(selectedPartModel).map(option => (
                   <option key={option.id} value={option.id}>{option.label}</option>
                 ))}

@@ -1,5 +1,5 @@
 /**
- * Deterministic, printable top-view assembly legends for SMD carriers.
+ * Deterministic, printable top-view assembly legends for explicit carriers.
  *
  * These are assembly aids, not manufacturer drawings: dimensions state only
  * the package and header pitches in the carrier contract.  Pad dimensions,
@@ -36,9 +36,10 @@ export function carrierAssemblySvg(part) {
     throw new Error('carrier assembly legend requires a compatible physical part and carrier');
   }
   const positions = pinPositions(carrier);
-  const bodyHeight = carrier.layout === 'dip'
+  const ribbon = part.carrier === 'keypad-ribbon-header8';
+  const bodyHeight = ribbon ? 46 : carrier.layout === 'dip'
     ? Math.max(120, (carrier.pinCount / 2 - 1) * 42 + 70) : 120;
-  const bodyY = carrier.layout === 'dip' ? 125 : 195;
+  const bodyY = ribbon ? 232 : carrier.layout === 'dip' ? 125 : 195;
   const bodyX = carrier.layout === 'dip' ? 245 : 110;
   const bodyWidth = carrier.layout === 'dip' ? 310 : 580;
   const pinMarkup = terminals.map((terminal, index) => {
@@ -50,6 +51,12 @@ export function carrierAssemblySvg(part) {
       + `<text x="${p.x + (p.anchor === 'end' ? -22 : p.anchor === 'start' ? 22 : 0)}" y="${labelY}" text-anchor="${p.anchor}" font-size="13">${esc(terminal.name)}</text>`
       + '</g>';
   }).join('');
+  const membraneMarkup = ribbon
+    ? '<g data-membrane-keypad="true"><rect x="350" y="95" width="100" height="100" rx="4" fill="#e8edf2" stroke="#111"/>'
+      + Array.from({length: 16}, (_, index) => `<rect x="${360 + index % 4 * 22}" y="${105 + Math.floor(index / 4) * 22}" width="14" height="14" fill="#fff" stroke="#111"/>`).join('')
+      + terminals.map((terminal, index) => `<path data-ribbon-lead="${esc(terminal.name)}" d="M ${365 + index * 10} 195 L ${positions[index].x} 232" fill="none" stroke="#555"/>`).join('')
+      + '</g>' : '';
+  const inputPitch = carrier.inputPitchMm == null ? '' : ` ${carrier.inputPitchMm} mm`;
   const height = Math.max(430, bodyY + bodyHeight + 115);
   return `<?xml version="1.0" encoding="UTF-8"?>\n`
     + `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="${height}" viewBox="0 0 800 ${height}" role="img" aria-labelledby="title desc">`
@@ -57,11 +64,12 @@ export function carrierAssemblySvg(part) {
     + `<desc id="desc">Top view. Pin 1 marker and one-to-one physical pin labels. Vendor-neutral assembly aid, not a fabrication drawing.</desc>`
     + '<rect width="100%" height="100%" fill="#fff"/>'
     + `<text x="400" y="38" text-anchor="middle" font-size="22" font-family="monospace">${esc(part.kind)} · ${esc(carrier.label)}</text>`
-    + `<text x="400" y="65" text-anchor="middle" font-size="14" font-family="monospace">${esc(carrier.package)} ${carrier.inputPitchMm} mm → ${carrier.headerPitchMm} mm header · ${carrier.sourcing}</text>`
+    + `<text x="400" y="65" text-anchor="middle" font-size="14" font-family="monospace">${esc(carrier.package)}${inputPitch} → ${carrier.headerPitchMm} mm header · ${carrier.sourcing}</text>`
+    + membraneMarkup
     + `<rect x="${bodyX}" y="${bodyY}" width="${bodyWidth}" height="${bodyHeight}" rx="10" fill="#e8edf2" stroke="#111" stroke-width="3"/>`
     + `<circle cx="${bodyX + 24}" cy="${bodyY + 24}" r="8" fill="#111" data-pin-one-marker="true"/>`
     + pinMarkup
-    + `<text x="400" y="${height - 52}" text-anchor="middle" font-size="13" font-family="monospace">TOP VIEW · verify the chosen carrier datasheet before assembly</text>`
+    + `<text x="400" y="${height - 52}" text-anchor="middle" font-size="13" font-family="monospace">TOP VIEW · ${ribbon ? 'connect each named ribbon lead individually; verify the keypad pinout' : 'verify the chosen carrier datasheet before assembly'}</text>`
     + `<text x="400" y="${height - 28}" text-anchor="middle" font-size="12" font-family="monospace">No manufacturer, board outline, or pad dimensions are prescribed.</text>`
     + '</svg>\n';
 }

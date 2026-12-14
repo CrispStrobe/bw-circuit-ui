@@ -22,7 +22,7 @@ import { computeLeadMap, rotateFootprint, FOOTPRINTS as BB_FOOTPRINTS_FOR_ROTATE
 import { getMcuSidecar, getSidecar } from './parts-registry.js';
 import { applyMeterLoads } from './meter-load.js';
 import { withImportedSingletonNets } from './import-singleton-nets.js';
-import { breadboardFootprintForPart, carrierForPart } from './carriers.js';
+import { breadboardFootprintForPart, carrierForPart, keypadRibbonSeatIsValid } from './carriers.js';
 import { physicalPackageBindingForPart } from './physical-package-bindings.js';
 import { ESP32_S040_TERMINALS } from './esp32-s040-face.js';
 
@@ -323,6 +323,7 @@ export class Circuit {
     const part = this.parts.find(p => p.id === partId);
     if (!bb || !part) return false;
     if (part.kind === 'esp32_4848s040') return false;
+    if (!keypadRibbonSeatIsValid(part, leadMap)) return false;
     this.unseatPart(partId);
     try {
       bb.occupy(partId, leadMap);
@@ -496,6 +497,7 @@ export class Circuit {
   canSeat(boardId, partId, leadMap) {
     const bb = this.breadboards.get(boardId);
     if (!bb) return false;
+    if (!keypadRibbonSeatIsValid(this.getPart(partId), leadMap)) return false;
     for (const hole of Object.values(leadMap)) {
       if (!bb.isValidHole(hole)) return false;
       const occ = bb.occupantOf(hole);
@@ -779,7 +781,7 @@ export class Circuit {
     return true;
   }
 
-  /** Mount or remove an explicit SMD breakout carrier. */
+  /** Mount or remove an explicit breadboard adapter. */
   setCarrier(partId, carrier = null) {
     const part = this.getPart(partId);
     if (!part) return false;
@@ -1583,6 +1585,7 @@ export class Circuit {
         if (storedFootprint) p.footprintKind = savedKind;
       }
       if (!storedFootprint) { delete p.seat; continue; }
+      if (!keypadRibbonSeatIsValid(p, p.seat.leadMap)) { delete p.seat; continue; }
       if (p.carrier) {
         const expected = Object.keys(storedFootprint.leads).sort();
         const stored = Object.keys(p.seat.leadMap || {}).sort();

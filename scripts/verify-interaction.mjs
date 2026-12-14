@@ -26,6 +26,7 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import {verifyKeypadCarrier} from './lib/verify-keypad-carrier.mjs';
 import {verifyScopeAperture, SCOPE_TOGGLE} from './lib/verify-scope-aperture.mjs';
 
 // BEGIN scopeReadoutMatchesActualRecord
@@ -147,6 +148,7 @@ const EXPECTED = [
   'carrier-soic8-seat',
   'carrier-soic14-seat',
   'carrier-tsot5-seat',
+  'carrier-keypad-ribbon',
   'carrier-strip-conduction',
   'carrier-assembly-download',
   'fabrication-preflight-download',
@@ -1115,6 +1117,19 @@ try {
     fail('fabrication-preflight-download', `${fabricationStage}: ${String(error).replace(/\n/g, ' | ').slice(0, 1200)}`);
   }
   await carrierPage.close();
+}
+
+// The membrane stays separate from its explicitly seated ribbon/header adapter.
+{
+  const keypadPage = await browser.newPage({viewport: {width: 1400, height: 900}});
+  keypadPage.on('pageerror', error => errors.push(`keypad carrier page: ${String(error)}`));
+  try {
+    pass('carrier-keypad-ribbon', await verifyKeypadCarrier(keypadPage, `http://localhost:${PORT}`));
+  } catch (error) {
+    fail('carrier-keypad-ribbon', String(error).replace(/\n/g, ' | ').slice(0, 1200));
+  } finally {
+    await keypadPage.close();
+  }
 }
 
 // 3c. A part placed ON the breadboard SEATS: model ground truth (the part

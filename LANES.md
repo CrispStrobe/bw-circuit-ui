@@ -1,12 +1,13 @@
-## Qualify view navigation with Plate enabled and disabled — CLAIMED, 2026-12-14
+## Qualify view navigation with Plate enabled and disabled — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `integrate/keypad-ribbon-carrier` (PR #235).
 Base: `7ade52aaeedf9ac381339d7e50e38751ddec7469`.
 Scope: repair the existing view-toggle browser verifier to honor the
 `bw-plate-view` feature flag, and prove available views remain reachable
 with Plate both disabled and enabled across its three viewport sizes.
-The pristine 7ade52a browser reproduction also exposed the overflow and
-compact menus copying hidden view children into clickable commands. Own
+The pristine 7ade52a browser reproduction also exposed the overflow menu
+copying hidden view children into clickable commands; source review found
+the same projection in the compact menu. Own
 the two BoardCanvas view-menu projections so they preserve the existing
 hidden property; do not change the Plate feature flag or view runtime.
 The original browser run 49235361008 passed all 84 interaction scenarios
@@ -16,7 +17,18 @@ integration-only verifier and menu projection repair; keep the narrow keypad sup
 `e14d901fe8058b01e33a25c832c673b2516abcbc`, keypad runtime, workflows, and
 COM1 work unchanged.
 
-## Seat membrane keypads through an explicit ribbon header adapter — CLAIMED, 2026-12-14
+Claims #236 and #237 were merged before these changes. Chromium reproduced
+the original verifier's 21 passing and two failing checks on pristine
+`7ade52aaeedf9ac381339d7e50e38751ddec7469`, with its exact standalone
+Board `083b98fc1085773b1c8ae6793ff0d3d4a35d35e8` source. The repaired
+verifier passes all 64 checks: both flag states in phone portrait, phone
+landscape and desktop, actual Board and Plate navigation, and disabling
+Plate while its surface is open. The same new verifier rejects pristine
+master with 62 passes and two failures for the leaked overflow command.
+The original failed hosted receipt remains
+[browser run 49235361008](https://github.com/CrispStrobe/bw-circuit-ui/actions/runs/49235361008).
+
+## Seat membrane keypads through an explicit ribbon header adapter — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/keypad-ribbon-carrier`. Isolated checkout.
 Base: `a18f9bf5852f328da4c8444486051074d383fbc9`.
@@ -28,6 +40,32 @@ qualification. Keep the bare membrane nonseatable and do not invent its
 ribbon pitch. No bw-parts or Board changes, dependency pin updates, COM1
 paths, or workflow policy changes. Brickwright owns downstream fixture and
 pin adoption in its native-app final-gates lane (#2782).
+
+The consumer supplier commit is `e14d901fe8058b01e33a25c832c673b2516abcbc`.
+Its feature parent `f99d69f009e0bd23449d20f753e7e19ef97e1627` has the
+single parent `985238f943ff79dae0ad227b0faa8f7746f74925`; the follow-up
+repairs the diode test's arbitrary source window using function boundaries.
+That follow-up changes no runtime source; all 25 diode, keypad and test
+registration checks pass without skips on the final narrow supplier.
+`integrate/keypad-ribbon-carrier` merges that narrow backport into current
+master while preserving the standalone Board pin and all intervening work.
+No generated sidecar or dependency specification changed in the backport.
+
+The exact consumer Board `c584734bbe72fc962e8a089b7de97614262afad9` was
+explicitly source-injected for local compatibility: 130 focused and adjacent
+checks passed without skips, and the production Vite build passed. The real
+Chromium journey selected the carrier from the palette, dragged it onto the
+board, measured all eight contacts at their holes, reopened twice, observed
+key 9 press and captured release in the engine, and removed the adapter.
+Negative controls cover a bare membrane, cross-package adapter, partial and
+renamed pins, a gap or gutter-crossing header, another key and released input.
+The old backport base's unrelated missing ST7735R German labels reproduce on
+the pristine base; current master already carries that translation repair.
+Hosted integration qualification is recorded on the implementation PR.
+After preserving master's qualified COM1 merge, the final integration
+passes 146 focused and adjacent checks plus 16 wired-386/COM1 checks,
+without skips, with exact standalone Board `083b98fc` source. The real
+keypad Chromium journey also passes on that combined integration.
 
 ## Qualify Circuit Editor COM1 with the exact Board package — DONE CANDIDATE, 2026-12-14
 
