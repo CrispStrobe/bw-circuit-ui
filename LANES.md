@@ -1,3 +1,16 @@
+## Seat membrane keypads through an explicit ribbon header adapter — CLAIMED, 2026-12-14
+
+Owner: Codex. Branch: `feat/keypad-ribbon-carrier`. Isolated checkout.
+Base: `a18f9bf5852f328da4c8444486051074d383fbc9`.
+Scope: an explicit `keypad-ribbon-header8` carrier for `keypad_4x4`,
+preserving r0–r3 and c0–c3 on an eight-pin 2.54 mm header. Own carrier
+metadata, auto-seating, connector and membrane geometry, canvas rendering,
+selection, persistence, BOM and assembly guidance, and focused model/browser
+qualification. Keep the bare membrane nonseatable and do not invent its
+ribbon pitch. No bw-parts or Board changes, dependency pin updates, COM1
+paths, or workflow policy changes. Brickwright owns downstream fixture and
+pin adoption in its native-app final-gates lane (#2782).
+
 ## Qualify Circuit Editor COM1 with the exact Board package — CLAIMED, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
