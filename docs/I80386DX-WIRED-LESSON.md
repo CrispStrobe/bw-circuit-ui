@@ -54,8 +54,7 @@ optional UART and the host's echo ROM. The COM1 block has editable bus
 wires. The runner uses that exact document on Run and discards scheduled
 work and queued input on Stop or when the circuit changes.
 
-With a Board engine that supplies the COM1 echo ROM, open
-`/?lesson=386dx-com1` in the standalone editor, press Run and type in the
+Open `/?lesson=386dx-com1` in the standalone editor, press Run and type in the
 COM1 terminal. The ROM polls the UART and echoes the received bytes. The
 runner advances only when input is queued. `/?lesson=386dx` still loads
 the SRAM and POST lesson.

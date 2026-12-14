@@ -1,10 +1,18 @@
-## Qualify Circuit Editor COM1 with the exact Board package — CLAIMED, 2026-12-14
+## Qualify Circuit Editor COM1 with the exact Board package — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
 Scope: update the standalone editor's development Board pin, npm lock
 and runtime provenance to the COM1 candidate `083b98fc`. Qualify the
 actual saved-circuit COM1 round trip in the existing source-precision
 job. Keep Brickwright's app pins and all workflow policies independent.
+
+Verification: npm installed the exact git package and regenerated the lock.
+The installed runtime digest matched the independent source checkout.
+All 21 focused tests passed, including a real Circuit reload, UTF-8
+echo, Stop, a severed COM1 wire, and the original POST lesson. Vite built
+the standalone page. A browser-free DOM probe opened the built COM1
+route, pressed Run, echoed Z and ignored X after Stop. Hosted candidate
+qualification remains pending.
 
 ## Atomic COM1 terminal input — DONE CANDIDATE, 2026-12-14
 

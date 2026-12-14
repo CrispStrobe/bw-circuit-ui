@@ -1,11 +1,15 @@
 import './_setup.js';
-import {createI80386DXMemoryBoard} from 'bw-board/experimental/i80386dx-memory-board.js';
+import {
+  createI80386DXCOM1EchoROM, createI80386DXMemoryBoard
+} from 'bw-board/experimental/i80386dx-memory-board.js';
 import {Circuit} from '../src/model/circuit.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {startI80386DXLessonExecution} from '../src/model/i80386dx-lesson-execution.js';
-import {createI80386DXLesson, isI80386DXLesson} from '../src/model/i80386dx-wired-lesson.js';
+import {
+  createI80386DXLesson, isI80386DXLesson, WIRED_386DX_COM1
+} from '../src/model/i80386dx-wired-lesson.js';
 
 const manifest = [{id: 'cpu', terminals: ['H12']}, {id: 'post', terminals: ['d0']}];
 const wires = [{from: 'cpu', fromTerminal: 'H12', to: 'post', toTerminal: 'd0'}];
@@ -125,4 +129,50 @@ test('the installed Board boots from a reloaded editor document and reports a cu
   const fault = await run();
   assert.equal(fault.status, 'faulted');
   assert.match(fault.error, /FLOATING: cpu\.h12/);
+});
+
+
+test('the pinned Board echoes UTF-8 after a Circuit document reload and faults on a cut COM1 wire', () => {
+  const document = createI80386DXLesson(createI80386DXMemoryBoard, {profile: WIRED_386DX_COM1});
+  const reload = data => Circuit.fromJSON(JSON.parse(JSON.stringify(data)));
+  const scene = reload(reload(document).toJSON());
+  assert.equal(scene.netlistError, null);
+  assert.deepEqual(scene.wires.map(({from, to}) => [from, to]), document.wires.map(({from, to}) => [from, to]));
+
+  const callbacks = [];
+  const output = [];
+  const receipts = [];
+  const run = () => startI80386DXLessonExecution(
+    scene.toJSON(), createI80386DXMemoryBoard, receipt => receipts.push(receipt), {
+      createEchoROM: createI80386DXCOM1EchoROM,
+      onSerial: byte => output.push(byte),
+      schedule: callback => { callbacks.push(callback); return callback; },
+      cancel: () => {}
+    });
+  const flush = () => {
+    for (let i = 0; callbacks.length && i < 500; i++) callbacks.shift()();
+    assert.equal(callbacks.length, 0);
+  };
+
+  const terminal = run();
+  assert.equal(callbacks.length, 0);
+  assert.equal(terminal.sendSerialBytes(new TextEncoder().encode('Grüße\n')), true);
+  flush();
+  assert.equal(new TextDecoder().decode(Uint8Array.from(output)), 'Grüße\n');
+  assert.equal(terminal.sendSerial(0x41), true);
+  terminal();
+  flush();
+  assert.equal(new TextDecoder().decode(Uint8Array.from(output)), 'Grüße\n');
+  assert.equal(receipts.at(-1).status, 'stopped');
+  assert.equal(terminal.sendSerial(0x42), false);
+
+  const data = scene.wires.find(({to}) => to.part === 'com1' && to.terminal === 'd0');
+  assert.ok(data);
+  assert.ok(scene.removeWire(data.id));
+  const disconnected = run();
+  assert.equal(disconnected.sendSerial(0x41), true);
+  flush();
+  assert.equal(receipts.at(-1).status, 'faulted');
+  assert.match(receipts.at(-1).error, /FLOATING: com1\.d0/);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(output)), 'Grüße\n');
 });
