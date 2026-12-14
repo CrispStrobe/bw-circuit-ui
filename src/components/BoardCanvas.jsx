@@ -5334,7 +5334,8 @@ export function BoardCanvas({
             ever drift again; auto cannot. */}
         {!toolbarCramped && !toolbarCompact && viewNav ? <div data-circuit-control-group style={{flex: '0 0 auto', width: 'auto', height: 34, minHeight: 34, display: 'flex', alignItems: 'center'}}>{viewNav}</div> : null}
         {!toolbarCramped && toolbarCompact && React.isValidElement(viewNav) ? (() => {
-          const views = React.Children.toArray(viewNav.props.children).filter(React.isValidElement);
+          const views = React.Children.toArray(viewNav.props.children)
+            .filter(item => React.isValidElement(item) && !item.props.hidden);
           const current = views.find(item => item.props['aria-checked']) || views[0];
           return <CircuitMenuPopup data-circuit-view-dropdown open={viewMenuOpen} onOpenChange={setViewMenuOpen} lang={lang}
             label={/^de/i.test(lang) ? 'Ansicht wählen' : 'Choose view'}
@@ -5491,8 +5492,9 @@ export function BoardCanvas({
             {React.isValidElement(panelNav) ? React.cloneElement(panelNav, {
               menu: true, onPick: () => setToolbarMoreOpen(false),
             }) : panelNav}
-            {React.isValidElement(viewNav) && React.Children.map(viewNav.props.children, item => (
-              <button type="button" className="circuit-menu-row" role="menuitemradio"
+            {React.isValidElement(viewNav) && React.Children.toArray(viewNav.props.children)
+              .filter(item => React.isValidElement(item) && !item.props.hidden).map(item => (
+              <button key={item.key ?? item.props['aria-label']} type="button" className="circuit-menu-row" role="menuitemradio"
                 aria-checked={item.props['aria-checked']} title={item.props.title}
                 onClick={event => {item.props.onClick(event); setToolbarMoreOpen(false);}}>
                 <span aria-hidden="true" style={{width: 18, textAlign: 'center'}}>{item.props.children}</span>

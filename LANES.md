@@ -1,3 +1,33 @@
+## Qualify view navigation with Plate enabled and disabled — DONE CANDIDATE, 2026-12-14
+
+Owner: Codex. Branch: `integrate/keypad-ribbon-carrier` (PR #235).
+Base: `7ade52aaeedf9ac381339d7e50e38751ddec7469`.
+Scope: repair the existing view-toggle browser verifier to honor the
+`bw-plate-view` feature flag, and prove available views remain reachable
+with Plate both disabled and enabled across its three viewport sizes.
+The pristine 7ade52a browser reproduction also exposed the overflow menu
+copying hidden view children into clickable commands; source review found
+the same projection in the compact menu. Own
+the two BoardCanvas view-menu projections so they preserve the existing
+hidden property; do not change the Plate feature flag or view runtime.
+The original browser run 49235361008 passed all 84 interaction scenarios
+and the part-face census, then demanded clickability from the hidden Plate
+control. Keep the failed receipt and reproduce the baseline. This is an
+integration-only verifier and menu projection repair; keep the narrow keypad supplier
+`e14d901fe8058b01e33a25c832c673b2516abcbc`, keypad runtime, workflows, and
+COM1 work unchanged.
+
+Claims #236 and #237 were merged before these changes. Chromium reproduced
+the original verifier's 21 passing and two failing checks on pristine
+`7ade52aaeedf9ac381339d7e50e38751ddec7469`, with its exact standalone
+Board `083b98fc1085773b1c8ae6793ff0d3d4a35d35e8` source. The repaired
+verifier passes all 64 checks: both flag states in phone portrait, phone
+landscape and desktop, actual Board and Plate navigation, and disabling
+Plate while its surface is open. The same new verifier rejects pristine
+master with 62 passes and two failures for the leaked overflow command.
+The original failed hosted receipt remains
+[browser run 49235361008](https://github.com/CrispStrobe/bw-circuit-ui/actions/runs/49235361008).
+
 ## Seat membrane keypads through an explicit ribbon header adapter — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/keypad-ribbon-carrier`. Isolated checkout.
@@ -11,8 +41,12 @@ ribbon pitch. No bw-parts or Board changes, dependency pin updates, COM1
 paths, or workflow policy changes. Brickwright owns downstream fixture and
 pin adoption in its native-app final-gates lane (#2782).
 
-The consumer supplier commit is `f99d69f009e0bd23449d20f753e7e19ef97e1627`,
-with the single parent `985238f943ff79dae0ad227b0faa8f7746f74925`.
+The consumer supplier commit is `e14d901fe8058b01e33a25c832c673b2516abcbc`.
+Its feature parent `f99d69f009e0bd23449d20f753e7e19ef97e1627` has the
+single parent `985238f943ff79dae0ad227b0faa8f7746f74925`; the follow-up
+repairs the diode test's arbitrary source window using function boundaries.
+That follow-up changes no runtime source; all 25 diode, keypad and test
+registration checks pass without skips on the final narrow supplier.
 `integrate/keypad-ribbon-carrier` merges that narrow backport into current
 master while preserving the standalone Board pin and all intervening work.
 No generated sidecar or dependency specification changed in the backport.
@@ -28,8 +62,12 @@ renamed pins, a gap or gutter-crossing header, another key and released input.
 The old backport base's unrelated missing ST7735R German labels reproduce on
 the pristine base; current master already carries that translation repair.
 Hosted integration qualification is recorded on the implementation PR.
+After preserving master's qualified COM1 merge, the final integration
+passes 146 focused and adjacent checks plus 16 wired-386/COM1 checks,
+without skips, with exact standalone Board `083b98fc` source. The real
+keypad Chromium journey also passes on that combined integration.
 
-## Qualify Circuit Editor COM1 with the exact Board package — CLAIMED, 2026-12-14
+## Qualify Circuit Editor COM1 with the exact Board package — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
 Scope: update the standalone editor's development Board pin, npm lock
@@ -37,13 +75,24 @@ and runtime provenance to the COM1 candidate `083b98fc`. Qualify the
 actual saved-circuit COM1 round trip in the existing source-precision
 job. Keep Brickwright's app pins and all workflow policies independent.
 
-## Atomic COM1 terminal input — CLAIMED, 2026-12-14
+Verification: npm installed the exact git package and regenerated the lock.
+The installed runtime digest matched the independent source checkout.
+All 21 focused tests passed, including a real Circuit reload, UTF-8
+echo, Stop, a severed COM1 wire, and the original POST lesson. Vite built
+the standalone page. A browser-free DOM probe opened the built COM1
+route, pressed Run, echoed Z and ignored X after Stop. Hosted
+[test and source-precision checks](https://github.com/CrispStrobe/bw-circuit-ui/actions/runs/49222754593) passed on the exact candidate.
+
+## Atomic COM1 terminal input — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
 Scope: let the Controller queue an entire UTF-8 line atomically across
 the existing COM1 scheduler and hook. Keep the byte API and queue limit.
 
-## Wired 386DX COM1 in the Circuit Editor — CLAIMED, 2026-12-14
+Verification: six editor tests passed, including atomic overflow refusal
+and a successful byte submission into the remaining queue space.
+
+## Wired 386DX COM1 in the Circuit Editor — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor`. Isolated checkout.
 Base: `3d6bbe45b992da3e229206edaa9cac6f5cb5fd4a`.
@@ -52,6 +101,14 @@ standalone lesson route and serial widget subscription cleanup. Add a COM1
 document profile and host terminal bridge plus focused tests. Reuse the
 Board factory and optional echo ROM factory supplied by the host. Keep
 the installed Board pin, Brickwright app, and existing POST lesson fixed.
+
+Verification: five editor contract tests passed. A headless probe used
+the exact Board candidate `083b98fc` and the editor scheduler with a
+serialized PGA/COM1 document. It echoed 0x41, NUL, and 0xFF; a cut UART
+data wire faulted, and silent detachment dropped queued input. The stock
+lesson still halted at 135 phases with POST 0x5A. Edited JSX parsed.
+Full standalone browser qualification and the Brickwright host wiring
+await supplier adoption.
 
 ## Repair Circuit Editor qualification for the wired 386DX — DONE CANDIDATE, 2026-12-14
 
