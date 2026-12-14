@@ -1,3 +1,13 @@
+## Wired 386DX COM1 in the Circuit Editor — CLAIMED, 2026-12-14
+
+Owner: Codex. Branch: `feat/i80386dx-com1-editor`. Isolated checkout.
+Base: `3d6bbe45b992da3e229206edaa9cac6f5cb5fd4a`.
+Scope: the wired 386DX document and scheduler, CircuitDesigner integration,
+standalone lesson route and serial widget subscription cleanup. Add a COM1
+document profile and host terminal bridge plus focused tests. Reuse the
+Board factory and optional echo ROM factory supplied by the host. Keep
+the installed Board pin, Brickwright app, and existing POST lesson fixed.
+
 ## Repair Circuit Editor qualification for the wired 386DX — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Worktree: isolated sparse checkout. Base: `b466716b2ac9a4d13ae500acf1fece15a79f8985`.
