@@ -26,7 +26,7 @@ export function SerialConsole({ onSerialFn, sendSerialFn, newline = 0x0d, lang =
   // Subscribe to TX output
   useEffect(() => {
     if (typeof onSerialFn !== 'function') return;
-    onSerialFn((byte) => {
+    const unsubscribe = onSerialFn((byte) => {
       setLines(prev => {
         const next = [...prev];
         const ch = byte & 0x7f;
@@ -50,6 +50,7 @@ export function SerialConsole({ onSerialFn, sendSerialFn, newline = 0x0d, lang =
         return next;
       });
     });
+    if (typeof unsubscribe === 'function') return unsubscribe;
   }, [onSerialFn]);
 
   // Auto-scroll to bottom

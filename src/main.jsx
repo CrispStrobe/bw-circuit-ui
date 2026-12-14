@@ -16,6 +16,7 @@
  *                      examples to this harness displaced that panel, and the
  *                      tests had no way back to it.
  *   ?lesson=386dx    — editable Intel386 DX memory and POST lesson
+ *   ?lesson=386dx-com1 — wired COM1 echo lesson when supplied by bw-board
  *   ?lang=de         — the German designer
  *   (default)        — standalone demo mode
  */
@@ -31,8 +32,8 @@ import { registerAllDevices } from 'bw-board/register-all.js';
 import { getDevice } from 'bw-board/devices.js';
 import { runDcSweep, runAcSweep, logSpace } from 'bw-board/sweep.js';
 import { extractCp1Machine } from 'bw-board/cp1-extract.js';
-import { createI80386DXMemoryBoard } from 'bw-board/experimental/i80386dx-memory-board.js';
-import { createI80386DXLesson } from './model/i80386dx-wired-lesson.js';
+import * as wired386DXBoard from 'bw-board/experimental/i80386dx-memory-board.js';
+import { createI80386DXLesson, WIRED_386DX_COM1 } from './model/i80386dx-wired-lesson.js';
 
 // The dev app must register devices like production (lite) does, or every
 // registered kind (keypad_4x4, at24c02, …) rejects the netlist and the
@@ -61,7 +62,10 @@ import { CircuitDesigner } from './components/CircuitDesigner.jsx';
 
 const params = new URLSearchParams(window.location.search);
 const debugMode = params.get('debug');
-const load386DX = params.get('lesson') === '386dx';
+const loadCOM1 = params.get('lesson') === '386dx-com1';
+const load386DX = loadCOM1 || params.get('lesson') === '386dx';
+const {createI80386DXMemoryBoard} = wired386DXBoard;
+const createEchoROM = Reflect.get(wired386DXBoard, 'createI80386DXCOM1EchoROM');
 
 function getDebugProps() {
   switch (debugMode) {
@@ -96,8 +100,13 @@ function App() {
   // files here so they travel the REAL circuitData load path (legacy/rich
   // detection and all), not a bespoke side door.
   const [circuitData, setCircuitData] = React.useState(() =>
-    load386DX ? createI80386DXLesson(createI80386DXMemoryBoard) : null);
+    loadCOM1 && typeof createEchoROM !== 'function' ? null :
+      load386DX ? createI80386DXLesson(createI80386DXMemoryBoard,
+        loadCOM1 ? {profile: WIRED_386DX_COM1} : undefined) : null);
   React.useEffect(() => { window.__setCircuitData = setCircuitData; }, []);
+  if (loadCOM1 && typeof createEchoROM !== 'function') {
+    return <p role="alert">This build does not include the wired 386DX COM1 board.</p>;
+  }
   return (
     <div style={{ height: '100%', overflow: 'clip',
       background: '#1a1a2e',
@@ -110,6 +119,7 @@ function App() {
         onBoardReady={(b) => { window.__board = b; }}
         onCircuitReady={(c) => { window.__circuit = c; }}
         createWired386DXBoard={createI80386DXMemoryBoard}
+        createWired386DXEchoROM={createEchoROM}
         project={load386DX || params.has('nopins') ? { pins: [] } : {
           device: new URLSearchParams(location.search).get('device') || 'STC12C5A60S2',
           clock: 11059200,

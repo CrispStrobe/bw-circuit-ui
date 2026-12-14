@@ -1,4 +1,4 @@
-## Wired 386DX COM1 in the Circuit Editor — CLAIMED, 2026-12-14
+## Wired 386DX COM1 in the Circuit Editor — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor`. Isolated checkout.
 Base: `3d6bbe45b992da3e229206edaa9cac6f5cb5fd4a`.
@@ -7,6 +7,14 @@ standalone lesson route and serial widget subscription cleanup. Add a COM1
 document profile and host terminal bridge plus focused tests. Reuse the
 Board factory and optional echo ROM factory supplied by the host. Keep
 the installed Board pin, Brickwright app, and existing POST lesson fixed.
+
+Verification: five editor contract tests passed. A headless probe used
+the exact Board candidate `083b98fc` and the editor scheduler with a
+serialized PGA/COM1 document. It echoed 0x41, NUL, and 0xFF; a cut UART
+data wire faulted, and silent detachment dropped queued input. The stock
+lesson still halted at 135 phases with POST 0x5A. Edited JSX parsed.
+Full standalone browser qualification and the Brickwright host wiring
+await supplier adoption.
 
 ## Repair Circuit Editor qualification for the wired 386DX — DONE CANDIDATE, 2026-12-14
 

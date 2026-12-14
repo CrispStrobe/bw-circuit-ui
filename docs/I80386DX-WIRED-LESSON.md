@@ -46,3 +46,24 @@ The standalone Circuit Editor opens this circuit at `/?lesson=386dx`.
 Start the editor with `npm run dev` and add the query to the URL printed by
 Vite. Use Run beside the canvas to see POST `0x5A`. You can also open a saved
 lesson through the standalone editor's file picker.
+
+## COM1 echo lesson
+
+The Circuit Editor uses the saved `com1-echo-v1` profile to select the
+optional UART and the host's echo ROM. The COM1 block has editable bus
+wires. The runner uses that exact document on Run and discards scheduled
+work and queued input on Stop or when the circuit changes.
+
+With a Board engine that supplies the COM1 echo ROM, open
+`/?lesson=386dx-com1` in the standalone editor, press Run and type in the
+COM1 terminal. The ROM polls the UART and echoes the received bytes. The
+runner advances only when input is queued. `/?lesson=386dx` still loads
+the SRAM and POST lesson.
+
+Embedded hosts pass `createWired386DXEchoROM` with their board factory.
+`onWired386DXTerminal` supplies `onSerial(listener)` and
+`sendSerial(byte)` for the host's Controller. The subscription returns
+an unsubscribe function, and the callback receives `null` when the
+terminal is detached. Send returns false when the run is stopped or
+the input queue is full. The embedded editor leaves display placement
+to the host.

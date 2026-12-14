@@ -24,6 +24,8 @@
  *     differently from a genuinely frozen simulation.
  *
  *   createWired386DXBoard?: (options) => Board
+ *   createWired386DXEchoROM?: () => Uint8Array
+ *   onWired386DXTerminal?: (serial | null) => void
  *     Factory from bw-board for the wired 386DX memory lesson.
  *
  *   circuitData?: { vcc, parts, wires }
@@ -43,7 +45,7 @@
  */
 
 import {useWired386DXLesson} from '../hooks/useWired386DXLesson.js';
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { BoardCanvas, FileMenu } from './BoardCanvas.jsx';
 import { PartPalette } from './PartPalette.jsx';
@@ -147,7 +149,7 @@ function Wired386DXStatus({receipt, onRun, lang}) {
   );
 }
 
-export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, createWired386DXBoard, benchTemperature, onBenchTemperatureChange }) {
+export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, kim1Instruments = true, microtronicInstruments = true, project, stc, board: externalBoard, debugState, debuggerOn = false, debuggerPanel = null, benchOpen = false, simulationOnly, onDeclarationChange, onCircuitEdit, onBoardReady, onCircuitReady, onWiredBootReady, onCircuitFileLoaded, circuitData, canvasFocusToken, getPrecomputedPlate = null, runToken, stopToken, onSimulationStart, onSimulationStop, panelNav, embedded = false, examples, examplesError, curriculum, onOpenExamples, onLoadExample, onOpenMachineLibrary, onProgramChange, lang = 'en', debugDock = 'top', onDebugDockChange, onEditorMenuActions, performanceProbe = null, createWired386DXBoard, createWired386DXEchoROM, onWired386DXTerminal, benchTemperature, onBenchTemperatureChange }) {
   // Accept both `project` and `stc` props (backward compat with lite integration)
   const projectData = project || stc;
   const {
@@ -176,7 +178,13 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   // The active board: external (from host/emulator) or internal (from circuit model)
   const activeBoard = externalBoard || circuit.board;
   const [mode, setMode] = useState(externalBoard ? 'simulate' : 'build');
-  const wired386DX = useWired386DXLesson(circuit, rev, externalBoard, createWired386DXBoard);
+  const wired386DX = useWired386DXLesson(circuit, rev, externalBoard, createWired386DXBoard, createWired386DXEchoROM);
+  const wiredTerminal = wired386DX.terminal;
+  useLayoutEffect(() => {
+    if (!wiredTerminal || !onWired386DXTerminal) return;
+    onWired386DXTerminal(wiredTerminal);
+    return () => onWired386DXTerminal(null);
+  }, [wiredTerminal, onWired386DXTerminal]);
   const setWired386DXRunning = wired386DX.setRunning;
   const wired386DXRunning = wired386DX.receipt?.status === 'running';
 
@@ -1850,6 +1858,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         )}
         {wired386DX.ownsRun && (
           <Wired386DXStatus receipt={wired386DX.receipt} onRun={setWired386DXRunning} lang={lang} />
+        )}
+        {wiredTerminal && !embedded && !onWired386DXTerminal && (
+          <section aria-label="COM1" style={{padding: '0 8px 8px'}}>
+            <SerialConsole onSerialFn={wiredTerminal.onSerial} sendSerialFn={wiredTerminal.sendSerial}
+              newline={0x0a} lang={lang} />
+          </section>
         )}
         <div data-designer-main style={{ flex: '1 1 auto', width: 'auto', minHeight: 0, minWidth: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
         {(showSchematic || showBoard) && (
