@@ -1,3 +1,11 @@
+## Register wired 386DX timer tests in Circuit UI CI — CLAIMED, 2026-12-14
+
+Owner: Codex. Branch: `integrate/wired-386dx-irq-pico2`. Base: `b5b714f2`.
+Scope: add the existing IRQ editor suite to the Circuit UI source-precision
+command. The registration guard currently reports the suite as an orphan.
+Verify the registration guard and wired lesson tests without a browser. Keep
+the exact Board pin and workflow triggers fixed.
+
 ## Preserve Pico 2 language selection in the keypad supplier — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branches: `feat/keypad-pico2-supplier` and
