@@ -88,7 +88,7 @@ export function BomPanel({ parts, lang = 'en' }) {
                 {bomLabel(line, KIND_LABELS[line.kind], lang)}
                 {line.carrier && (
                   <div style={{ marginTop: 3, color: '#7f8c8d', fontSize: 9 }}>
-                    {line.carrier.inputPackage} {line.carrier.inputPitchMm} mm →{' '}
+                    {line.carrier.inputPackage}{line.carrier.inputPitchMm != null ? ` ${line.carrier.inputPitchMm} mm` : ''} →{' '}
                     {line.carrier.headerPitchMm} mm {bomUi('header', lang)} · {line.carrier.sourcing}
                     {line.assemblyKinds.map(kind => (
                       <button key={kind} data-carrier-assembly={kind}

@@ -12,6 +12,12 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const boardSrc = readFileSync(join(here, '../src/components/BoardCanvas.jsx'), 'utf8');
 const designerSrc = readFileSync(join(here, '../src/components/CircuitDesigner.jsx'), 'utf8');
+const paletteSrc = readFileSync(join(here, '../src/components/PartPalette.jsx'), 'utf8');
+
+test('the palette creates the engine membrane keypad with eight zero-based terminals', () => {
+  assert.match(paletteSrc, /kind: 'keypad_4x4', label: '4×4 Keypad', params: \{pressed: -1\}/);
+  assert.doesNotMatch(paletteSrc, /kind: 'keypad', label: '4×4 Keypad'/);
+});
 
 test('keypad has a render case in SvgParts', () => {
   const svgParts = boardSrc.indexOf('function SvgParts');

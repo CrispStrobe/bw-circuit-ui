@@ -2,7 +2,11 @@ import './_setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Circuit, resetIds } from '../src/model/circuit.js';
-import { FOOTPRINTS, computeLeadMap } from '../src/model/footprints.js';
+import { FOOTPRINTS, computeLeadMap, rotateFootprint } from '../src/model/footprints.js';
+import { autoSeatCircuit } from '../src/model/seat-circuit.js';
+import { resolveSeatedParts, holeWorldPos } from '../src/interaction/seat-geometry.js';
+import { createHitTest, partBounds } from '../src/interaction/hittest.js';
+import { keypadCarrierGeometry } from '../src/model/keypad-carrier-geometry.js';
 import {
   CARRIERS, carrierOptionsForPart, carrierFootprintForPart, breadboardFootprintForPart,
 } from '../src/model/carriers.js';
@@ -342,6 +346,7 @@ const ASSEMBLY_CASES = [
   { kind: 'lt1006', carrier: 'soic8-dip8', count: 8, first: 'offset_1', last: 'iset' },
   { kind: 'op747', carrier: 'soic14-dip14', count: 14, first: '1_neg', last: '1_out' },
   { kind: 'adp151', carrier: 'tsot5-header5', count: 5, first: 'vin', last: 'vout' },
+  { kind: 'keypad_4x4', carrier: 'keypad-ribbon-header8', count: 8, first: 'r0', last: 'c3' },
 ];
 
 test('carrier procurement metadata states only package and generic header facts', () => {
@@ -354,6 +359,7 @@ test('carrier procurement metadata states only package and generic header facts'
     'soic8-dip8': { package: 'SOIC-8', inputPitchMm: 1.27, headerPitchMm: 2.54, sourcing: 'vendor-neutral' },
     'soic14-dip14': { package: 'SOIC-14', inputPitchMm: 1.27, headerPitchMm: 2.54, sourcing: 'vendor-neutral' },
     'tsot5-header5': { package: 'TSOT-5', inputPitchMm: 0.95, headerPitchMm: 2.54, sourcing: 'vendor-neutral' },
+    'keypad-ribbon-header8': { package: 'Membrane keypad, eight individual leads', inputPitchMm: null, headerPitchMm: 2.54, sourcing: 'vendor-neutral' },
   });
 });
 
@@ -389,4 +395,159 @@ test('carrier BOM rows and CSV retain pitch, sourcing and per-device legend auth
 test('incompatible or package-neutral devices cannot produce an assembly legend', () => {
   assert.throws(() => carrierAssemblySvg({ kind: 'adp151', carrier: 'soic8-dip8' }), /compatible physical part/);
   assert.throws(() => carrierAssemblySvg({ kind: 'lt1006', carrier: 'soic8-dip8', sourcePackage: 'unspecified' }), /compatible physical part/);
+});
+
+
+const KEYPAD_TERMINALS = ['r0', 'r1', 'r2', 'r3', 'c0', 'c1', 'c2', 'c3'];
+const KEYPAD_CARRIER = 'keypad-ribbon-header8';
+
+test('a membrane keypad requires its explicit header adapter and preserves all eight identities', () => {
+  const c = new Circuit(5);
+  const bb = c.addPart('breadboard', {}, 500, 300);
+  const keypad = c.addPart('keypad_4x4', {}, 100, 100);
+  assert.deepEqual(keypad.terminals, KEYPAD_TERMINALS);
+  assert.equal(FOOTPRINTS.keypad_4x4, undefined);
+  assert.equal(breadboardFootprintForPart(keypad, FOOTPRINTS), null);
+  assert.equal(keypadCarrierGeometry(keypad), null);
+  assert.deepEqual(carrierOptionsForPart(keypad).map(option => option.id), [KEYPAD_CARRIER]);
+  const holes = Object.fromEntries(KEYPAD_TERMINALS.map((name, index) => [name, `a${10 + index}`]));
+  assert.equal(c.seatPart(keypad.id, bb.id, holes), false, 'a membrane is not a DIP or a rigid header');
+  assert.equal(c.setCarrier(keypad.id, 'soic8-dip8'), false);
+  assert.equal(c.setCarrier(keypad.id, KEYPAD_CARRIER), true);
+  const fp = breadboardFootprintForPart(keypad, FOOTPRINTS);
+  assert.equal(fp.straddlesGutter, undefined);
+  assert.deepEqual(computeLeadMap(fp, 'a10'), holes);
+  assert.equal(c.seatPart(keypad.id, bb.id, holes), true);
+  assert.equal(c.rotatePart(keypad.id), false,
+    'eight pins cannot cross the gutter on a five-hole terminal strip');
+  assert.deepEqual(keypad.seat.leadMap, holes, 'refused rotation preserves the previous seat');
+  assert.equal(c.duplicatePart(keypad.id).carrier, KEYPAD_CARRIER);
+});
+
+test('keypad header strips conduct the pressed matrix key after two save and load cycles', () => {
+  const c = new Circuit(5);
+  const bb = c.addPart('breadboard', {}, 500, 300);
+  const keypad = c.addPart('keypad_4x4', {pressed: -1}, 100, 100);
+  const vcc = c.addPart('vcc', {}, 0, 0);
+  const pulldown = c.addPart('resistor', {ohms: 1000}, 0, 0);
+  const gnd = c.addPart('gnd', {}, 0, 0);
+  c.setCarrier(keypad.id, KEYPAD_CARRIER);
+  assert.ok(c.seatPart(keypad.id, bb.id, computeLeadMap(carrierFootprintForPart(keypad), 'a10')));
+  assert.ok(c.seatPart(vcc.id, bb.id, computeLeadMap(FOOTPRINTS.vcc, 'b12'))); // r2
+  assert.ok(c.seatPart(pulldown.id, bb.id, computeLeadMap(FOOTPRINTS.resistor, 'b15'))); // c1
+  assert.ok(c.seatPart(gnd.id, bb.id, computeLeadMap(FOOTPRINTS.gnd, 'c19')));
+  const read = circuit => {
+    const net = circuit.resolvedNets.find(n => n.terminals.some(t =>
+      (t.partId || t.part) === pulldown.id && t.terminal === 'a'));
+    return circuit.board.nodeVoltage(net.id);
+  };
+  c.board.advanceTo(1_000_000n);
+  assert.ok(read(c) < 1e-6, 'unpressed c1 is held low by its own strip');
+  c.setPartParam(keypad.id, 'pressed', 9); // r2 -> c1
+  c.board.advanceTo(2_000_000n);
+  assert.ok(read(c) > 4.99, 'key 9 joins the powered row to the sensed column');
+  c.setPartParam(keypad.id, 'pressed', 8); // r2 -> c0
+  c.board.advanceTo(3_000_000n);
+  assert.ok(read(c) < 1e-6, 'a neighbouring key does not short adjacent header columns');
+  c.setPartParam(keypad.id, 'pressed', 9);
+  let restored = c;
+  for (let pass = 0; pass < 2; pass++) {
+    restored = Circuit.fromJSON(JSON.parse(JSON.stringify(restored.toJSON())));
+    const loaded = restored.parts.find(part => part.id === keypad.id);
+    assert.deepEqual(loaded.terminals, KEYPAD_TERMINALS);
+    assert.equal(loaded.carrier, KEYPAD_CARRIER);
+    assert.equal(loaded.seat.leadMap.c1, 'a15');
+    restored.board.advanceTo(1_000_000n);
+    assert.ok(read(restored) > 4.99, `save/load ${pass + 1} retains the actual matrix path`);
+  }
+  restored.setPartParam(keypad.id, 'pressed', -1);
+  restored.board.advanceTo(2_000_000n);
+  assert.ok(read(restored) < 1e-6, 'release opens the matrix connection');
+  restored.setPartParam(keypad.id, 'pressed', 9);
+  restored.setCarrier(keypad.id, null);
+  restored.board.advanceTo(3_000_000n);
+  assert.equal(restored.parts.find(part => part.id === keypad.id).seat, undefined);
+  assert.equal(restored.breadboards.get(bb.id).occupantOf('a15'), undefined);
+  assert.ok(read(restored) < 1e-6, 'removing the adapter disconnects all eight header pins');
+});
+
+test('auto-seat uses explicit carriers without silently mounting a bare membrane', () => {
+  const keypad = {id: 'keys', kind: 'keypad_4x4', params: {pressed: 9}, terminals: KEYPAD_TERMINALS, x: 500, y: 120};
+  const uno = {id: 'uno', kind: 'arduino_uno', params: {}, terminals: KEYPAD_TERMINALS.map((_, i) => `d${i + 2}`), x: 100, y: 100};
+  const wires = KEYPAD_TERMINALS.map((name, index) => ({id: `w${index}`,
+    from: {part: 'uno', terminal: `d${index + 2}`}, to: {part: 'keys', terminal: name}}));
+  const bare = {vcc: 5, parts: [uno, keypad], wires};
+  assert.equal(autoSeatCircuit(bare).skip, 'nothing-seatable');
+  const result = autoSeatCircuit({...bare, parts: [uno, {...keypad, carrier: KEYPAD_CARRIER}]});
+  assert.equal(result.seated, 1);
+  assert.equal(result.boards, 1);
+  assert.deepEqual(result.circuit.wires, wires, 'all row/column GPIO wires remain explicit');
+  assert.equal(keypad.carrier, undefined, 'auto-seat does not mutate the authored input');
+  const reopened = Circuit.fromJSON(result.circuit);
+  assert.deepEqual(reopened.parts.find(part => part.id === 'keys').terminals, KEYPAD_TERMINALS);
+  assert.equal(Object.keys(reopened.parts.find(part => part.id === 'keys').seat.leadMap).length, 8);
+  const rendered = resolveSeatedParts(reopened.parts);
+  const membrane = partBounds(rendered.find(part => part.id === 'keys'));
+  const controller = partBounds(rendered.find(part => part.id === 'uno'));
+  assert.ok(controller.maxY <= membrane.minY - 39,
+    'the controller clears the membrane body as well as the breadboard substrate');
+});
+
+test('keypad drawing, header pins and picking share the real seated geometry', () => {
+  const c = new Circuit(5);
+  const bb = c.addPart('breadboard', {}, 500, 300);
+  const keypad = c.addPart('keypad_4x4', {}, 100, 100);
+  c.setCarrier(keypad.id, KEYPAD_CARRIER);
+  for (const turns of [0, 2]) {
+    const leadMap = computeLeadMap(rotateFootprint(carrierFootprintForPart(keypad), turns), 'a30');
+    assert.ok(c.seatPart(keypad.id, bb.id, leadMap));
+    const parts = resolveSeatedParts(c.parts);
+    const rendered = parts.find(part => part.id === keypad.id);
+    const geometry = keypadCarrierGeometry(rendered);
+    for (const terminal of KEYPAD_TERMINALS) {
+      assert.deepEqual(geometry.terminals[terminal], holeWorldPos(bb, leadMap[terminal]));
+    }
+    const body = {x: geometry.x + geometry.c * geometry.membrane.y,
+      y: geometry.y + geometry.d * geometry.membrane.y};
+    assert.ok(Math.abs(body.y - geometry.y) > 80, 'membrane remains visibly separate from its header');
+    const hit = createHitTest(() => parts, () => [], () => []);
+    assert.equal(hit.partAt(body.x, body.y), keypad.id, 'the visible membrane is a drag target');
+    const bounds = partBounds(rendered);
+    assert.ok(body.x > bounds.minX && body.x < bounds.maxX && body.y > bounds.minY && body.y < bounds.maxY);
+  }
+  c.unseatPart(keypad.id);
+  keypad.rotation = 90;
+  keypad.flipped = true;
+  const free = keypadCarrierGeometry(keypad);
+  assert.ok(Math.abs(free.terminals.r0.x - free.terminals.c3.x) < 1e-9);
+  assert.equal(Math.round(free.terminals.r0.y - free.terminals.c3.y), 98,
+    'free rotated/mirrored header retains pin order and seven pitches of span');
+});
+
+test('saved keypad seats refuse missing, renamed and non-header lead maps', () => {
+  const c = new Circuit(5);
+  const bb = c.addPart('breadboard', {}, 500, 300);
+  const keypad = c.addPart('keypad_4x4', {}, 100, 100);
+  c.setCarrier(keypad.id, KEYPAD_CARRIER);
+  const valid = computeLeadMap(carrierFootprintForPart(keypad), 'a10');
+  c.seatPart(keypad.id, bb.id, valid);
+  const missing = {...valid}; delete missing.c3;
+  const renamed = {...missing, c4: valid.c3};
+  const crossed = {...valid, c3: 'f17'};
+  const gapped = {...valid, c3: 'a18'};
+  for (const leadMap of [missing, renamed, crossed, gapped]) {
+    assert.equal(c.canSeat(bb.id, keypad.id, leadMap), false);
+    const json = c.toJSON();
+    json.parts.find(part => part.id === keypad.id).seat.leadMap = leadMap;
+    const loaded = Circuit.fromJSON(json);
+    assert.equal(loaded.parts.find(part => part.id === keypad.id).seat, undefined);
+  }
+  const svg = carrierAssemblySvg(keypad);
+  assert.match(svg, /data-membrane-keypad="true"/);
+  assert.equal([...svg.matchAll(/data-ribbon-lead="/g)].length, 8);
+  assert.match(svg, /connect each named ribbon lead individually/);
+  assert.doesNotMatch(svg, /null mm|undefined mm/);
+  const row = generateBom([keypad]).find(line => line.kind === KEYPAD_CARRIER);
+  assert.equal(row.carrier.inputPitchMm, null);
+  assert.match(bomToCsv([row]), /"Membrane keypad, eight individual leads","","2\.54"/);
 });

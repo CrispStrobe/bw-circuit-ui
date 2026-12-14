@@ -18,12 +18,14 @@
  * "auto-seat" setting for circuits that bring no breadboard.
  */
 import { FOOTPRINTS, computeLeadMap, straddleRefRow } from './footprints.js';
-import { holeWorldPos } from '../interaction/seat-geometry.js';
+import { holeWorldPos, resolveSeatedParts } from '../interaction/seat-geometry.js';
 import { BreadboardModel } from './breadboard.js';
 import { getSidecar } from './parts-registry.js';
 import { layoutFloatingParts } from './board-geometry.js';
 import { footprintOf } from '../interaction/hittest.js';
 import { wireEndpoint, withEndpointTerminal } from './wire-endpoints.js';
+import { breadboardFootprintForPart } from './carriers.js';
+import { keypadCarrierGeometry } from './keypad-carrier-geometry.js';
 
 const COLORS = ['green', 'blue', 'yellow', 'orange', 'purple'];
 
@@ -37,7 +39,7 @@ function leadWidthOf(fp) {
 // occupy different holes (motor beside diode, transistor beside resistor).
 // Reserve the larger of electrical span and the exact rendered/hit width.
 function widthOf(part) {
-    const fp = FOOTPRINTS[part.kind];
+    const fp = breadboardFootprintForPart(part, FOOTPRINTS);
     return Math.max(leadWidthOf(fp), Math.ceil(footprintOf(part).w / 14));
 }
 
@@ -140,7 +142,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     const floating = [];
     for (const part of c.parts) {
         if (part.kind === 'vcc' || part.kind === 'gnd') { floating.push(part); continue; }
-        const fp0 = FOOTPRINTS[part.kind];
+        const fp0 = breadboardFootprintForPart(part, FOOTPRINTS);
         if (!fp0) { floating.push(part); continue; }
         seatable.push(part);
     }
@@ -185,7 +187,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     // beside the LED it feeds and every generated jumper stays a short hop.
     // Widest-first had placed all resistors, then all LEDs, so each R→LED
     // jumper arced over the rest of the rank (owner, 22-series-parallel).
-    const isFlat = p => p.kind !== 'mcu' && !FOOTPRINTS[p.kind].straddlesGutter;
+    const isFlat = p => p.kind !== 'mcu' && !breadboardFootprintForPart(p, FOOTPRINTS).straddlesGutter;
     const chips = seatable.filter(p => !isFlat(p)).sort((a, b) =>
         ((b.kind === 'mcu') - (a.kind === 'mcu')) || (widthOf(b) - widthOf(a)));
     const flat = seatable.filter(isFlat);
@@ -195,7 +197,7 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     const boardByPart = new Map();    // part id → board
     let board = openBoard();
     for (const part of seatable) {
-        const fp = FOOTPRINTS[part.kind];
+        const fp = breadboardFootprintForPart(part, FOOTPRINTS);
         const w = widthOf(part);
         const straddles = !!fp.straddlesGutter;
         // Small flat parts use a tighter gap: a resistor does not overhang
@@ -464,10 +466,15 @@ function seatInOrder(data, { sidecarOf = getSidecar, reseat = false, invalidCont
     // Floating parts park in body-aware rows ABOVE the first board. This
     // uses the exact same physical board geometry as rendering and hit-test;
     // x/y are centres, not mistaken left edges.
+    // A ribbon-mounted membrane extends above its header and the substrate.
+    // Leave the same body clearance to that assembly as to the board itself.
+    const keypadTops = resolveSeatedParts([...boards.map(b => b.bb), ...c.parts])
+        .filter(p => p.seat && p.carrier === 'keypad-ribbon-header8')
+        .map(p => keypadCarrierGeometry(p)?.bounds.minY).filter(Number.isFinite);
     const floatPositions = layoutFloatingParts(
         floating,
         kind => sidecarOf(kind),
-        { boardTop: 330 - 310 / 2, left: 40, right: 1000, gap: 40 },
+        { boardTop: Math.min(330 - 310 / 2, ...keypadTops), left: 40, right: 1000, gap: 40 },
     );
     for (const part of floating) Object.assign(part, floatPositions.get(part.id));
 

@@ -87,6 +87,7 @@ const STRINGS = {
   carrier:             { en: 'Breadboard carrier', de: 'Steckbrett-Adapter' },
   carrierTitle:        { en: 'Mount on breadboard breakout', de: 'Auf eine Steckbrett-Adapterplatine setzen' },
   carrierBare:         { en: 'Bare SMD package', de: 'Nacktes SMD-Gehäuse' },
+  carrierBareKeypad:   { en: 'Membrane without adapter', de: 'Folientastatur ohne Adapter' },
   fileFormatsDialog:   { en: 'Circuit file formats', de: 'Schaltungs-Dateiformate' },
   // ── Simulation controls and the machine loader ────────────────────
   simAdvancingTick:    { en: 'Advancing one simulation tick…', de: 'Ein Simulationstakt läuft…' },
