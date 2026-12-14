@@ -1,3 +1,9 @@
+## Atomic COM1 terminal input — CLAIMED, 2026-12-14
+
+Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
+Scope: let the Controller queue an entire UTF-8 line atomically across
+the existing COM1 scheduler and hook. Keep the byte API and queue limit.
+
 ## Wired 386DX COM1 in the Circuit Editor — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor`. Isolated checkout.
