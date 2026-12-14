@@ -1,3 +1,16 @@
+## Register wired 386DX timer tests in Circuit UI CI — DONE CANDIDATE, 2026-12-14
+
+Owner: Codex. Branch: `integrate/wired-386dx-irq-pico2`. Base: `b5b714f2`.
+Scope: add the existing IRQ editor suite to the Circuit UI source-precision
+command. The registration guard currently reports the suite as an orphan.
+Verify the registration guard and wired lesson tests without a browser. Keep
+the exact Board pin and workflow triggers fixed.
+
+Before the registration, the orphan and unrun-test guards both named the IRQ
+suite. After registration, all 32 focused Node 22 checks passed, including
+the IRQ editor, registration guards and existing wired lessons. The run
+used Board `fae044dcff0ceb6ae62a9545c3e10f293f4c3638`.
+
 ## Wired 386DX timer-interrupt lesson — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/wired-386dx-irq`. Base: `f52ca57`.
