@@ -7,6 +7,7 @@
  *   node scripts/verify-examples-filters.mjs http://127.0.0.1:PORT
  */
 import {chromium} from 'playwright';
+import {verifyExamplesLanguage} from './lib/verify-examples-language.mjs';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8711';
 const fails = [];
@@ -63,6 +64,9 @@ try {
         check(r.inside && r.overflow <= 1, `${v.label}: filters fit the rail without horizontal scrolling`);
         await ctx.close();
     }
+    const languageChecks = await verifyExamplesLanguage(browser, BASE);
+    check(languageChecks.length === 16, 'all 16 device/language browser scenarios reported an outcome');
+    for (const name of languageChecks) check(true, name);
 } finally {
     await browser.close();
 }

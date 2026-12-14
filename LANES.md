@@ -1,4 +1,4 @@
-## Preserve Pico 2 language selection in the keypad supplier — CLAIMED, 2026-12-14
+## Preserve Pico 2 language selection in the keypad supplier — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branches: `feat/keypad-pico2-supplier` and
 `integrate/keypad-pico2-supplier`. Base master:
@@ -13,6 +13,23 @@ Keep both runtime changes intact, preserve the current COM1 integration,
 and do not change dependency pins or workflow policy. Brickwright owns
 consumer adoption. The separate Board reconciliation lane owns the
 combined c584734/88aa769 producer and engine qualification.
+
+Claim #238 was merged before implementation. The combined narrow supplier
+is `ac8a1d98774287d2abf284420059e7f02f4a38cf`, with parents e14d901 and
+6235525. Its ExamplesBrowser blob is exactly the original Pico 2 change;
+its keypad runtime, package specification, lockfile and sidecars are
+unchanged. The remaining delta adds browser qualification through the
+existing examples-filter gate, without changing CI policy.
+
+All 11 source and registration checks pass without skips. The real
+ExamplesBrowser passes 16 device/language scenarios in English desktop
+and German phone layouts, plus the existing layout checks and roll-call
+(23 checks total). They cover Pico 2 assembly, Pico C/C++ and MicroPython,
+device-change fallback, retained valid choices, actual host callback
+options, refusal with no supported language including Enter, and legacy
+metadata. The same browser gate rejects the old component at the named
+PICO2_AVAILABLE_LANGUAGES assertion. Combined Board compatibility and
+hosted integration results are recorded on the implementation PR.
 
 ## Qualify view navigation with Plate enabled and disabled — DONE CANDIDATE, 2026-12-14
 
