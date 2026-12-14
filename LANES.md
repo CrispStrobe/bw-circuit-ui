@@ -1,3 +1,19 @@
+## Preserve Pico 2 language selection in the keypad supplier — CLAIMED, 2026-12-14
+
+Owner: Codex. Branches: `feat/keypad-pico2-supplier` and
+`integrate/keypad-pico2-supplier`. Base master:
+`76ccb8d8b0060a3e50af38dfb45061fbbf1811db`.
+Coordination: the existing `feat/pico2-circuit-language-picker` branch is
+at `6235525a380f90712abc911d732521da6e5af3c7`; no associated or open PR
+exists and no conflicting active lane was found. Preserve that branch.
+Scope: merge its exact ExamplesBrowser change with narrow keypad supplier
+`e14d901fe8058b01e33a25c832c673b2516abcbc`, add real browser qualification
+for device-specific languages, and land that combined ancestor into master.
+Keep both runtime changes intact, preserve the current COM1 integration,
+and do not change dependency pins or workflow policy. Brickwright owns
+consumer adoption. The separate Board reconciliation lane owns the
+combined c584734/88aa769 producer and engine qualification.
+
 ## Qualify view navigation with Plate enabled and disabled — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `integrate/keypad-ribbon-carrier` (PR #235).
