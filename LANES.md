@@ -11,7 +11,7 @@ ribbon pitch. No bw-parts or Board changes, dependency pin updates, COM1
 paths, or workflow policy changes. Brickwright owns downstream fixture and
 pin adoption in its native-app final-gates lane (#2782).
 
-## Qualify Circuit Editor COM1 with the exact Board package — CLAIMED, 2026-12-14
+## Qualify Circuit Editor COM1 with the exact Board package — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
 Scope: update the standalone editor's development Board pin, npm lock
@@ -19,13 +19,24 @@ and runtime provenance to the COM1 candidate `083b98fc`. Qualify the
 actual saved-circuit COM1 round trip in the existing source-precision
 job. Keep Brickwright's app pins and all workflow policies independent.
 
-## Atomic COM1 terminal input — CLAIMED, 2026-12-14
+Verification: npm installed the exact git package and regenerated the lock.
+The installed runtime digest matched the independent source checkout.
+All 21 focused tests passed, including a real Circuit reload, UTF-8
+echo, Stop, a severed COM1 wire, and the original POST lesson. Vite built
+the standalone page. A browser-free DOM probe opened the built COM1
+route, pressed Run, echoed Z and ignored X after Stop. Hosted
+[test and source-precision checks](https://github.com/CrispStrobe/bw-circuit-ui/actions/runs/49222754593) passed on the exact candidate.
+
+## Atomic COM1 terminal input — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor` (PR #233).
 Scope: let the Controller queue an entire UTF-8 line atomically across
 the existing COM1 scheduler and hook. Keep the byte API and queue limit.
 
-## Wired 386DX COM1 in the Circuit Editor — CLAIMED, 2026-12-14
+Verification: six editor tests passed, including atomic overflow refusal
+and a successful byte submission into the remaining queue space.
+
+## Wired 386DX COM1 in the Circuit Editor — DONE CANDIDATE, 2026-12-14
 
 Owner: Codex. Branch: `feat/i80386dx-com1-editor`. Isolated checkout.
 Base: `3d6bbe45b992da3e229206edaa9cac6f5cb5fd4a`.
@@ -34,6 +45,14 @@ standalone lesson route and serial widget subscription cleanup. Add a COM1
 document profile and host terminal bridge plus focused tests. Reuse the
 Board factory and optional echo ROM factory supplied by the host. Keep
 the installed Board pin, Brickwright app, and existing POST lesson fixed.
+
+Verification: five editor contract tests passed. A headless probe used
+the exact Board candidate `083b98fc` and the editor scheduler with a
+serialized PGA/COM1 document. It echoed 0x41, NUL, and 0xFF; a cut UART
+data wire faulted, and silent detachment dropped queued input. The stock
+lesson still halted at 135 phases with POST 0x5A. Edited JSX parsed.
+Full standalone browser qualification and the Brickwright host wiring
+await supplier adoption.
 
 ## Repair Circuit Editor qualification for the wired 386DX — DONE CANDIDATE, 2026-12-14
 

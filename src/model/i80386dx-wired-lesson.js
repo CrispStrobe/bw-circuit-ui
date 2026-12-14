@@ -2,7 +2,18 @@ import {isBoardEndpoint, wireEndpoint} from './wire-endpoints.js';
 
 export const WIRED_386DX_FIXTURE = 'i80386dx_fixture';
 
-const VERSION = 'memory-v1';
+const MEMORY_PROFILE = 'memory-v1';
+export const WIRED_386DX_COM1 = 'com1-echo-v1';
+
+export function wired386DXProfile(parts) {
+  return parts.find(part => part?.kind === 'i80386dx_pga')?.params?.wired386dx ?? MEMORY_PROFILE;
+}
+
+function boardOptions(profile) {
+  if (profile === WIRED_386DX_COM1) return {com1: true};
+  if (profile === MEMORY_PROFILE) return {};
+  throw new Error(`Unknown 386DX lesson profile "${profile}"`);
+}
 
 export function isI80386DXLesson(parts) {
   return parts.some(part => part.kind === WIRED_386DX_FIXTURE ||
@@ -12,6 +23,7 @@ const FIXTURES = {
   decode: {label: 'Address decoder', x: 760, y: 430},
   control: {label: 'Bus control', x: 540, y: 120},
   post: {label: 'POST latch', x: 220, y: 730},
+  com1: {label: 'COM1 UART', x: 1640, y: 250},
   inputs: {label: 'Power, clock and reset', x: 170, y: 120},
 };
 
@@ -33,10 +45,10 @@ export function wired386FixtureSidecar(part) {
   };
 }
 
-function lessonPart({id, terminals}) {
+function lessonPart({id, terminals}, profile) {
   const fields = {id, terminals: [...terminals], rotation: 0};
   if (id === 'cpu') {
-    return {...fields, kind: 'i80386dx_pga', params: {wired386dx: VERSION}, x: 310, y: 410};
+    return {...fields, kind: 'i80386dx_pga', params: {wired386dx: profile}, x: 310, y: 410};
   }
   if (Object.hasOwn(FIXTURES, id)) {
     const {label, x, y} = FIXTURES[id];
@@ -50,13 +62,16 @@ function lessonPart({id, terminals}) {
   throw new Error(`Unknown 386DX lesson part "${id}"`);
 }
 
-export function createI80386DXLesson(createBoard) {
-  const runner = createBoard({enabled: true, cpuPackage: 'pga132'});
+export function createI80386DXLesson(createBoard, {profile = MEMORY_PROFILE} = {}) {
+  const runner = createBoard({enabled: true, cpuPackage: 'pga132', ...boardOptions(profile)});
   if (typeof runner.describeTopology !== 'function') throw new Error('The board lacks the 386DX topology interface');
   const {parts, wires} = runner.describeTopology();
+  if (profile === WIRED_386DX_COM1 && !parts.some(part => part.id === 'com1')) {
+    throw new Error('The board lacks the 386DX COM1 topology');
+  }
   return {
     vcc: 5,
-    parts: parts.map(lessonPart),
+    parts: parts.map(part => lessonPart(part, profile)),
     wires: wires.map(({from, fromTerminal, to, toTerminal}, i) => ({
       id: `w${i + 1}`, from: {part: from, terminal: fromTerminal}, to: {part: to, terminal: toTerminal}
     }))
@@ -76,9 +91,9 @@ function matchingParams(actual, expected) {
       (Array.isArray(value) ? sameTerminals(actual[key], value) : actual[key] === value));
 }
 
-function authoredWires(document, manifest) {
+function authoredWires(document, manifest, profile) {
   if (!Array.isArray(manifest)) throw new Error('The board lacks the 386DX terminal manifest');
-  const expected = new Map(manifest.map(part => [part.id, lessonPart(part)]));
+  const expected = new Map(manifest.map(part => [part.id, lessonPart(part, profile)]));
   const parts = new Map();
   for (const part of document.parts) {
     const layout = expected.get(part?.id);
@@ -105,21 +120,29 @@ function authoredWires(document, manifest) {
   });
 }
 
-/** Open the fixed memory lesson using the complete wire set in an editor document. */
-export function createI80386DXLessonRunner(document, createBoard, {netBackend = 'reference'} = {}) {
+/** Open a wired 386DX lesson with the whole wire set from the editor document. */
+export function createI80386DXLessonRunner(document, createBoard, {netBackend = 'reference', createEchoROM} = {}) {
   if (document?.vcc !== 5 || !Array.isArray(document.parts) || !Array.isArray(document.wires) ||
       (document.holeWires !== undefined && (!Array.isArray(document.holeWires) || document.holeWires.length))) {
-    throw new Error('Expected the direct-wired 5 V 386DX memory lesson');
+    throw new Error('Expected a direct-wired 5 V 386DX lesson');
+  }
+  const profile = wired386DXProfile(document.parts);
+  const options = boardOptions(profile);
+  if (profile === WIRED_386DX_COM1) {
+    if (typeof createEchoROM !== 'function') throw new Error('The 386DX COM1 ROM is unavailable in this build.');
+    options.rom = createEchoROM();
   }
   let accepted = false;
   const runner = createBoard({
-    enabled: true, cpuPackage: 'pga132', netBackend,
+    enabled: true, cpuPackage: 'pga132', netBackend, ...options,
     editWires(_stock, manifest) {
-      const wires = authoredWires(document, manifest);
+      const wires = authoredWires(document, manifest, profile);
       accepted = true;
       return wires;
     }
   });
   if (!accepted) throw new Error('The board lacks the 386DX authored wiring interface');
+  if (profile === WIRED_386DX_COM1 && (typeof runner.serialIn !== 'function' ||
+      typeof runner.drainSerial !== 'function')) throw new Error('The board lacks the 386DX COM1 serial interface');
   return runner;
 }
