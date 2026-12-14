@@ -4,6 +4,7 @@ export const WIRED_386DX_FIXTURE = 'i80386dx_fixture';
 
 const MEMORY_PROFILE = 'memory-v1';
 export const WIRED_386DX_COM1 = 'com1-echo-v1';
+export const WIRED_386DX_IRQ = 'timer-irq-v1';
 
 export function wired386DXProfile(parts) {
   return parts.find(part => part?.kind === 'i80386dx_pga')?.params?.wired386dx ?? MEMORY_PROFILE;
@@ -11,6 +12,7 @@ export function wired386DXProfile(parts) {
 
 function boardOptions(profile) {
   if (profile === WIRED_386DX_COM1) return {com1: true};
+  if (profile === WIRED_386DX_IRQ) return {pit: true, pic: true, interrupts: true};
   if (profile === MEMORY_PROFILE) return {};
   throw new Error(`Unknown 386DX lesson profile "${profile}"`);
 }
@@ -24,6 +26,11 @@ const FIXTURES = {
   control: {label: 'Bus control', x: 540, y: 120},
   post: {label: 'POST latch', x: 220, y: 730},
   com1: {label: 'COM1 UART', x: 1640, y: 250},
+  pit_clock: {label: 'Timer clock', x: 620, y: 845},
+  pit: {label: '8254 timer', x: 920, y: 950},
+  pit_probe: {label: 'Timer OUT0', x: 850, y: 1340},
+  pic: {label: '8259 interrupt controller', x: 1240, y: 950},
+  pic_probe: {label: 'PIC INT', x: 1170, y: 1340},
   inputs: {label: 'Power, clock and reset', x: 170, y: 120},
 };
 
@@ -68,6 +75,10 @@ export function createI80386DXLesson(createBoard, {profile = MEMORY_PROFILE} = {
   const {parts, wires} = runner.describeTopology();
   if (profile === WIRED_386DX_COM1 && !parts.some(part => part.id === 'com1')) {
     throw new Error('The board lacks the 386DX COM1 topology');
+  }
+  if (profile === WIRED_386DX_IRQ &&
+      !['pit', 'pic', 'pit_clock', 'pit_probe', 'pic_probe'].every(id => parts.some(part => part.id === id))) {
+    throw new Error('The board lacks the 386DX timer interrupt topology');
   }
   return {
     vcc: 5,
@@ -121,7 +132,7 @@ function authoredWires(document, manifest, profile) {
 }
 
 /** Open a wired 386DX lesson with the whole wire set from the editor document. */
-export function createI80386DXLessonRunner(document, createBoard, {netBackend = 'reference', createEchoROM} = {}) {
+export function createI80386DXLessonRunner(document, createBoard, {netBackend = 'reference', createEchoROM, createInterruptROM} = {}) {
   if (document?.vcc !== 5 || !Array.isArray(document.parts) || !Array.isArray(document.wires) ||
       (document.holeWires !== undefined && (!Array.isArray(document.holeWires) || document.holeWires.length))) {
     throw new Error('Expected a direct-wired 5 V 386DX lesson');
@@ -131,6 +142,9 @@ export function createI80386DXLessonRunner(document, createBoard, {netBackend = 
   if (profile === WIRED_386DX_COM1) {
     if (typeof createEchoROM !== 'function') throw new Error('The 386DX COM1 ROM is unavailable in this build.');
     options.rom = createEchoROM();
+  } else if (profile === WIRED_386DX_IRQ) {
+    if (typeof createInterruptROM !== 'function') throw new Error('The 386DX timer interrupt ROM is unavailable in this build.');
+    options.rom = createInterruptROM();
   }
   let accepted = false;
   const runner = createBoard({
