@@ -1217,8 +1217,14 @@ export class Circuit {
   /**
    * Build the boundary-B netlist from the current parts and wires,
    * then call board.setNetlist(). This is called after every mutation.
+   *
+   * By default the previous board's engine state (capacitor voltages, device
+   * timestamps, the clock) is carried onto the rebuilt board: an EDIT of the
+   * same circuit keeps running where it was. A LOAD of a different circuit
+   * must pass `{ fresh: true }` — see `_installBoard`.
+   * @param {{fresh?: boolean}} [options]
    */
-  _syncNetlist() {
+  _syncNetlist({ fresh = false } = {}) {
     // Parts for the engine (strip layout fields, exclude layout-only parts).
     // Board-level MCU kinds (arduino_nano, pi_pico, etc.) map to 'mcu' for the engine.
     // Meters are held back HERE and folded in by applyMeterLoads below, once
@@ -1350,15 +1356,42 @@ export class Circuit {
     this.loadingMeters = folded.loaded;
     this._warnDroppedTerminals(folded.dropped);
 
+    this._installBoard(folded, fresh);
+  }
+
+  /**
+   * Replace `this.board` with a new engine solving `folded`.
+   *
+   * Edit continuity: the previous board is snapshotted and restored onto the
+   * new one, so an edit of the SAME circuit (add a wire, change a value)
+   * keeps its capacitor voltages, device state and clock — surviving parts
+   * keep their state. That is the only thing the carry-over is for.
+   *
+   * `fresh` is for a LOAD (a file, an example, a fixture, a clear): the new
+   * circuit is unrelated to the old one, so nothing is carried and time
+   * starts at 0. Carrying the snapshot across a load handed one bench's clock
+   * and per-part state to another bench whose parts merely shared ids (`u1`):
+   * an LM741 follower loaded after an LM324 bench started at the old bench's
+   * time with its stale op-amp timestamp, and froze at 0.9477 V after
+   * `board.reset()` (bw-board #866; brickwright T5, 2026-12-11).
+   * @param {{parts: object[], nets: object[]}} folded
+   * @param {boolean} fresh
+   */
+  _installBoard(folded, fresh) {
     // Snapshot engine state before rebuilding (preserves cap voltages, etc.)
-    const prevSnap = this.board.snapshot ? this.board.snapshot() : null;
+    const prevSnap = !fresh && this.board.snapshot ? this.board.snapshot() : null;
 
     this.board = new this._BoardImpl(this.vcc);
+    if (fresh) this.timeNs = 0n;
     try {
       this.board.setNetlist(folded.parts, folded.nets);
       // Restore engine state if possible (surviving parts keep their state)
       if (prevSnap && this.board.restore) {
         this.board.restore(prevSnap);
+      } else if (fresh && !this.powered && this.board.setPower) {
+        // The power switch belongs to the bench, not to the circuit on it:
+        // the snapshot used to carry it, so a fresh board honours it here.
+        this.board.setPower(false);
       }
       this.netlistError = null;
     } catch (e) {
@@ -1398,8 +1431,9 @@ export class Circuit {
    * Sync the engine with externally-provided nets (e.g. from the breadboard model).
    * Uses the same parts filtering as _syncNetlist but replaces wire-derived nets.
    * @param {Array<{id: string, terminals: Array<{part: string, terminal: string}>}>} nets
+   * @param {{fresh?: boolean}} [options] - `fresh: true` for a load; see `_installBoard`.
    */
-  syncWithExternalNets(nets) {
+  syncWithExternalNets(nets, { fresh = false } = {}) {
     const engineParts = this.parts.filter(p => p.kind !== 'meter' && p.kind !== 'breadboard').map(p => ({
       id: p.id,
       kind: engineKindFor(p.kind),
@@ -1416,21 +1450,7 @@ export class Circuit {
     this.loadingMeters = folded.loaded;
     this._warnDroppedTerminals(folded.dropped);
 
-    const prevSnap = this.board.snapshot ? this.board.snapshot() : null;
-    this.board = new this._BoardImpl(this.vcc);
-    try {
-      this.board.setNetlist(folded.parts, folded.nets);
-      if (prevSnap && this.board.restore) this.board.restore(prevSnap);
-      this.netlistError = null;
-    } catch (e) {
-      // Incomplete breadboard wiring — expected during construction.
-      // Same loudness contract as _syncNetlist above.
-      this.netlistError = (e && e.message) || String(e);
-      if (this.netlistError !== this._warnedNetlistError) {
-        console.warn('[circuit] netlist rejected — the board is EMPTY until this clears:', this.netlistError);
-        this._warnedNetlistError = this.netlistError;
-      }
-    }
+    this._installBoard(folded, fresh);
   }
 
   // ── Serialization ───────────────────────────────────────────────

@@ -1252,7 +1252,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     circuit.analysisBlockers = [];
     circuit.sourceDocuments = [];
     circuit.sourceAnalysis = null;
-    circuit._syncNetlist();
+    // A cleared canvas is a new circuit: no engine state, time 0.
+    circuit._syncNetlist({ fresh: true });
     setAnnotations([]);
     setSelectedParts(new Set());
     setSelectedWire(null);
@@ -1323,10 +1324,13 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     // no wires). syncWithExternalNets feeds these directly to setNetlist,
     // which is strictly more truthful than the wire→net derivation that
     // _syncNetlist performs — the bench generator already computed the nets.
+    //
+    // `fresh`: a loaded file is a different circuit, so it starts at time 0
+    // with no engine state carried over from the bench it replaces.
     if (Array.isArray(data.nets) && data.nets.length > 0) {
-      circuit.syncWithExternalNets(data.nets);
+      circuit.syncWithExternalNets(data.nets, { fresh: true });
     } else {
-      circuit._syncNetlist();
+      circuit._syncNetlist({ fresh: true });
     }
     circuit._saveHistory();
     // Inference notes describe the starter, not an independently loaded file.
@@ -1402,7 +1406,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         circuit.sourceDocuments = [];
         circuit.sourceAnalysis = null;
         const { notes } = buildSeatedFromDeclarations(circuit, projectData);
-        circuit._syncNetlist();
+        circuit._syncNetlist({ fresh: true });
         circuit._saveHistory();
         replaceMachineResult(null);
         setSelectedParts(new Set());
