@@ -2,6 +2,7 @@ name: CARDIAC Circuits
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/cardiac-circuits.yml'
       - 'src/**'
@@ -31,6 +32,7 @@ permissions:
 
 jobs:
   cardiac:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
