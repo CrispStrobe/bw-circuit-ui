@@ -319,6 +319,8 @@ const STRINGS = {
   stimMatch:           { en: 'Match', de: 'Streichholz' },
   stimLighter:         { en: 'Lighter', de: 'Feuerzeug' },
   stimHumidity:        { en: 'Humidity', de: 'Feuchte' },
+  stimProbeWetness:    { en: 'Probe wetness', de: 'Benetzung der Sonde' },
+  stimTagPresent:      { en: 'Tag present', de: 'RFID-Tag im Lesefeld' },
   stimHumidityTitle:   { en: 'Relative humidity at the comb\'s salt film (%) — breathing on it is about 90 %', de: 'Relative Luftfeuchte am Salzfilm des Kamms (%) — Anhauchen sind etwa 90 %' },
   stimBreath:          { en: 'Breath', de: 'Hauch' },
   stimDry:             { en: 'Dry', de: 'Trocken' },

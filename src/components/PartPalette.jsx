@@ -376,6 +376,8 @@ const CATEGORIES = [
       { kind: 'pir_sensor', label: 'PIR Sensor', params: {}, color: '#27ae60', tooltip: 'Motion detector' },
       { kind: 'ultrasonic', label: 'Ultrasonic', params: {}, color: '#3498db', tooltip: 'HC-SR04 distance sensor' },
       { kind: 'soil_moisture', label: 'Soil Moisture', params: {}, color: '#8B4513' },
+      { kind: 'water_level_probe', label: 'Water Level Probe', params: { wetness: 0 }, color: '#9c302a',
+        tooltip: 'Exposed-trace water level probe with an analog output. Adjust Probe wetness in simulation.' },
       { kind: 'gas_sensor', label: 'Gas Sensor', params: {}, color: '#7f8c8d', tooltip: 'MQ series' },
       { kind: 'tilt_sensor', label: 'Tilt Sensor', params: {}, color: '#95a5a6' },
       { kind: 'dht22', label: 'DHT22', params: {}, color: '#16a085',

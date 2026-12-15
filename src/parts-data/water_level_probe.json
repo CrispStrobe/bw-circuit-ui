@@ -1,0 +1,19 @@
+{
+  "kind": "water_level_probe",
+  "w": 32,
+  "h": 72,
+  "terminals": [
+    {"name": "out", "x": 8, "y": 72, "functions": []},
+    {"name": "vcc", "x": 16, "y": 72, "functions": []},
+    {"name": "gnd", "x": 24, "y": 72, "functions": []}
+  ],
+  "variants": null,
+  "footprint": {
+    "refTerminal": "out",
+    "leads": {
+      "out": {"dRow": 0, "dCol": 0},
+      "vcc": {"dRow": 0, "dCol": 1},
+      "gnd": {"dRow": 0, "dCol": 2}
+    }
+  }
+}

@@ -35,6 +35,11 @@ test('the MFRC522 header uses the SPI select terminal for the pin marked SDA', (
   assert.deepEqual(module.terminals.map(({name}) => name), ['cs', 'sck', 'mosi', 'miso', 'irq', 'gnd', 'rst', 'vcc']);
 });
 
+test('the water-level probe header follows the S, +, − markings', () => {
+  const module = getSidecar('water_level_probe');
+  assert.deepEqual(module.terminals.map(({name}) => name), ['out', 'vcc', 'gnd']);
+});
+
 test('the STC12 DIP-40 map is datasheet-true: pin 32 IS P0.7', () => {
   const sc = getSidecar('mcu');
   assert.ok(sc, 'mcu sidecar present');

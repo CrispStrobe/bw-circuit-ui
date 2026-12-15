@@ -51,6 +51,8 @@ export function StimulusControls({ parts, board, onControlChange, onSetParam, la
   const ultrasonics = parts.filter(p => p.kind === 'ultrasonic');
   const pirs = parts.filter(p => p.kind === 'pir');
   const sounds = parts.filter(p => p.kind === 'sound_module');
+  const waterProbes = parts.filter(p => p.kind === 'water_level_probe');
+  const tagReaders = parts.filter(p => p.kind === 'mfrc522');
   // A speaker/earphone listens when it carries a sound or hears another part.
   const listeners = parts.filter(p => (p.kind === 'speaker' || p.kind === 'earphone')
     && (p.params?.soundDb !== undefined || p.params?.listen === true || typeof p.params?.hears === 'string'));
@@ -64,7 +66,7 @@ export function StimulusControls({ parts, board, onControlChange, onSetParam, la
 
   if (piezoSensors.length === 0 && ultrasonics.length === 0
     && pirs.length === 0 && sounds.length === 0 && listeners.length === 0
-    && thermocouples.length === 0 && coils.length === 0
+    && thermocouples.length === 0 && coils.length === 0 && waterProbes.length === 0 && tagReaders.length === 0
     && surrounds.length === 0 && rulers.length === 0 && gaps.length === 0 && combs.length === 0 && !hasSwitches) return null;
 
   return (
@@ -89,6 +91,20 @@ export function StimulusControls({ parts, board, onControlChange, onSetParam, la
       {sounds.map(p => (
         <SoundLevel key={p.id} partId={p.id} onSetParam={onSetParam}
           initial={p.params?.level ?? 0} lang={lang} />
+      ))}
+      {waterProbes.map(p => (
+        <ParamSlider key={p.id} partId={p.id} param="wetness" onSetParam={onSetParam}
+          initial={p.params?.wetness ?? 0} min={0} max={100} step={0.1} unit="%"
+          label={t('stimProbeWetness', lang)} />
+      ))}
+      {tagReaders.map(p => (
+        <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input type="checkbox" checked={Boolean(p.params?.tagPresent)}
+            data-stim-param={`${p.id}.tagPresent`}
+            onChange={event => onSetParam?.(p.id, 'tagPresent', event.target.checked)} />
+          {t('stimTagPresent', lang)}
+          <span style={{ color: '#475569', fontSize: 8 }}>{p.id}</span>
+        </label>
       ))}
       {listeners.map(p => (
         <React.Fragment key={p.id}>

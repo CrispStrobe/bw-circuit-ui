@@ -137,3 +137,16 @@ test('the existing stimulus panel reaches switches alone and retains sensor cont
   assert.match(mixed, /data-stim-motion="motion"/);
   assert.equal(renderStimulusControls({parts: [], onSetParam() {}}), '');
 });
+
+test('the stimulus panel identifies the water and RFID controls and uses saved initial values', () => {
+  const water = renderStimulusControls({parts: [
+    {id: 'probe', kind: 'water_level_probe', params: {wetness: 31.4}},
+  ]});
+  assert.match(water, /data-stim-param="probe.wetness"/);
+  assert.match(water, /value="31.4"/);
+  const rfid = renderStimulusControls({parts: [
+    {id: 'reader', kind: 'mfrc522', params: {tagPresent: true}},
+  ]});
+  assert.match(rfid, /data-stim-param="reader.tagPresent"/);
+  assert.match(rfid, /checked=""/);
+});

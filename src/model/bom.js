@@ -131,6 +131,8 @@ export const KIND_LABELS = {
   pir_sensor: 'PIR Motion Sensor',
   ultrasonic: 'Ultrasonic (HC-SR04)',
   soil_moisture: 'Soil Moisture Sensor',
+  water_level_probe: 'Water Level Probe',
+  mfrc522: 'MFRC522 RFID Reader',
   gas_sensor: 'Gas Sensor (MQ)',
   tilt_sensor: 'Tilt Sensor',
   dht22: 'DHT22 Temp/Humidity',

@@ -38,7 +38,7 @@ const FIRST_ART_FACES = [
   'neopixel_jewel', 'neopixel_ring', 'neopixel_strip', 'nmos_power', 'nrf24l01',
   'oscilloscope', 'photo_interrupter', 'photodiode', 'pir', 'pmos_power', 'polarized_cap', 'qmi8658c',
   'pololu_motor_ctrl', 'potato_battery', 'reed_switch', 'relay_dpdt', 'rf433_rx', 'rf433_tx',
-  'sgp30', 'soil_moisture', 'solenoid', 'sound_module', 'speaker', 'spectrum_display',
+  'sgp30', 'soil_moisture', 'solenoid', 'sound_module', 'speaker', 'spectrum_display', 'water_level_probe',
   'st7920', 'tilevga', 'tilt_switch', 'tilt_switch_v2', 'tm1637', 'tmp36', 'touch_ttp223',
   'ultrasonic', 'ultrasonic_3pin', 'um66t', 'veml7700', 'vga_prop_card', 'vibration_motor',
   'voltmeter', 'vreg', 'xpt2046', 'ze08_ch2o', 'pir_sensor', 'motor_encoder',
