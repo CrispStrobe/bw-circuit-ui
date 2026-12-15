@@ -23,15 +23,29 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Circuit, resetIds } from '../src/model/circuit.js';
+import { autosaveRecord, carriesFileNets } from '../src/model/autosave-record.js';
 
+const designerSource = readFileSync(new URL('../src/components/CircuitDesigner.jsx', import.meta.url), 'utf8');
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 const lm324 = fixture('lm324-quad-follower');
 const lm741 = fixture('lm741-voltage-follower');
 const MS = 1_000_000n;
 
-/** The designer's file load (CircuitDesigner handleLoad) on a live Circuit. */
+/**
+ * The designer's ACTUAL file load: the body of CircuitDesigner's handleLoad,
+ * run against a live Circuit (the same extraction load-precedence uses).
+ */
+const handleLoadBody = /const handleLoad = useCallback\(\(data, \{ fileAuthority = true \} = \{\}\) => \{([\s\S]*?)\n  \}, \[circuit, replaceMachineResult\]\);/.exec(designerSource)?.[1];
 function load(circuit, data) {
-  circuit.loadParsed(Circuit.fromJSON(data), { nets: data.nets });
+  assert.ok(handleLoadBody, 'found CircuitDesigner handleLoad');
+  const noop = () => {};
+  const handleLoad = new Function('Circuit', 'circuit', 'setAnnotations', 'setSelectedParts', 'setSelectedWire',
+    'setMode', 'setFitToken', 'fileLoadedRef', 'localStorage', 'console', 'autosaveRecord', 'carriesFileNets',
+    'fileNetsRef', 'replaceMachineResult',
+    'return (data, { fileAuthority = true } = {}) => {' + handleLoadBody + '};')(
+    Circuit, circuit, noop, noop, noop, noop, noop, { current: false }, { setItem: noop, removeItem: noop },
+    console, autosaveRecord, carriesFileNets, { current: false }, noop);
+  assert.equal(handleLoad(data), true, 'handleLoad accepted the fixture');
 }
 
 function outVolts(circuit, part, terminal) {
@@ -106,10 +120,11 @@ describe('loading a circuit starts it fresh', () => {
   it('every designer load path asks for a fresh board', () => {
     const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
     const designer = read('components/CircuitDesigner.jsx');
-    assert.match(designer, /circuit\.loadParsed\(parsed, \{ nets: data\.nets \}\)/, 'handleLoad');
-    // handleClear and the declaration-built bench replace the whole canvas.
-    assert.equal((designer.match(/circuit\._syncNetlist\(\{ fresh: true \}\)/g) || []).length, 2,
-      'handleClear and the declaration bench');
+    // handleLoad (both netlist paths, executed above), handleClear and the
+    // declaration-built bench replace the whole canvas.
+    assert.equal((designer.match(/circuit\._syncNetlist\(\{ fresh: true \}\)/g) || []).length, 3,
+      'handleLoad, handleClear and the declaration bench');
+    assert.match(designer, /circuit\.syncWithExternalNets\(data\.nets, \{ fresh: true \}\)/, 'handleLoad with nets');
     assert.match(read('hooks/useCircuit.js'), /circuit\._syncNetlist\(\{ fresh: true \}\)/, 'loadInferred');
   });
 });

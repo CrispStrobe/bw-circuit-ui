@@ -578,34 +578,6 @@ export class Circuit {
     return true;
   }
 
-  /**
-   * LOAD `parsed` (a Circuit from `Circuit.fromJSON`) into this circuit object,
-   * keeping its identity — the designer holds it in a ref and hosts publish
-   * its board. This is a different circuit, not an edit: the board is rebuilt
-   * fresh at time 0 with no engine state carried over (`_installBoard`).
-   *
-   * Generated per-device benches carry {parts, nets} (engine-format nets, no
-   * wires). syncWithExternalNets feeds these directly to setNetlist, which is
-   * strictly more truthful than the wire→net derivation that _syncNetlist
-   * performs — the bench generator already computed the nets.
-   * @param {Circuit} parsed
-   * @param {{nets?: Array<object>}} [options]
-   */
-  loadParsed(parsed, { nets } = {}) {
-    this.vcc = parsed.vcc;
-    this.parts = parsed.parts;
-    this.wires = parsed.wires;
-    this.breadboards = parsed.breadboards;
-    this.analysisBlockers = parsed.analysisBlockers;
-    this.sourceDocuments = parsed.sourceDocuments;
-    this.sourceAnalysis = parsed.sourceAnalysis;
-    if (Array.isArray(nets) && nets.length > 0) {
-      this.syncWithExternalNets(nets, { fresh: true });
-    } else {
-      this._syncNetlist({ fresh: true });
-    }
-  }
-
   /** Save current state to history. Called after structural mutations. */
   _saveHistory() {
     if (this._historyHold > 0) { this._historyPending = true; return; }
@@ -1407,14 +1379,19 @@ export class Circuit {
    */
   _installBoard(folded, fresh) {
     // Snapshot engine state before rebuilding (preserves cap voltages, etc.)
-    const prevSnap = this.board.snapshot ? this.board.snapshot() : null;
+    const prevSnap = !fresh && this.board.snapshot ? this.board.snapshot() : null;
 
     this.board = new this._BoardImpl(this.vcc);
+    if (fresh) this.timeNs = 0n;
     try {
       this.board.setNetlist(folded.parts, folded.nets);
       // Restore engine state if possible (surviving parts keep their state)
       if (prevSnap && this.board.restore) {
         this.board.restore(prevSnap);
+      } else if (fresh && !this.powered && this.board.setPower) {
+        // The power switch belongs to the bench, not to the circuit on it:
+        // the snapshot used to carry it, so a fresh board honours it here.
+        this.board.setPower(false);
       }
       this.netlistError = null;
     } catch (e) {

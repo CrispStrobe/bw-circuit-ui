@@ -145,18 +145,25 @@ describe('sidecar-first lookup order', () => {
 
 describe('_syncNetlist catch records the error', () => {
   test('setNetlist catch stores netlistError', () => {
-    // Find the _syncNetlist definition (the one after the jsdoc "Build the
-    // boundary-B netlist"), not a call site.
-    const defIdx = circuitSrc.indexOf('_syncNetlist() {');
-    assert.ok(defIdx > 0, '_syncNetlist definition found');
+    // The board rebuild (setNetlist and its catch) shared by _syncNetlist and
+    // syncWithExternalNets lives in _installBoard; both must route there.
+    for (const caller of ['_syncNetlist({ fresh = false } = {}) {', 'syncWithExternalNets(nets, { fresh = false } = {}) {']) {
+      const at = circuitSrc.indexOf(caller);
+      assert.ok(at > 0, `${caller} definition found`);
+      const body = circuitSrc.slice(at, at + circuitSrc.slice(at).search(/\n  \}\n/));
+      assert.ok(body.includes('this._installBoard(folded, fresh)'), `${caller} rebuilds through _installBoard`);
+    }
+    const sig = '_installBoard(folded, fresh) {';
+    const defIdx = circuitSrc.indexOf(sig);
+    assert.ok(defIdx > 0, '_installBoard definition found');
     // Slice to the NEXT method definition rather than a fixed byte count.
     // A fixed window silently stops covering the method as it grows: at
     // 6000 bytes this guard began passing over a truncated body and then
     // failed outright when netlistError slid past the cut, reporting "catch
     // does not record the error" about a catch that still did.
-    const rest = circuitSrc.slice(defIdx + '_syncNetlist() {'.length);
+    const rest = circuitSrc.slice(defIdx + sig.length);
     const nextDef = rest.search(/\n  [A-Za-z_]\w*\([^)]*\) \{/);
-    assert.ok(nextDef > 0, 'found the end of _syncNetlist');
+    assert.ok(nextDef > 0, 'found the end of _installBoard');
     const method = rest.slice(0, nextDef);
     assert.ok(method.includes('this.netlistError'), 'catch records the error');
     assert.ok(method.includes('console.warn'), 'catch warns to console');

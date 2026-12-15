@@ -1313,9 +1313,25 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     }
     // Save current state first so Ctrl+Z recovers the previous circuit
     circuit._saveHistory();
-    // A loaded file is a different circuit: it starts at time 0 with no
-    // engine state carried over from the bench it replaces (loadParsed).
-    circuit.loadParsed(parsed, { nets: data.nets });
+    circuit.vcc = parsed.vcc;
+    circuit.parts = parsed.parts;
+    circuit.wires = parsed.wires;
+    circuit.breadboards = parsed.breadboards;
+    circuit.analysisBlockers = parsed.analysisBlockers;
+    circuit.sourceDocuments = parsed.sourceDocuments;
+    circuit.sourceAnalysis = parsed.sourceAnalysis;
+    // Generated per-device benches carry {parts, nets} (engine-format nets,
+    // no wires). syncWithExternalNets feeds these directly to setNetlist,
+    // which is strictly more truthful than the wire→net derivation that
+    // _syncNetlist performs — the bench generator already computed the nets.
+    //
+    // `fresh`: a loaded file is a different circuit, so it starts at time 0
+    // with no engine state carried over from the bench it replaces.
+    if (Array.isArray(data.nets) && data.nets.length > 0) {
+      circuit.syncWithExternalNets(data.nets, { fresh: true });
+    } else {
+      circuit._syncNetlist({ fresh: true });
+    }
     circuit._saveHistory();
     // Inference notes describe the starter, not an independently loaded file.
     // Clear only after parsing and installing the replacement have succeeded.
