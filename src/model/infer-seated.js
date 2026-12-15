@@ -22,7 +22,8 @@
 import { FOOTPRINTS, computeLeadMap, straddleRefRow } from './footprints.js';
 import { wirableKind } from './declared-part-kind.js';
 import { ESP32_S040_GPIO, isEsp32S040Device } from './esp32-s040-face.js';
-import { atmega328pFootprint, atmegaDip28 } from './atmega328p-dip.js';
+import { atmegaDip28 } from './atmega328p-dip.js';
+import { breadboardFootprintForPart } from './carriers.js';
 
 /**
  * The MakeCode boards: device id → the board part a program for it seats.
@@ -107,7 +108,9 @@ export function buildSeatedFromDeclarations(circuit, stc, opts = {}) {
 
   // ── Place and seat the breadboard + controller ───────────────────
   const bb = circuit.addPart('breadboard', {}, 470, 330);
-  const fp = bareAvr ? atmega328pFootprint : esp8266 ? null : FOOTPRINTS[controllerKind];
+  // The designer's own rule picks the package (DIP-28 for a bare AVR, none
+  // for the ESP8266 module), so the inferred seat is one a load honours.
+  const fp = breadboardFootprintForPart({ kind: controllerKind, params: { device } }, FOOTPRINTS);
   const canSeat = fp && fp.straddlesGutter;
 
   const mcu = circuit.addPart(controllerKind,
