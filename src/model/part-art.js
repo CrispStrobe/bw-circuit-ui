@@ -29,7 +29,7 @@
 const FIRST_ART_FACES = [
   '74ls193', 'adxl335', 'ambient_light', 'ammeter', 'analog_meter', 'antenna', 'battery',
   'battery_9v', 'battery_coin', 'breadboard_psu', 'clock_display', 'dc_motor_encoder',
-  'dfplayer_mini', 'dht11', 'dht22', 'dip_switch_dpst', 'ds3231', 'earphone', 'earth',
+  'dfplayer_mini', 'dht11', 'dht22', 'dip_switch_dpst', 'ds1307', 'ds3231', 'earphone', 'earth',
   'ferrite_coil', 'flame_sensor', 'flex_sensor', 'force_sensor', 'function_gen', 'fuse',
   'gearmotor', 'hall_analog', 'hall_digital', 'hc05', 'header', 'heartbeat', 'hx711',
   'ir_reflect', 'ir_transmitter', 'isd1820', 'isource', 'ky002', 'ky040', 'ld1117v33',

@@ -338,6 +338,8 @@ const CATEGORIES = [
   {
     name: 'Sensors',
     parts: [
+      { kind: 'ds1307', label: 'DS1307 RTC', params: {}, color: '#245b55',
+        tooltip: '5 V I²C real-time clock with a backup cell and square-wave output' },
       { kind: 'ldr', label: 'LDR', params: { rDark: 200000, rLight: 500 }, color: '#e67e22', tooltip: 'Light-dependent resistor' },
       { kind: 'ntc', label: 'NTC Thermistor', params: { rCold: 10000, rHot: 1000 }, color: '#16a085', tooltip: 'Temperature sensor' },
       { kind: 'ntc', label: 'NTC 10k (thermal)', params: { r25: 10000, beta: 3950, rth: 500, thermalTau: 10, heatedBy: '', thermalCoupling: 0.5 },

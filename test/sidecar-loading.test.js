@@ -20,6 +20,11 @@ test('the vendored sidecars register — over a hundred kinds', () => {
   assert.ok(getSidecar('555') || getSidecar('gate_and'), 'tier-2 art registered');
 });
 
+test('the DS1307 module exposes its five board terminals in header order', () => {
+  const module = getSidecar('ds1307');
+  assert.deepEqual(module.terminals.map(({name}) => name), ['vcc', 'gnd', 'sda', 'scl', 'sqw']);
+});
+
 test('the STC12 DIP-40 map is datasheet-true: pin 32 IS P0.7', () => {
   const sc = getSidecar('mcu');
   assert.ok(sc, 'mcu sidecar present');

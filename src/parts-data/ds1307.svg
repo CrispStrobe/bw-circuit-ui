@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 44" width="56" height="44">
+  <rect x="3" y="2" width="50" height="35" rx="3" fill="#245b55" stroke="#183e3c"/>
+  <rect x="8" y="9" width="23" height="15" rx="2" fill="#22282a"/>
+  <text x="19.5" y="18" text-anchor="middle" font-family="monospace" font-size="4.4" fill="#f0f3f5">DS1307</text>
+  <rect x="9" y="26" width="11" height="3.5" rx="1.7" fill="#bac6c9"/>
+  <circle cx="41" cy="15" r="8" fill="#bac6c9" stroke="#849499"/>
+  <path d="M38 15h6m-3-3v6" fill="none" stroke="#48575d"/>
+  <g text-anchor="middle" font-family="monospace" font-size="3.3" fill="#fff">
+    <text x="12" y="34">VCC</text><text x="20" y="34">GND</text>
+    <text x="28" y="34">SDA</text><text x="36" y="34">SCL</text><text x="44" y="34">SQW</text>
+  </g>
+  <path d="M12 37v7m8-7v7m8-7v7m8-7v7m8-7v7" stroke="#bac6c9" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,24 @@
+{
+  "kind": "ds1307",
+  "w": 56,
+  "h": 44,
+  "terminals": [
+    { "name": "vcc", "x": 12, "y": 44, "functions": [] },
+    { "name": "gnd", "x": 20, "y": 44, "functions": [] },
+    { "name": "sda", "x": 28, "y": 44, "functions": [] },
+    { "name": "scl", "x": 36, "y": 44, "functions": [] },
+    { "name": "sqw", "x": 44, "y": 44, "functions": [] }
+  ],
+  "variants": null,
+  "_note": "DS1307 module with a backup cell and a 32.768 kHz crystal. Use external pull-ups on SDA, SCL and SQW if the module lacks them.",
+  "footprint": {
+    "refTerminal": "vcc",
+    "leads": {
+      "vcc": { "dRow": 0, "dCol": 0 },
+      "gnd": { "dRow": 0, "dCol": 1 },
+      "sda": { "dRow": 0, "dCol": 2 },
+      "scl": { "dRow": 0, "dCol": 3 },
+      "sqw": { "dRow": 0, "dCol": 4 }
+    }
+  }
+}
