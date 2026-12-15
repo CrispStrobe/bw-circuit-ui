@@ -19,6 +19,7 @@
 import { Circuit } from '../circuit.js';
 import { FOOTPRINTS, computeLeadMap, straddleRefRow } from '../footprints.js';
 import { wireEndpoint } from '../wire-endpoints.js';
+import { breadboardFootprintForPart } from '../carriers.js';
 
 const node = (part, terminal) => `${part}.${String(terminal).toLowerCase()}`;
 const POSTS = new Set(['vcc', 'gnd']);
@@ -100,7 +101,9 @@ function spanOf(leadMap) {
  * and one free column either side so bodies do not overlap.
  */
 function freePlace(part, boards) {
-  const fp = FOOTPRINTS[part.kind];
+  // The part's own package, not its kind's: an `mcu` with device esp8266 has
+  // none (a module, not the generic 8051 DIP), an ATmega328P is a DIP-28.
+  const fp = breadboardFootprintForPart(part, FOOTPRINTS);
   if (!fp) return null;
   const rows = fp.straddlesGutter ? [straddleRefRow(fp)] : ['a', 'f'];
   for (const [boardId, bb] of boards) {
@@ -163,7 +166,7 @@ export function keepSeats(original, parts, nets, opts) {
   if (!boards?.size) return { ok: false, reason: 'no breadboard to keep' };
   const reseated = [], floating = [];
   for (const p of out.parts) {
-    if (!moved.has(p.id) || POSTS.has(p.kind) || !FOOTPRINTS[p.kind]) { if (moved.has(p.id)) floating.push(p.id); continue; }
+    if (!moved.has(p.id) || POSTS.has(p.kind) || !breadboardFootprintForPart(p, FOOTPRINTS)) { if (moved.has(p.id)) floating.push(p.id); continue; }
     const place = freePlace(p, boards);
     if (!place) return { ok: false, reason: `no free columns left for ${p.id}` };
     p.seat = place;

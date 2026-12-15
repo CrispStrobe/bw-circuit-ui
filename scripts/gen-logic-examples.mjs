@@ -34,6 +34,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../test/_setup.js';
 import { FOOTPRINTS, computeLeadMap } from '../src/model/footprints.js';
+import { breadboardFootprintForPart } from '../src/model/carriers.js';
 import { BreadboardModel } from '../src/model/breadboard.js';
 import { generateBom } from '../src/model/bom.js';
 
@@ -88,7 +89,7 @@ function seatAll(parts) {
 
   const seated = new Map();
   for (const p of order) {
-    const fp = FOOTPRINTS[p.kind];
+    const fp = breadboardFootprintForPart(p, FOOTPRINTS);
     if (!fp || !fp.leads) continue;                       // vcc/gnd/display: no footprint, stays off-board
     const terms = Object.keys(fp.leads);
     if (terms.length < 2) continue;                       // an incomplete footprint is not a seat
