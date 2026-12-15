@@ -1,0 +1,24 @@
+{
+  "kind": "qmi8658c",
+  "w": 56,
+  "h": 40,
+  "terminals": [
+    {"name": "vcc", "x": 12, "y": 40, "functions": []},
+    {"name": "gnd", "x": 20, "y": 40, "functions": []},
+    {"name": "sda", "x": 28, "y": 40, "functions": []},
+    {"name": "scl", "x": 36, "y": 40, "functions": []},
+    {"name": "sa0", "x": 44, "y": 40, "functions": []}
+  ],
+  "variants": null,
+  "_note": "QMI8658C I²C bench module. Use a 3.3 V rail and I²C pull-ups. SA0 selects 0x6A high or 0x6B low. The model supplies polled acceleration, angular rate and temperature.",
+  "footprint": {
+    "refTerminal": "vcc",
+    "leads": {
+      "vcc": {"dRow": 0, "dCol": 0},
+      "gnd": {"dRow": 0, "dCol": 1},
+      "sda": {"dRow": 0, "dCol": 2},
+      "scl": {"dRow": 0, "dCol": 3},
+      "sa0": {"dRow": 0, "dCol": 4}
+    }
+  }
+}

@@ -36,7 +36,7 @@ const FIRST_ART_FACES = [
   'led_7color', 'lemon_battery', 'light_bulb', 'light_sensor', 'lm7805', 'logic_probe',
   'memsic2125', 'microbit', 'microbit_breakout', 'mpu6050', 'msgeq7', 'multimeter',
   'neopixel_jewel', 'neopixel_ring', 'neopixel_strip', 'nmos_power', 'nrf24l01',
-  'oscilloscope', 'photo_interrupter', 'photodiode', 'pir', 'pmos_power', 'polarized_cap',
+  'oscilloscope', 'photo_interrupter', 'photodiode', 'pir', 'pmos_power', 'polarized_cap', 'qmi8658c',
   'pololu_motor_ctrl', 'potato_battery', 'reed_switch', 'relay_dpdt', 'rf433_rx', 'rf433_tx',
   'sgp30', 'soil_moisture', 'solenoid', 'sound_module', 'speaker', 'spectrum_display',
   'st7920', 'tilevga', 'tilt_switch', 'tilt_switch_v2', 'tm1637', 'tmp36', 'touch_ttp223',

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 40" width="56" height="40">
+  <rect x="3" y="2" width="50" height="31" rx="3" fill="#245981" stroke="#183d55"/>
+  <rect x="15" y="8" width="26" height="16" rx="2" fill="#22282a"/>
+  <circle cx="18" cy="11" r="1" fill="#bac6c9"/>
+  <text x="28" y="18" text-anchor="middle" font-family="monospace" font-size="4.3" fill="#f0f3f5">QMI8658C</text>
+  <g text-anchor="middle" font-family="monospace" font-size="3.2" fill="#fff">
+    <text x="12" y="30">3V3</text><text x="20" y="30">GND</text>
+    <text x="28" y="30">SDA</text><text x="36" y="30">SCL</text><text x="44" y="30">SA0</text>
+  </g>
+  <path d="M12 33v7m8-7v7m8-7v7m8-7v7m8-7v7" stroke="#bac6c9" stroke-width="1.5"/>
+</svg>

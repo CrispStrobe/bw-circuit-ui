@@ -25,6 +25,11 @@ test('the DS1307 module exposes its five board terminals in header order', () =>
   assert.deepEqual(module.terminals.map(({name}) => name), ['vcc', 'gnd', 'sda', 'scl', 'sqw']);
 });
 
+test('the QMI8658C module exposes its I²C and address-select terminals', () => {
+  const module = getSidecar('qmi8658c');
+  assert.deepEqual(module.terminals.map(({name}) => name), ['vcc', 'gnd', 'sda', 'scl', 'sa0']);
+});
+
 test('the STC12 DIP-40 map is datasheet-true: pin 32 IS P0.7', () => {
   const sc = getSidecar('mcu');
   assert.ok(sc, 'mcu sidecar present');
