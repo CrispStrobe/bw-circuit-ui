@@ -2082,7 +2082,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
               // 104 for three views, 138 since the fourth (Plate).
               flexShrink: 0,
               boxSizing: 'border-box',
-              width: 138, height: 34,
+              width: plateEnabled ? 138 : 104, height: 34,
               border: '1px solid #64748b', borderRadius: 5,
               overflow: 'hidden', background: '#0f172a',
           }}>
