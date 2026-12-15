@@ -1252,7 +1252,8 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     circuit.analysisBlockers = [];
     circuit.sourceDocuments = [];
     circuit.sourceAnalysis = null;
-    circuit._syncNetlist();
+    // A cleared canvas is a new circuit: no engine state, time 0.
+    circuit._syncNetlist({ fresh: true });
     setAnnotations([]);
     setSelectedParts(new Set());
     setSelectedWire(null);
@@ -1312,22 +1313,9 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     }
     // Save current state first so Ctrl+Z recovers the previous circuit
     circuit._saveHistory();
-    circuit.vcc = parsed.vcc;
-    circuit.parts = parsed.parts;
-    circuit.wires = parsed.wires;
-    circuit.breadboards = parsed.breadboards;
-    circuit.analysisBlockers = parsed.analysisBlockers;
-    circuit.sourceDocuments = parsed.sourceDocuments;
-    circuit.sourceAnalysis = parsed.sourceAnalysis;
-    // Generated per-device benches carry {parts, nets} (engine-format nets,
-    // no wires). syncWithExternalNets feeds these directly to setNetlist,
-    // which is strictly more truthful than the wire→net derivation that
-    // _syncNetlist performs — the bench generator already computed the nets.
-    if (Array.isArray(data.nets) && data.nets.length > 0) {
-      circuit.syncWithExternalNets(data.nets);
-    } else {
-      circuit._syncNetlist();
-    }
+    // A loaded file is a different circuit: it starts at time 0 with no
+    // engine state carried over from the bench it replaces (loadParsed).
+    circuit.loadParsed(parsed, { nets: data.nets });
     circuit._saveHistory();
     // Inference notes describe the starter, not an independently loaded file.
     // Clear only after parsing and installing the replacement have succeeded.
@@ -1402,7 +1390,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         circuit.sourceDocuments = [];
         circuit.sourceAnalysis = null;
         const { notes } = buildSeatedFromDeclarations(circuit, projectData);
-        circuit._syncNetlist();
+        circuit._syncNetlist({ fresh: true });
         circuit._saveHistory();
         replaceMachineResult(null);
         setSelectedParts(new Set());

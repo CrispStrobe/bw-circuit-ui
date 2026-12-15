@@ -240,7 +240,8 @@ export function useCircuit(vcc = 5.0) {
       }
     }
 
-    circuit._syncNetlist();
+    // An inferred circuit replaces the canvas: start it fresh at time 0.
+    circuit._syncNetlist({ fresh: true });
     bump();
   }, [circuit, bump]);
 
