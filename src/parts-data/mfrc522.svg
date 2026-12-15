@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 58" width="80" height="58">
+  <rect x="3" y="2" width="74" height="49" rx="3" fill="#245981" stroke="#183d55"/>
+  <g fill="none" stroke="#c2b57b" stroke-width="0.7">
+    <rect x="9" y="7" width="62" height="25" rx="4"/><rect x="11" y="9" width="58" height="21" rx="3"/>
+    <rect x="13" y="11" width="54" height="17" rx="2"/>
+  </g>
+  <rect x="26" y="34" width="28" height="9" rx="1" fill="#252a30"/>
+  <text x="40" y="40" text-anchor="middle" font-family="monospace" font-size="4.3" fill="#f0f3f5">MFRC522</text>
+  <g text-anchor="middle" font-family="monospace" font-size="2.7" fill="#fff">
+    <text x="12" y="48">SDA</text><text x="20" y="48">SCK</text><text x="28" y="48">MOSI</text><text x="36" y="48">MISO</text>
+    <text x="44" y="48">IRQ</text><text x="52" y="48">GND</text><text x="60" y="48">RST</text><text x="68" y="48">3V3</text>
+  </g>
+  <path d="M12 51v7m8-7v7m8-7v7m8-7v7m8-7v7m8-7v7m8-7v7m8-7v7" stroke="#bac6c9" stroke-width="1.5"/>
+</svg>

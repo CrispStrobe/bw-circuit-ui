@@ -34,7 +34,7 @@ const FIRST_ART_FACES = [
   'gearmotor', 'hall_analog', 'hall_digital', 'hc05', 'header', 'heartbeat', 'hx711',
   'ir_reflect', 'ir_transmitter', 'isd1820', 'isource', 'ky002', 'ky040', 'ld1117v33',
   'led_7color', 'lemon_battery', 'light_bulb', 'light_sensor', 'lm7805', 'logic_probe',
-  'memsic2125', 'microbit', 'microbit_breakout', 'mpu6050', 'msgeq7', 'multimeter',
+  'memsic2125', 'mfrc522', 'microbit', 'microbit_breakout', 'mpu6050', 'msgeq7', 'multimeter',
   'neopixel_jewel', 'neopixel_ring', 'neopixel_strip', 'nmos_power', 'nrf24l01',
   'oscilloscope', 'photo_interrupter', 'photodiode', 'pir', 'pmos_power', 'polarized_cap', 'qmi8658c',
   'pololu_motor_ctrl', 'potato_battery', 'reed_switch', 'relay_dpdt', 'rf433_rx', 'rf433_tx',

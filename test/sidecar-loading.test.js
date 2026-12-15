@@ -30,6 +30,11 @@ test('the QMI8658C module exposes its I²C and address-select terminals', () => 
   assert.deepEqual(module.terminals.map(({name}) => name), ['vcc', 'gnd', 'sda', 'scl', 'sa0']);
 });
 
+test('the MFRC522 header uses the SPI select terminal for the pin marked SDA', () => {
+  const module = getSidecar('mfrc522');
+  assert.deepEqual(module.terminals.map(({name}) => name), ['cs', 'sck', 'mosi', 'miso', 'irq', 'gnd', 'rst', 'vcc']);
+});
+
 test('the STC12 DIP-40 map is datasheet-true: pin 32 IS P0.7', () => {
   const sc = getSidecar('mcu');
   assert.ok(sc, 'mcu sidecar present');

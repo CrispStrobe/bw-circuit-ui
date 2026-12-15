@@ -1,0 +1,30 @@
+{
+  "kind": "mfrc522",
+  "w": 80,
+  "h": 58,
+  "terminals": [
+    {"name": "cs", "x": 12, "y": 58, "functions": []},
+    {"name": "sck", "x": 20, "y": 58, "functions": []},
+    {"name": "mosi", "x": 28, "y": 58, "functions": []},
+    {"name": "miso", "x": 36, "y": 58, "functions": []},
+    {"name": "irq", "x": 44, "y": 58, "functions": []},
+    {"name": "gnd", "x": 52, "y": 58, "functions": []},
+    {"name": "rst", "x": 60, "y": 58, "functions": []},
+    {"name": "vcc", "x": 68, "y": 58, "functions": []}
+  ],
+  "variants": null,
+  "_note": "3.3 V MFRC522 SPI reader. The breakout's SDA pin is chip select in SPI mode. The simulator polls one Type A tag and leaves IRQ undriven.",
+  "footprint": {
+    "refTerminal": "cs",
+    "leads": {
+      "cs": {"dRow": 0, "dCol": 0},
+      "sck": {"dRow": 0, "dCol": 1},
+      "mosi": {"dRow": 0, "dCol": 2},
+      "miso": {"dRow": 0, "dCol": 3},
+      "irq": {"dRow": 0, "dCol": 4},
+      "gnd": {"dRow": 0, "dCol": 5},
+      "rst": {"dRow": 0, "dCol": 6},
+      "vcc": {"dRow": 0, "dCol": 7}
+    }
+  }
+}

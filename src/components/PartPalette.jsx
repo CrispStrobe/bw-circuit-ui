@@ -213,6 +213,8 @@ const CATEGORIES = [
     // ferrite coil and the tuning capacitor, the 1N34A (Passive) as detector.
     name: 'Radio',
     parts: [
+      { kind: 'mfrc522', label: 'MFRC522 RFID', params: {}, color: '#245981',
+        tooltip: '3.3 V SPI classroom tag reader. SDA is chip select in SPI mode.' },
       { kind: 'antenna', label: 'Antenna (long wire)', params: { heightM: 5, ohms: 50, farads: 200e-12 }, color: '#b87333',
         tooltip: 'Long-wire antenna: picks up the bench broadcast stations; heightM is the effective height (m). Wire its earth to the Earth part' },
       { kind: 'earth', label: 'Earth', params: { ohms: 30 }, color: '#b87333',
