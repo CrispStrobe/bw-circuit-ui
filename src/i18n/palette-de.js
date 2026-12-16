@@ -179,6 +179,8 @@ export const PALETTE_DE = {
   'Gearmotor': 'Getriebemotor',
   'Motor + Encoder': 'Motor + Drehgeber',
   'Micro Servo': 'Mikroservo',
+  '360° Continuous Servo': '360°-Endlosservo',
+  'Orange building-block servo with PWM speed, direction and neutral trim': 'Oranger Klemmbaustein-Servo mit PWM für Tempo, Richtung und Neutralpunkt',
   'Vibration Motor': 'Vibrationsmotor',
   '7-Segment': '7-Segment',
   'Clock Display': 'Uhrenanzeige',

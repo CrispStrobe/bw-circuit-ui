@@ -391,6 +391,9 @@ const CATEGORIES = [
       // the engine's defaults, here so the inspector can load the shaft.
       { kind: 'motor_encoder', label: 'Motor + Encoder', params: { J: 5e-7, loadTorque: 0, friction: 0 }, color: '#3498db', tooltip: 'Quadrature output' },
       { kind: 'servo', label: 'Micro Servo', params: {}, color: '#f39c12' },
+      { kind: 'servo', label: '360° Continuous Servo', color: '#f39c12',
+        params: { mode: 'continuous', minPulseUs: 1000, neutralPulseUs: 1500, maxPulseUs: 2000 },
+        tooltip: 'Orange building-block servo with PWM speed, direction and neutral trim' },
       { kind: 'vibration_motor', label: 'Vibration Motor', params: {}, color: '#e67e22' },
     ],
   },

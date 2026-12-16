@@ -1086,15 +1086,17 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         // angle (servoHasSignal: a decoded pulse OR a setDeviceControl angle).
         const ds = deviceStates?.get(id);
         const angle = ds?.actualAngle;
+        const continuous = params.mode === 'continuous';
         const hasSignal = servoHasSignal(ds);
+        const readout = continuous ? `${Math.round(ds?.speed ?? 0)}%` : `${angle?.toFixed(0)}°`;
         const hornAngle = hasSignal && angle != null ? angle - 90 : null; // center = 0°
         return (
-          <g key={id} transform={xform}
+          <g key={id} transform={xform} data-servo-mode={continuous ? 'continuous' : 'position'}
             pointerEvents="none"
             style={{ cursor: 'pointer' }}>
             {/* Body */}
             <rect x={-22} y={-14} width={44} height={28} rx={4}
-              fill="#2c3e50" stroke={selStroke || '#3498db'} strokeWidth={isSelected ? 3 : 1.5} />
+              fill={continuous ? '#a84e09' : '#2c3e50'} stroke={selStroke || '#3498db'} strokeWidth={isSelected ? 3 : 1.5} />
             {/* Shaft circle */}
             <circle cx={-8} cy={0} r={8} fill="#444" stroke="#666" strokeWidth={1} />
             {/* Horn — rotates with decoded angle */}
@@ -1108,10 +1110,10 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
               <text x={-8} y={4} textAnchor="middle" fill="#f39c12" fontSize={12}
                 fontFamily="monospace" fontWeight="bold">?</text>
             )}
-            {/* Angle readout */}
+            {/* Commanded speed or shaft angle */}
             <text x={14} y={-6} fill={hasSignal ? '#2ecc71' : '#f39c12'} fontSize={8}
               fontFamily="monospace">
-              {hasSignal && angle != null ? `${angle.toFixed(0)}°` : 'no signal'}
+              {hasSignal && angle != null ? readout : 'no signal'}
             </text>
             {/* Label */}
             <text x={0} y={22} textAnchor="middle" fill="#7f8c8d" fontSize={7}
