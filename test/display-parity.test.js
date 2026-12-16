@@ -10,6 +10,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,9 +32,24 @@ describe('SSD1306 display parity', () => {
     assert.ok(block.includes('data-part-face={kind}'), 'face marker survives rendering');
   });
 
-  test('physical OLED renderer decodes device framebuffer pixels', () => {
-    assert.ok(block.includes('ds.fb[page * FW + col]'), 'reads live GDDRAM');
-    assert.ok(block.includes('putImageData'), 'paints decoded pixels');
+  test('physical OLED renderer keeps live pixels inside the part SVG', () => {
+    const face = block.slice(0, block.indexOf("case '", 10));
+    assert.match(face, /<svg data-oled-pixels/);
+    assert.ok(face.includes('oledPixelRuns(ds.fb, ds.inverted)'));
+    assert.doesNotMatch(face, /<foreignObject|<canvas/);
+  });
+
+  test('physical OLED renderer decodes GDDRAM pages, runs and inversion', () => {
+    const start = boardSrc.indexOf('function oledPixelRuns(');
+    const end = boardSrc.indexOf('export function BoardCanvas', start);
+    const runs = runInNewContext(boardSrc.slice(start, end) + ';oledPixelRuns');
+    const framebuffer = new Uint8Array(1024);
+    framebuffer[1] = framebuffer[2] = 1;
+    framebuffer[255] = 1;
+    assert.equal(runs(framebuffer, false), 'M1 0.5h2M127 8.5h1');
+    framebuffer.fill(255);
+    framebuffer[0] = 254;
+    assert.equal(runs(framebuffer, true), 'M0 0.5h1');
   });
 });
 

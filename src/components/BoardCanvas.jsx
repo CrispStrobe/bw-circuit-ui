@@ -1317,38 +1317,11 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
             {/* Screen area — 128×64 rendered into 48×24 */}
             <rect x={-W/2} y={-H/2 + 2} width={W} height={H - 4} rx={1}
               fill={dark ? '#111' : '#000'} stroke="#333" strokeWidth={0.5} />
-            {ds && ds.fb && !dark && (
-              <foreignObject x={-W/2} y={-H/2 + 2} width={W} height={H - 4}>
-                <canvas
-                  ref={el => {
-                    if (!el) return;
-                    const FW = 128, FH = 64;
-                    const rgba = new Uint8ClampedArray(FW * FH * 4);
-                    const inv = ds.inverted;
-                    for (let page = 0; page < 8; page++) {
-                      for (let col = 0; col < FW; col++) {
-                        const byte = ds.fb[page * FW + col];
-                        for (let bit = 0; bit < 8; bit++) {
-                          const y = page * 8 + bit;
-                          const on = ((byte >> bit) & 1) !== 0;
-                          const lit = inv ? !on : on;
-                          const idx = (y * FW + col) * 4;
-                          rgba[idx] = rgba[idx + 1] = rgba[idx + 2] = lit ? 255 : 0;
-                          rgba[idx + 3] = 255;
-                        }
-                      }
-                    }
-                    if (el.width !== FW) el.width = FW;
-                    if (el.height !== FH) el.height = FH;
-                    el.style.width = `${W}px`;
-                    el.style.height = `${H - 4}px`;
-                    el.style.imageRendering = 'pixelated';
-                    const ctx = el.getContext('2d');
-                    ctx.putImageData(new ImageData(rgba, FW, FH), 0, 0);
-                  }}
-                  style={{ width: W, height: H - 4, imageRendering: 'pixelated' }}
-                />
-              </foreignObject>
+            {ds?.fb && !dark && (
+              <svg data-oled-pixels x={-W/2} y={-H/2 + 2} width={W} height={H - 4}
+                viewBox="0 0 128 64" preserveAspectRatio="none" shapeRendering="crispEdges" pointerEvents="none">
+                <path d={oledPixelRuns(ds.fb, ds.inverted)} fill="none" stroke="#fff" />
+              </svg>
             )}
             {dark && (
               <text x={0} y={2} textAnchor="middle" fill="#333" fontSize={6}
@@ -4111,6 +4084,26 @@ export function FileMenu({ circuit, lang, onLoad, onSave, onImport, onClear, onD
 }
 
 // ── Main BoardCanvas ─────────────────────────────────────────────
+
+// Keep the pixels in the SVG so WebKit positions them with the rest of the
+// part. An HTML canvas in a transformed foreignObject can paint at the origin.
+function oledPixelRuns(framebuffer, inverted) {
+  let path = '';
+  for (let y = 0; y < 64; y++) {
+    const page = (y >> 3) * 128;
+    const mask = 1 << (y & 7);
+    let start = -1;
+    for (let x = 0; x <= 128; x++) {
+      const lit = x < 128 && Boolean(framebuffer[page + x] & mask) !== Boolean(inverted);
+      if (lit && start < 0) start = x;
+      if (!lit && start >= 0) {
+        path += `M${start} ${y + 0.5}h${x - start}`;
+        start = -1;
+      }
+    }
+  }
+  return path;
+}
 
 export function BoardCanvas({
   cpxState, onCpxInput,
