@@ -1086,7 +1086,7 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         // angle (servoHasSignal: a decoded pulse OR a setDeviceControl angle).
         const ds = deviceStates?.get(id);
         const angle = ds?.actualAngle;
-        const continuous = params.mode === 'continuous';
+        const continuous = part.params?.mode === 'continuous';
         const hasSignal = servoHasSignal(ds);
         const readout = continuous ? `${Math.round(ds?.speed ?? 0)}%` : `${angle?.toFixed(0)}°`;
         const hornAngle = hasSignal && angle != null ? angle - 90 : null; // center = 0°
