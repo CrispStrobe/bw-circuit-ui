@@ -1,16 +1,16 @@
 {
-  "corpusSha": "f0113b3ffd2ca3f28070b14a6e41cef7847707b3",
+  "corpusSha": "de3c53c83ba4df23478b35645b47ead76c43e2e6",
   "sources": {
-    "pc118-eight-bit-machine/circuit.json": "127786afb0c31562",
-    "50-7seg-chase/circuit-flat.stc15f2k60s2.json": "a2addc36eace7451",
-    "50-7seg-chase/circuit-flat.stc89c52rc.json": "1506f0f914f3df61",
-    "50-7seg-chase/circuit.stc15f2k60s2.json": "742a18100afd38e0",
+    "pc118-eight-bit-machine/circuit.json": "6622b3e6eb348755",
+    "50-7seg-chase/circuit-flat.stc15f2k60s2.json": "0bbb2f5b3318a03e",
+    "50-7seg-chase/circuit-flat.stc89c52rc.json": "e19ebd8596155c57",
+    "50-7seg-chase/circuit.stc15f2k60s2.json": "f1c47df8e03e6f60",
     "50-7seg-chase/circuit.stc89c52rc.json": "bd7fe8426c23f731",
-    "pc110-the-machine/circuit.json": "af342686a4e3e056",
-    "pc117-microcoded-machine/circuit.json": "8ff60602a746bc47",
-    "pc109-fetch-cycle/circuit.json": "ccba148e70f0c995",
+    "pc110-the-machine/circuit.json": "8ad3dfec11f1bfda",
+    "pc117-microcoded-machine/circuit.json": "f548f88ea5c706f8",
+    "pc109-fetch-cycle/circuit.json": "e461e130695c09a8",
     "z80-pd-bench/circuit-flat.json": "56dad6fac1572d35",
-    "pc114-alu-flags/circuit.json": "2221904f6cdbbf5b",
+    "pc114-alu-flags/circuit.json": "6591e3420ec4d381",
     "arduino-05-arrays/circuit-flat.pico.json": "8aebedeee5ff30bd",
     "arduino-05-arrays/circuit.pico.json": "4c7cc298fd7c0b6d",
     "arduino-05-for-loop/circuit-flat.pico.json": "8aebedeee5ff30bd",
@@ -20,7 +20,7 @@
     "arduino-05-arrays/circuit-flat.json": "4c3f09ecb3f243c5",
     "arduino-05-arrays/circuit.arduino-mega.json": "7620c748e192978d",
     "arduino-05-arrays/circuit.atmega168p.json": "da32f5fb358154fd",
-    "arduino-05-arrays/circuit.json": "a7858357aa90220d",
+    "arduino-05-arrays/circuit.json": "1f03f8e4e0e195bd",
     "78-a2-calculator/circuit.json": "15a74bc8e240b508",
     "76-multimeter/circuit-flat.json": "ac44d46d40f3e290",
     "76-multimeter/circuit.json": "266d94d9c0d6c538",
@@ -28,10 +28,10 @@
     "disp-sevenseg/circuit.arduino-nano.json": "4a25996a1e336c4b",
     "disp-sevenseg/circuit.arduino-uno.json": "519c5972c01fb03b",
     "disp-sevenseg/circuit.atmega168p.json": "519c5972c01fb03b",
-    "disp-sevenseg/circuit.attiny88.json": "967945d3f46a7e0f",
+    "disp-sevenseg/circuit.attiny88.json": "e1125b397cfe7923",
     "disp-sevenseg/circuit.json": "e7fd95cefb9f5f06",
     "disp-sevenseg/circuit.pico.json": "db1d8378b1367010",
-    "74-ammeter/circuit.json": "3324b15f2abe3b41",
-    "01-blink/circuit.attiny88.json": "ec565002b4386e0d"
+    "74-ammeter/circuit.json": "6d08fed1b68d4de0",
+    "01-blink/circuit.attiny88.json": "ce83dfcc80f89c12"
   }
 }
