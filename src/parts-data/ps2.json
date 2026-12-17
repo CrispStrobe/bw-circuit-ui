@@ -14,7 +14,7 @@
     { "name": "da", "x": 70, "y": 25, "functions": ["strobe"] }
   ],
   "variants": null,
-  "_note": "PS/2 keyboard interface peripheral. 8-bit parallel data bus (d0-d7) + data-available strobe (da). Machine-side device: the board part holds a PS2Keyboard whose keyDown/keyUp queue scan codes. Protocol delivery (paced frames, DA strobe, odd parity) runs on the machine side through PS2Capture + ps2OnVia. Terminals exist for the designer's wiring display — actual data flows through the machine adapter, not the MNA. Wires to VIA PA0-PA7 or PB0-PB7, DA to CA1/CA2/CB1/CB2. Engine source: ps2-device.js.",
+  "_note": "Parallel keyboard interface module, not a raw PS/2 mini-DIN socket: this 9-terminal board part exposes an 8-bit parallel data bus (d0-d7) plus a data-available strobe (da) to the Z80/6502 bus buffers. It holds the PS2Keyboard whose keyDown/keyUp scan codes are reconstructed by PS2Capture and delivered on the machine side (ps2OnVia); actual data flows through the machine adapter, not the MNA. Wire d0-d7 to a 74HC244/74HC374 bus buffer or VIA PA/PB and DA to the buffer enable or VIA CA1/CA2/CB1/CB2. Engine source: ps2-device.js.",
   "footprint": {
     "refTerminal": "d0",
     "leads": {
