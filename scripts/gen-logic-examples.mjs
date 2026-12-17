@@ -599,8 +599,6 @@ const indexEntries = [];
  * Remove an entry here in the commit that bumps the pin past it.
  */
 const BLOCKED_ON_SIBLING_PIN = new Map([
-  ['pc115-the-stack', '74ls193 — added to bw-board b63a6ec, after the pinned sha'],
-  ['pc116-call-and-return', 'as pc115: the stack pointer is a 74ls193'],
 ]);
 
 for (const rung of LADDER) {
