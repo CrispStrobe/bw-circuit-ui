@@ -620,8 +620,22 @@ describe('C15 — CALL and RET in microcode', () => {
   const step = (b) => [0, 1, 2].reduce((a, i) => a + (b.lit(`led_s${i}`) ? 1 << i : 0), 0);
   const sp = (b) => [0, 1, 2, 3].reduce((a, i) => a + (b.lit(`led_sp${i}`) ? 1 << i : 0), 0);
 
-  function machine() {
-    const b = bench('c15-call-and-return');
+  function machine(circuitData) {
+    const circuit = Circuit.fromJSON(circuitData
+      ? JSON.parse(JSON.stringify(circuitData))
+      : JSON.parse(readFileSync(join(GALLERY, 'c15-call-and-return.json'), 'utf8')));
+    const { board } = circuit;
+    let now = 0n;
+    const settle = () => { now += SETTLE_NS; board.advanceTo(now); now += SETTLE_NS; board.advanceTo(now); };
+    const b = {
+      board, settle,
+      set(p, mask) { board.setPartParam(p, 'switches', mask); },
+      lit(id) { return board.ledBrightness(id) > 0.05; },
+      tick(sw = 'swc', otherBits = 0) {
+        this.set(sw, otherBits | 1); settle();
+        this.set(sw, otherBits); settle();
+      },
+    };
     b.set('swf', 0b100); b.settle();     // SP clear is position 3 of the flag bank
     b.set('swf', 0b000); b.settle();
     const api = {
@@ -701,6 +715,25 @@ describe('C15 — CALL and RET in microcode', () => {
           `opcode ${op.toString(2)} asserted a stack line`);
       }
     }
+  });
+
+  it('flipping one microcode control bit breaks the return', () => {
+    // RET's Spu bit at T4 is one bit in rom_hi. Clearing it leaves the
+    // control word otherwise intact — CALL still works — but RET can no
+    // longer retreat to the saved return address's slot.
+    const data = JSON.parse(readFileSync(join(GALLERY, 'c15-call-and-return.json'), 'utf8'));
+    const romHi = data.parts.find((p) => p.id === 'rom_hi');
+    const retT4 = ((0b0110 << 3) | 3) + 0;
+    const spuBit = 1 << 6;
+    assert.ok(romHi.params.contents[retT4] & spuBit, 'RET T4 should assert Spu');
+    romHi.params.contents[retT4] &= ~spuBit;
+    const m = machine(data);
+    m.run(CALL);
+    assert.equal(m.sp(), 15);
+    const seq = m.run(RET);
+    assert.ok(!seq.some((lines) => lines.includes('spu')),
+      'with the Spu bit cleared, the control store never asks the pointer to retreat');
+    assert.equal(m.sp(), 15, 'CALL moved the pointer but the broken RET leaves it there');
   });
 
   it('the stack lines reach the counter through an inverter, and must', () => {
