@@ -100,6 +100,23 @@ function jumperSpan(result) {
     return span;
 }
 
+/** Convert board strips and jumpers into equivalent explicit part-to-part wires. */
+export function floatCircuit(data, nets) {
+    const parts = resolveSeatedParts(data.parts).filter(part => part.kind !== 'breadboard')
+        .map(({seat, _seatTerminals, ...part}) => part);
+    const partIds = new Set(parts.map(part => part.id));
+    const wires = [];
+    for (const net of nets) {
+        const terminals = net.terminals.filter(terminal => partIds.has(terminal.part));
+        const [from, ...others] = terminals;
+        for (const to of others) {
+            wires.push({id: `float-wire-${wires.length + 1}`,
+                from: {part: from.part, terminal: from.terminal}, to: {part: to.part, terminal: to.terminal}});
+        }
+    }
+    return {...data, parts, wires, holeWires: []};
+}
+
 export function autoSeatCircuit(data, options = {}) {
     // Wiring order keeps chains of flat parts side by side, but on a bench
     // dominated by one chip's fan-out the authored width order can be

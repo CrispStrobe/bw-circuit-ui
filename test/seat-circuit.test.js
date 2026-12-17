@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { registerSidecar } from '../src/model/parts-registry.js';
-import { autoSeatCircuit } from '../src/model/seat-circuit.js';
+import { autoSeatCircuit, floatCircuit } from '../src/model/seat-circuit.js';
 import { Circuit } from '../src/model/circuit.js';
 
 for (const f of readdirSync(new URL('../src/parts-data/', import.meta.url))) {
@@ -46,4 +46,18 @@ test('auto-seat puts a floating circuit on a breadboard without changing what it
 test('auto-seat leaves a circuit that already has a breadboard alone', () => {
   const r = autoSeatCircuit(autoSeatCircuit(floating()).circuit);
   assert.ok(['already-seated', 'has-board'].includes(r.skip) && !r.circuit, r.skip);
+});
+
+
+test('removing a breadboard preserves the nets provided by its strips and jumpers', () => {
+  const original = Circuit.fromJSON(floating());
+  const seated = Circuit.fromJSON(autoSeatCircuit(floating()).circuit);
+  const flat = Circuit.fromJSON(floatCircuit(seated.toJSON(), seated.board.nets));
+  const connected = circuit => circuit.board.nets.map(net => net.terminals
+    .filter(pin => ['v1', 'g1', 'r1', 'd1'].includes(pin.part))
+    .map(pin => `${pin.part}:${pin.terminal}`).sort().join(','))
+    .filter(net => net.includes(',')).sort();
+  assert.ok(seated.parts.some(part => part.seat));
+  assert.ok(flat.parts.every(part => !part.seat && part.kind !== 'breadboard'));
+  assert.deepEqual(connected(flat), connected(original));
 });

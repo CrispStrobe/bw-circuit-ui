@@ -4126,7 +4126,7 @@ export function BoardCanvas({
   surface = null, onDuplicatePart, onRotatePart, onFlipPart, onBindPhysicalPackage, onSetCarrier, onDropPart, onUpdateParams, onSaveHistory, onCopy, onPaste, onUpdateWire, onNudgePart, onNudgeSeated, onUndo, onRedo, onSelectAll, warnings, annotations, cubeScans, activePartIds,
   circuit, engineBoard, videoFn, fitToken, sevenSegments, sevenSeg3,
   placing, onPlacingDone, onSeatPart, onUnseatPart, onAddHoleWire, onAddTapWire, simulate,
-  onSaveCircuit, onLoadCircuit, onClearCircuit, onRewire, onImport,
+  onSaveCircuit, onLoadCircuit, onClearCircuit, onRewire, onImport, onBreadboardLayout,
   fileAction, onFileActionDone, onEditorMenuActions, canUndo = false, canRedo = false, canPaste = true,
   drcWarnings, panelNav, viewNav, rightOpen, theme = 'light', lang = 'en',
   performanceProbe = null,
@@ -5470,6 +5470,22 @@ export function BoardCanvas({
             fileAction={requestedFileMenu || fileAction}
             onFileActionDone={() => {setRequestedFileMenu(null); onFileActionDone?.();}}
             onReport={setTransferReport} onDone={() => setToolbarMoreOpen(false)} />
+          {onBreadboardLayout && <>
+            <CircuitMenuHeading>{/^de/i.test(lang) ? 'Steckbrett-Anordnung' : 'Breadboard layout'}</CircuitMenuHeading>
+            {[true, false].map(seated => (
+              <button key={String(seated)} type="button" className="circuit-menu-row" role="menuitem"
+                disabled={!canEditParts || !parts.length || (!seated && !parts.some(part => part.kind === 'breadboard'))}
+                onClick={async () => {
+                  setToolbarMoreOpen(false);
+                  const applied = await onBreadboardLayout(seated).catch(() => false);
+                  if (!applied) setTransferReport({kind: 'import', title: /^de/i.test(lang) ? 'Steckbrett-Anordnung' : 'Breadboard layout',
+                    error: /^de/i.test(lang) ? 'Diese Schaltung kann nicht ohne Änderung der Verbindungen neu angeordnet werden.' : 'This circuit cannot be rearranged while preserving its connections.'});
+                }}>
+                {seated ? (/^de/i.test(lang) ? 'Auf Steckbretter setzen' : 'Seat on breadboards') :
+                  (/^de/i.test(lang) ? 'Ohne Steckbretter anordnen' : 'Lay out without breadboards')}
+              </button>
+            ))}
+          </>}
           {[
             ['history', /^de/i.test(lang) ? 'Bearbeiten' : 'Edit'],
             ['clipboard', /^de/i.test(lang) ? 'Zwischenablage' : 'Clipboard'],
