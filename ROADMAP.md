@@ -1,5 +1,13 @@
 # bw-circuit-ui — roadmap (scoped 2026-08-23)
 
+## Breadboard editor and lesson progression
+
+Use the [breadboard task list](docs/BREADBOARD-ROADMAP.md) for the next
+[logic ladder](docs/LADDERS.md) examples, interchangeable modules,
+signal displays, processor kits and trace comparisons. It defines
+per-task acceptance for editing, saving, reopening and detecting wiring
+faults. Use the X2 instrument work below where the needed views already exist.
+
 ## Current circuit and instrument campaign — 2026-10-15
 
 The execution order and acceptance gates are in
