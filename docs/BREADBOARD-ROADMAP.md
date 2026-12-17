@@ -27,7 +27,7 @@ work. Existing examples and test suites are starting points.
 
 ## P0 — Complete two lessons and build two working computers
 
-- [ ] **UI-01 · BB-TTL · Stack and subroutine calls.** Recheck both
+- [x] **UI-01 · BB-TTL · Stack and subroutine calls.** Recheck both
   [sibling revisions](https://github.com/CrispStrobe/sb3-creator/blob/main/test/fixtures/siblings.json)
   against the 74LS193 model and [package data](../src/parts-data/74ls193.json).
   Sync the corrected DIP-16 artwork and footprint from PART-02. Check pin 16
