@@ -11,7 +11,8 @@ import { VdpScreen } from '../src/components/VdpScreen.jsx';
 const rgba = new Uint8ClampedArray(256 * 192 * 4);
 for (let i = 0; i < rgba.length; i += 4) { rgba[i] = 0; rgba[i+1] = 200; rgba[i+2] = 0; rgba[i+3] = 255; }
 let frame = 0;
-const videoFn = () => ({ width: 256, height: 192, rgba, frame: frame++, signal: true });
+const missingFont = new URLSearchParams(location.search).has('missingfont');
+const videoFn = () => ({ width: 256, height: 192, rgba, frame: frame++, signal: true, fontMissing: missingFont });
 
 // Track setButtons calls
 window.__buttonCalls = [];

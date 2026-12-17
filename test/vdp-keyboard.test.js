@@ -220,4 +220,14 @@ describe('VdpScreen keyboard input', { skip: !chromium && 'playwright not availa
 
     await page.close();
   });
+
+  it('reflects a missing character ROM on the video face', async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.goto(`http://localhost:${PORT}/test/vdp-keyboard.html?missingfont`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__vdpReady === true, { timeout: 15000 });
+    const badge = page.locator('[data-font-missing]');
+    await badge.waitFor({ state: 'visible', timeout: 5000 });
+    assert.match(await badge.textContent(), /FONT ROM MISSING/i);
+    await page.close();
+  });
 });

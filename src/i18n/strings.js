@@ -340,6 +340,7 @@ const STRINGS = {
   // ── Serial console ────────────────────────────────────────────────
   serialConsole:       { en: 'Serial Console', de: 'Serielle Konsole' },
   serialEmpty:         { en: 'Waiting for serial output… (click to type)', de: 'Warte auf serielle Ausgabe… (klicken zum Tippen)' },
+  fontMissing:         { en: 'FONT ROM MISSING — showing fallback glyphs', de: 'ZEICHENSATZ-ROM FEHLT — Ersatzglyphen werden angezeigt' },
 
   // ── Architecture face ─────────────────────────────────────────────
   archFace6502:        { en: '6502 Architecture', de: '6502-Architektur' },

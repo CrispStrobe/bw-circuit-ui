@@ -75,6 +75,7 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
   const [focused, setFocused] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [nativeSize, setNativeSize] = useState({ w: 256, h: 192 });
+  const [fontMissing, setFontMissing] = useState(false);
 
   // Prefer raw hardware scancodes, then a matrix keyboard, then the direction pad.
   const useScancodes = typeof sendScancodeFn === 'function';
@@ -220,7 +221,7 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
 
     // Skip repaint if frame counter unchanged
     const mode = v.source === 'serial' ? 'serial' : 'video';
-    const key = v.frame == null ? null : `${mode}/${v.width}/${v.height}/${v.frame}`;
+    const key = v.frame == null ? null : `${mode}/${v.width}/${v.height}/${v.frame}/${v.fontMissing ? 'fallback-font' : 'font'}`;
     if (key !== null && key === lastFrameRef.current) {
       rafRef.current = requestAnimationFrame(paint);
       return;
@@ -233,6 +234,8 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
 
     const img = new ImageData(v.rgba, v.width, v.height);
     ctx.putImageData(img, 0, 0);
+    const missing = v.fontMissing === true;
+    setFontMissing((prev) => (prev === missing ? prev : missing));
     rafRef.current = requestAnimationFrame(paint);
   }, [lang]);
 
@@ -282,6 +285,20 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
           }}>
             {t('clickToPlay', lang)}
           </span>
+        </div>
+      )}
+      {/* Missing character ROM warning: the MC6845 fallback glyphs are not a font */}
+      {fontMissing && (
+        <div
+          data-font-missing
+          style={{
+            position: 'absolute', top: 8, left: 8, pointerEvents: 'none',
+            background: 'rgba(120,53,15,0.9)', color: '#fde68a',
+            padding: '3px 8px', borderRadius: 4,
+            fontFamily: 'system-ui, sans-serif', fontSize: 11, fontWeight: 600,
+          }}
+        >
+          {t('fontMissing', lang)}
         </div>
       )}
       {/* Drag-over overlay for snapshot drop */}
