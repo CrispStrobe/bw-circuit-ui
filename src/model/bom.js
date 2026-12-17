@@ -139,6 +139,7 @@ export const KIND_LABELS = {
   char_lcd_i2c: 'LCD I²C',
   clock_display: 'Clock Display (TM1637)',
   ssd1306: 'OLED 128×64 (SSD1306)',
+  sh1106: 'OLED 128×64 (SH1106)',
   seven_seg_3: '3-Digit 7-Segment',
   seven_seg_4: '4-Digit 7-Segment',
   matrix8x8: 'LED Matrix 8×8',

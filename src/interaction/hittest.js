@@ -88,7 +88,7 @@ export const FOOTPRINTS = {
   gearmotor: { w: 70, h: 70 }, vibration_motor: { w: 36, h: 36 },
   '555': { w: 80, h: 60 }, '556': { w: 120, h: 80 },
   cd4093: { w: 120, h: 80 },
-  ssd1306: { w: 100, h: 50 }, seven_seg_3: { w: 80, h: 50 },
+  ssd1306: { w: 100, h: 50 }, sh1106: { w: 100, h: 50 }, seven_seg_3: { w: 80, h: 50 },
   clock_display: { w: 80, h: 40 }, max7219: { w: 60, h: 60 },
   ultrasonic: { w: 70, h: 40 }, dht22: { w: 40, h: 50 },
   pir_sensor: { w: 50, h: 50 }, soil_moisture: { w: 40, h: 60 },
