@@ -272,6 +272,7 @@ function terminalOffsetsForPart(part) {
     case 'led_matrix': return { a: r(-20, 0), b: r(20, 0) };
     case 'temp_sensor': return { dq: r(0, 15), vcc: r(-10, -10), gnd: r(10, -10) };
     case 'eeprom': return { sda: r(-10, 15), scl: r(10, 15) };
+    case 'sh1106':
     case 'ssd1306': return { vcc: r(-12, 24), gnd: r(-4, 24), sda: r(4, 24), scl: r(12, 24) };
     case 'sevenseg8': return {
       vcc: r(-52, 35), gnd: r(-44, 35),
@@ -1300,7 +1301,8 @@ function SvgParts({ cpxState, onCpxInput, esp32S040PartId, onEsp32S040Input, par
         );
       }
 
-      // ── SSD1306 128×64 monochrome OLED ───────────────────────────
+      // ── 128×64 monochrome OLED ───────────────────────────
+      case 'sh1106':
       case 'ssd1306': {
         const ds = deviceStates?.get(id);
         const dark = ds && !ds.displayOn;
@@ -5963,7 +5965,7 @@ export function BoardCanvas({
               if (!eb) return null;
               const m = new Map();
               for (const p of parts) {
-                if (p.kind === 'mcu' || p.kind === 'servo' || p.kind === 'st7735r' || p.kind === 'ili9341' || p.kind === 'ili9341_par' || p.kind === 'ili9341_parallel' || p.kind === 'char_lcd' || p.kind === 'hd44780' || p.kind === 'char_lcd_i2c' || p.kind === 'matrix8x8' || p.kind === 'matrix16x8' || p.kind === 'matrix9x9' || p.kind === 'ssd1306' || p.kind === 'max7219' || p.kind === 'bargraph' || p.kind === 'keypad' || p.kind === 'sevenseg8' || p.kind === 'ledbank8' || p.kind === 'joystick' || p.kind === 'slider' || p.kind === 'gauge' || p.kind === 'mono_lcd' || p.kind === 'rgb_light') {
+                if (p.kind === 'mcu' || p.kind === 'servo' || p.kind === 'st7735r' || p.kind === 'ili9341' || p.kind === 'ili9341_par' || p.kind === 'ili9341_parallel' || p.kind === 'char_lcd' || p.kind === 'hd44780' || p.kind === 'char_lcd_i2c' || p.kind === 'matrix8x8' || p.kind === 'matrix16x8' || p.kind === 'matrix9x9' || p.kind === 'ssd1306' || p.kind === 'sh1106' || p.kind === 'max7219' || p.kind === 'bargraph' || p.kind === 'keypad' || p.kind === 'sevenseg8' || p.kind === 'ledbank8' || p.kind === 'joystick' || p.kind === 'slider' || p.kind === 'gauge' || p.kind === 'mono_lcd' || p.kind === 'rgb_light') {
                   let ds = eb.getDeviceState(p.id);
                   // Bargraph brightness is a magnitude-only visual property;
                   // raw branch current itself remains signed positive OUT.
