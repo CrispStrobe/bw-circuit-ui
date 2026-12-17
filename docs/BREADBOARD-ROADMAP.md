@@ -225,3 +225,235 @@ can use the existing meters and scopes before the P4 extensions.
   require the wired traces for boot and protected mode, followed by reference
   and compiled parity with Stop latency. Label the functional PC and W386-13–14
   alternative profiles independently.
+
+## Retrocomputer and console breadboards
+
+This is the circuit editor's open task list for the
+[retrocomputer and console breadboard plan](https://github.com/CrispStrobe/brickwright/blob/main/docs/BREADBOARD-ROADMAP.md#retrocomputer-and-console-breadboards).
+Follow the corresponding engine and parts tasks in their
+[bw-board](https://github.com/CrispStrobe/bw-board/blob/master/docs/BREADBOARD-ROADMAP.md)
+and [bw-parts](https://github.com/CrispStrobe/bw-parts/blob/main/docs/BREADBOARD-ROADMAP.md)
+roadmaps. The retro phases order this lane independently of P0–P4 above.
+Reuse UI-02, UI-05, UI-09, UI-10, UI-16 and the existing generators where possible.
+All items below are planned work.
+
+### Retro P0 — Common controls and provenance
+
+- [ ] **RB-UI-01 · Permissive-only editor fixtures and assets.** Depend on the
+  Brickwright strict license profile and the agreed engine and parts catalogs.
+  For this lane require an explicit license allowlist (MIT, BSD, Apache-2.0
+  with approved exceptions, zlib, and approved equivalents). Require provenance
+  for directly and transitively used code, UI assets, fonts, palettes, artwork,
+  ROMs, tests, fixtures, and their generation/build tools. The repository's
+  present [root license](../LICENSE) is MPL-2.0. Under Brickwright RB-LIC-02,
+  inventory actual file-level author/contributor rights, installed dependency
+  tree, injected engine, bundled helper code and generated outputs. Obtain
+  explicit rights and contributor authorization for permitted dual licensing
+  where possible, or scope an independently authored permissive editor subset
+  or replacement. Record evidence per selected file; preserve notices and
+  existing license obligations. A blanket license-file change cannot qualify
+  existing code. Use original artwork,
+  unbranded module faces and project-authored diagnostic programs. Exclude
+  GPL/LGPL/MPL, share-alike, NC, unknown-license material, stock firmware, logo
+  bytes and commercial titles from the strict profile. Consume host-provided
+  identified, versioned media with hash and license; do not fetch or silently
+  substitute external binaries.
+  **Done when** CI inventories the strict editor, including file-level licensing,
+  and fixture/build/installed dependency closure and rejects
+  a deliberately disallowed or missing-license fixture before consumption.
+  The strict build remains pending until every selected UI component is cleared
+  or replaced, and its licensed dependency closure is reproducibly verified.
+  The editor identifies the active boot image, revision and compatibility profile
+  and reports a missing/blocked image explicitly. An offline blank install
+  opens the original diagnostic fixture without vendor assets. Keep existing
+  functional target compatibility and user-file handling under the host's
+  separate policy; do not claim permissive clearance from a core's root license.
+
+- [ ] **RB-UI-02 · Editable kit progression and bus instrumentation.** Extend
+  UI-02, UI-05 and UI-09 using the injected engine capability contract. Generate
+  a preassembled editable kit (beginner), a kit assembled from CPU/memory/video/
+  audio modules (intermediate), and an IC/decoder-level kit (advanced) for
+  circuits whose qualified engine/parts coverage permits that granularity.
+  For integrated devices, expose real external pins on the carrier and label
+  internal teaching abstractions. Add reversible bundle expansion, address
+  and data bus views, active driver and bank/slot/mapper selection, chip
+  enable, interrupts, wait/contention, clock domains and supported DMA events.
+  Cross-highlight trace entries, selected memory/port and actual terminal.
+  Use original diagrams; physical BOM and seating require a verified package
+  and carrier from bw-parts. Label behavioral modules and FPGA possibilities as
+  such until physical verification. The engine owns scheduling, decoded maps,
+  probes and CPU/video/audio behavior; the host owns boot choice, media bytes,
+  code compilation, debugging orchestration, project persistence and installed
+  versions.
+  **Done when** on a qualifying kit all available construction levels produce
+  the same documented reset-to-output sequence and each uses the edited nets.
+  Unplugging a required select or changing a decoded address yields the
+  predicted change in the trace and peripheral output; repair/undo restores it.
+  Save/reopen preserves individual wire endpoints, carrier orientation, stable
+  pin identities, original ROM reference and circuit meaning. Legacy fixtures
+  still pass. Distinguish electrical, pin/logical and functional machine output;
+  unavailable probes remain explicitly unavailable. Never run a hidden fixed
+  machine following a wiring edit.
+
+### Retro P1 — Spectrum and Z80 cartridge/slot machines
+
+- [ ] **RB-UI-03 · ZX Spectrum 48K.** After RB-UI-01–02 and the engine's full
+  16-bit Z80 I/O extraction and ULA adapter, seat the Z80, ROM, RAM, ULA,
+  keyboard matrix and beeper. Expose active-low A8–A15 keyboard row selection,
+  A0-based port selection, screen and attribute RAM, border, interrupt and
+  contention trace. Use an original small boot/monitor ROM and distinct
+  diagnostic graphics. OpenSE BASIC (GPL or CC BY-SA) cannot supply this profile.
+  **Done when** the editor shows the generated bitmap, attributes and border;
+  a key press reads the selected row and toggling the speaker output changes
+  captured audio. Disconnect one row signal and verify its keys become
+  inaccessible while unaffected rows still read; reconnect and verify recovery.
+  Show actual 16-bit I/O addresses and engine contention events where supported.
+
+- [ ] **RB-UI-04 · MSX1-style computer and Sega SG-1000.** Reuse the Z80 cards
+  from UI-06, plus wired TMS9918 video and the target's qualified sound and I/O
+  parts. MSX1-style requires AY, 8255, slot selection and original monitor
+  firmware. SG-1000 requires SN76489, cartridge interface and controller input
+  using original cartridge programs. Present slots, cartridge edge connections
+  and screen/sound/controls without reproducing commercial UI or artwork.
+  **Done when** a slot switch in the MSX1-style circuit reads distinct test
+  bytes at the same address; disconnecting its select changes the observed
+  access. In SG-1000, a known cartridge program updates a tile/sprite, sound and
+  controller state; removing the modeled cartridge select prevents its
+  execution and reconnecting restores it. Each fixture separately passes
+  VDP-select fault and restoration checks.
+
+### Retro P2 — Home computers with shared graphics and banking
+
+- [ ] **RB-UI-05 · Amstrad CPC 464/6128.** After RB-UI-02, UI-04 and UI-16,
+  and qualified Z80, Gate Array, 6845, 8255 and AY pin adapters, generate an
+  initial 64 KiB board and then the 6128 RAM-banking variant. Show CRTC
+  address/timing and video mode, screen RAM, keyboard/PSG path, memory and
+  expansion ROM selection. Use Brickwright's audited replacement firmware
+  or a small original diagnostic; gate disk support on a wired FDC/media
+  contract and permissive firmware/toolchain.
+  **Done when** a guest register write changes the expected rendered raster or
+  mode and a key reads through the modeled keyboard/PPI/PSG path. Disconnect
+  a CRTC signal and check the documented display change; disconnect a modeled
+  PPI-to-PSG control signal and verify the keyboard failure, repair both.
+  The banked fixture distinguishes two bytes at one address and displays
+  the selected bank; disk work, when enabled, shows a sector transfer and a
+  missing-media diagnostic from its own signals.
+
+- [ ] **RB-UI-06 · Commodore 64 and VIC-20.** After RB-UI-02 and UI-16, use the
+  qualified 6510, PLA, VIC-II, SID and CIA parts in C64. Show the processor
+  port, memory mapping and bus ownership (including supported BA/AEC events),
+  keyboard I/O, graphics fetch and sound register changes. Start with original
+  diagnostic ROMs and adopt audited open KERNAL/BASIC/character assets only
+  once their dependency closure is cleared, including palette and sound-model
+  provenance. Build a separate VIC-20 layout with 6502, VIC-I, two VIAs, memory
+  and optional expansion connectors.
+  **Done when** a changed bank-select state alters the guest's visible memory,
+  disconnecting SID chip select prevents new sound register updates while
+  video continues, and one keyboard-row fault changes the expected CIA reading;
+  repair each. The VIC-20 independently renders a diagnostic character/pattern,
+  plays a generated tone and reads a VIA input; a broken select suppresses
+  the corresponding output. Both layouts retain their own memory and I/O maps.
+
+### Retro P3 — Cartridge consoles
+
+- [ ] **RB-UI-07 · NES/Famicom and NROM cartridges.** After RB-UI-02 and UI-16
+  and the engine's 2A03/APU/DMA and 2C02 PPU adapters, seat the console CPU,
+  work RAM, PPU, cartridge PRG/CHR ROM, CIRAM and controller shift interface.
+  Inspect CPU and PPU memory spaces separately. Expose NMI, DMA timing and
+  cartridge-controlled nametable routing. Start with original mapper-0
+  (NROM-128 or NROM-256) code and tiles, with no stock system ROM or game.
+  Treat any alternative engine or bundled shader/palette/database as subject
+  to RB-UI-01; do not import a full emulator frontend into the editor.
+  **Done when** a repeatable cartridge writes a tile, updates a sprite and
+  reads controller buttons; inspect one actual DMA and one NMI event.
+  Reconnect CIRAM A10 to the alternative PPU A10/A11 line and observe the
+  expected nametable aliasing and visible diagnostic pattern. Disconnect NMI
+  and verify a deliberately interrupt-driven counter stops updating while
+  scanout continues; repair and rerun. Preserve edited wiring on reload.
+
+- [ ] **RB-UI-08 · Atari 2600 and Sega Master System.** Depend on the qualified
+  6507, RIOT and TIA engine/parts for the first, and RB-UI-04 plus extended
+  VDP, mapper and PSG capability for the second. Use original tiny game-like
+  diagnostics, cartridge ROM and generated video/audio. Trace scanline timing,
+  CPU stalls and controller path for the Atari layout, and bank switch, tile
+  rendering and control input for Master System.
+  **Done when** the Atari circuit changes a reference scanline pattern on
+  a guest write and shows its line wait in the supported execution trace;
+  breaking the controller input or TIA select changes the documented result.
+  The Master System independently loads two different signatures in a banked
+  address window and updates an original tile; disabling its mapper or VDP
+  select suppresses the expected behavior. Restore both and rerun offline.
+
+### Retro P4 — Handheld and linked systems
+
+- [ ] **RB-UI-09 · Game Boy DMG.** Depend on RB-UI-02 and the qualified
+  SM83/PPU/APU/clock/bus model and package. Represent the integrated SoC on
+  a breakout carrier with separate work and video RAM, cartridge, buttons,
+  LCD, audio and serial connector. A separately visualized CPU/graphics core
+  must be labeled as a teaching abstraction. Show cartridge and DMA accesses
+  at the applicable external pins, memory ranges and permitted display/audio
+  events. Start with an unbranded original logo-free boot profile or documented
+  post-boot state and original ROM-only cartridge. Label any divergence from
+  stock DMG startup; do not distribute Nintendo boot code, logo data or games.
+  **Done when** the diagnostic produces the expected pixels and audio samples
+  and reads button state. Disable the cartridge path and verify the documented
+  read/boot failure; reconnect and reset. Verify a video RAM write or DMA
+  transfer through the exposed bus and report unsupported internal probes
+  explicitly. Add MBC1 only with a bank-selection trace and distinct
+  diagnostic data.
+
+- [ ] **RB-UI-10 · DMG serial link and Game Boy Color.** After RB-UI-09, UI-10
+  and the shared engine scheduler, expose two independent DMG boards and a
+  wired serial connector with source clock, endpoint IDs, bit/byte traces and
+  deterministic start/pause/reset behavior. CGB follows with new VRAM/WRAM
+  bank views, original color palette data, double-speed clock labeling and
+  its own cartridge/boot profile.
+  **Done when** two original programs exchange a known byte sequence, a
+  disconnected data/clock line causes the predicted failed transfer, and
+  recovery plus replay reproduces the exchange. A CGB diagnostic shows
+  distinct bank contents and changed original pixels after a palette write;
+  the trace distinguishes the modes and speed setting. Each board and its
+  link topology survive save/reopen independently.
+
+### Retro P5 — Extensions and 16-bit systems
+
+- [ ] **RB-UI-11 · Cartridge extensions, Apple II and Amiga 500.** Depend on
+  each target's qualified engine, original boot/media, verified parts and
+  RB-UI-02. Add one mapper per testable capability increment e.g. further NES
+  mapper IRQ/banking or Game Boy mapper save RAM. Apple II-style exercises
+  use a 6502, address decode, memory and video logic, keyboard and expansion
+  slots with original monitor/display firmware. Scope an Amiga 500 OCS
+  layout to a wired 68000, memory, custom chips and independently licensed
+  boot path before advanced graphics/storage; consult the existing
+  [NES/Amiga roadmap](https://github.com/CrispStrobe/brickwright/blob/main/docs/NES-AMIGA-ROADMAP.md)
+  for functional-target work. A separately licensed core (including MPL)
+  cannot qualify this strict lane without a permitted alternative.
+  **Done when** each mapper shows a known bank/IRQ/save-RAM event and
+  a wiring fault; save RAM round-trips via the host contract when modeled.
+  Apple II renders an original text/pixel pattern and reacts to a broken
+  slot select or video address path. The Amiga fixture traces reset/vector
+  fetches and a custom-chip memory or DMA transaction with expected original
+  raster output; a disconnected handshaking/select signal causes a measured
+  trace/output difference. Separate milestones allow enrolling each target
+  only at demonstrated capability.
+
+### Enrollment and verification
+
+- [ ] **RB-UI-12 · Reusable fixture and regression gate.** Start in Retro P0,
+  applying it to every enrolled kit rather than waiting until Retro P5.
+  Generate editable wire-level fixtures from original sources here and provide
+  seated, numbered, bilingual teaching examples through the existing
+  [sb3-creator enrollment](LADDERS.md). Reuse browser and circuit tests and
+  explicitly [register](TEST-REGISTRATION.md) new test files in package scripts
+  and CI. The host chooses compatible revisions of engine, catalog and editor;
+  use their pinned versions to exercise the editor and installed app.
+  **Done when** each kit ships with source and hashes/provenance for its
+  circuit, diagnostic program and visual/audio fixtures, expected reads/
+  writes/frame/sample results and a documented one-wire failure/repair test.
+  For each claimed granularity independently test load/run, stepping, pause/
+  Stop, reset, trace selection, edit/undo, save/reopen, unaffected signals,
+  desktop and touch interactions, and EN/DE controls. Compare deterministic
+  trace and output with the engine's independent reference for that profile.
+  Keep unsupported/untested variants marked open, and record actual results
+  and skips. Declare simulated wiring coverage separately from any future
+  physical prototype or FPGA validation.
