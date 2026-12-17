@@ -1,5 +1,13 @@
 # bw-circuit-ui — plan
 
+## Breadboard computers and experiment controls
+
+The [editor roadmap](docs/BREADBOARD-ROADMAP.md) defines UI-01 through UI-20.
+Start with DIP-16 seating and the missing stack lessons, then expose the
+decoded map used by the W65C02 and Z80 builds. Each step needs an edited
+circuit, a visible result and a wiring fault with recovery. Preserve the
+instrument campaign and its independent measurements.
+
 ## What this is
 
 The circuit designer panel for Brickwright: drag parts onto a board, wire them,
