@@ -154,6 +154,7 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
     // `s.generic` is the projection's ruling that this kind's artwork does
     // not reach this instance's pins; see artReachesPins.
     const art = s.generic ? null : shapeFor(s.kind, s.params || {});
+    let labelY = -24;
     const bits = [];
     if (art) {
       for (const p of art.paths) {
@@ -191,6 +192,7 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
       const pins = s.pins || [];
       const perSide = Math.max(1, s.pinsPerSide || Math.ceil(pins.length / 2));
       const halfH = Math.max(20, ((perSide - 1) * 18) / 2 + 16);
+      labelY = Math.min(labelY, -halfH - 6);
       bits.push('<rect x="-26" y="' + (-halfH) + '" width="52" height="' + (halfH * 2) + '" rx="2"/>');
       for (const pin of pins) {
         const edgeX = pin.side === 'left' ? -26 : 26;
@@ -206,7 +208,7 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
         + 'font-family="monospace" fill="' + STROKE + '" stroke="none">'
         + esc(String(s.kind).slice(0, 9)) + '</text>');
     }
-    bits.push('<text x="0" y="-24" text-anchor="middle" font-size="9" font-family="monospace" fill="'
+    bits.push('<text x="0" y="' + labelY + '" text-anchor="middle" font-size="9" font-family="monospace" fill="'
       + LABEL + '" stroke="none">' + esc(s.label || '') + '</text>');
     out.push('<g transform="translate(' + s.x + ' ' + s.y + ')" stroke="' + STROKE
       + '" stroke-width="1.6" fill="none" stroke-linecap="round">' + bits.join('') + '</g>');

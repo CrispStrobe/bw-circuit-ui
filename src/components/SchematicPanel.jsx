@@ -21,11 +21,11 @@ const LABEL = '#6b8299';
 
 function Symbol({ s }) {
   const { kind, x, y, params } = s;
-  const g = (children) => (
+  const g = (children, labelY = -24) => (
     <g transform={`translate(${x} ${y})`} stroke={STROKE} strokeWidth={1.6}
       fill="none" strokeLinecap="round">
       {children}
-      <text x={0} y={-24} textAnchor="middle" fill={LABEL} fontSize={9}
+      <text x={0} y={labelY} textAnchor="middle" fill={LABEL} fontSize={9}
         fontFamily="monospace" stroke="none">{s.label}</text>
     </g>
   );
@@ -89,7 +89,7 @@ function Symbol({ s }) {
     })}
     <text x={0} y={-halfH + 9} textAnchor="middle" fill={STROKE} fontSize={7}
       fontFamily="monospace" stroke="none">{kind.slice(0, 9)}</text>
-  </>);
+  </>, Math.min(-24, -halfH - 6));
 }
 
 function fmtOhms(v) {

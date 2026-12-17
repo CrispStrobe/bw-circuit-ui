@@ -1461,6 +1461,21 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
     }
   }, [circuitData, handleLoad, projectData, circuit, handleBuildMachine, onWiredBootReady, replaceMachineResult]);
 
+  const handleBreadboardLayout = useCallback(async (seated) => {
+    const {autoSeatCircuit, floatCircuit} = await import('../model/seat-circuit.js');
+    const current = circuit.toJSON();
+    const parts = new Set(current.parts.filter(part => part.kind !== 'breadboard').map(part => part.id));
+    const connectivity = nets => JSON.stringify(nets.map(net => [...new Set(net.terminals
+      .filter(pin => parts.has(pin.part)).map(pin => `${pin.part}:${pin.terminal}`))].sort().join(','))
+      .filter(net => net.includes(',')).sort());
+    const original = connectivity(circuit.board.nets);
+    const floating = current.parts.some(part => part.kind === 'breadboard') ?
+      floatCircuit(current, circuit.board.nets) : current;
+    const result = seated ? autoSeatCircuit(floating).circuit : floating;
+    if (!result || connectivity(Circuit.fromJSON(result).board.nets) !== original) return false;
+    return handleFileLoad(result);
+  }, [circuit, handleFileLoad]);
+
   // ── Main-menu File/ integration ─────────────────────────────────
   // The host's menu bar dispatches 'bw-circuit-file' CustomEvents with
   // detail.action = 'load'|'save'|'import'|'export'. Map each to the
@@ -2044,6 +2059,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           onUndo={handleUndo}
           onRedo={handleRedo}
           onSelectAll={handleSelectAll}
+          onBreadboardLayout={handleBreadboardLayout}
           onSaveCircuit={handleSave}
           onClearCircuit={handleClear}
           onImport={handleFileLoad}
