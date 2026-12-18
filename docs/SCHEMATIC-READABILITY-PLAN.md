@@ -161,11 +161,61 @@ Each stage must keep O1 at 0, move named O2 metrics down, and win O4 on the pane
    part. Labels become a deliberate choice for real buses (`D0..D7` from pin
    names), not a fallback.
 
+## Ledger
+
+Each stage records its measured effect at the pinned corpus (sb3-creator
+`de3c53c8`, 2,547 circuits), with the SAME scorer run on the tree before and
+after. A rise is allowed only when it is written down here with its cause.
+
+### Stage 1, power ports
+
+| metric | before | after | |
+|---|---|---|---|
+| defect-free drawings | 11 | **254** | |
+| railLabels | 19,983 | 364 | the rest are labels on battery nets, which are not ports |
+| lonePower | 4,011 | 127 | the rest are batteries whose connections are all labels |
+| gndHigh | 1,862 | 0 | the ground glyph always points down |
+| crossings | 5,237 | 4,012 | |
+| textOnCopper | 2,232 | 1,962 | |
+| islands | 6,727 | 6,714 | |
+| **brokenPairs** | 3,004 | **3,244** | **+240, a trade** |
+| **autoNames** | 17,472 | **17,538** | **+66, a trade** |
+
+The two rises have one cause. Taking the VCC/GND symbols out of the rank
+grid re-packs its columns, and the grid router (unchanged) then collides
+differently: a few hundred two-pin nets that used to route now fall back to
+`N0x` labels. Example: `disp-sevenseg/circuit.pico`, 3 more labelled pairs.
+Stage 4 replaces this placement. Not fixed here, because a local nudge
+would only move the churn somewhere else.
+
+**Truth (O1) stayed at 0.** Two contract changes went with it, both
+mutation-proved:
+- class D: a `vcc`/`gnd` part counts as drawn when a port of its OWN kind sits
+  on its net. Drawing ground with a supply glyph turns D red: 2,427 hits.
+- correspondence: the same rule on the drawing side. The same mutation gives
+  2,402 red circuits.
+
+**New ink the audit could not see.** A port glyph is drawn ink, and no
+detector read it. The audit's class P now treats any foreign conductor
+meeting a glyph, crossings included, as contact. Its first run found **137
+real hits in 65 circuits**: routes committed before the port reserved its
+box. Placing ports before any routing brings that to 0. While fixing it,
+`labelPin`'s fallback was found to keep a leader that touched copper
+(classes P and W, 1 + 2 cases exposed by the moved symbols). It now gives up
+text clearance before leader clearance, and leader clearance never.
+
+Two mutation proofs in `schematic-geometry-corpus` (W, G) used the first
+matching corpus circuit as their fixture, and that circuit lost its material
+when the GND trunk became ports. They now walk the corpus until a circuit has
+the material. A used-up example is not a weak detector, but it fails like one.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
-- O2: a committed `schematic-readability-ratchet.json` of per-metric totals;
-  CI fails if any total rises; lowering it is part of the PR that earns it.
+- O2: `docs/schematic-readability-ratchet.json` holds per-metric totals and
+  `test/schematic-readability-ratchet.test.js` fails if any of them rises.
+  Lowering a total is part of the PR that earns it. A rise needs a Ledger
+  entry giving its cause, in the same PR.
 - Panel goldens (C2) are reviewed as PNGs before any baseline update, with the
   O4 receipt linked from the PR.
 - bw-circuit-ui and brickwright both carry baselines; a stage that moves the

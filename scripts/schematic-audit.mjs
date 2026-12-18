@@ -23,7 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 await import(path.join(here, '..', 'test', '_setup.js'));
 const { Circuit, resetIds } = await import(path.join(here, '..', 'src', 'model', 'circuit.js'));
 const { projectSchematic } = await import(path.join(here, '..', 'src', 'model', 'schematic-projection.js'));
-const { shapeFor } = await import(path.join(here, '..', 'src', 'model', 'schematic-symbols.js'));
+const { shapeFor, portGlyph } = await import(path.join(here, '..', 'src', 'model', 'schematic-symbols.js'));
 
 const INFRA_KINDS = new Set([
     'breadboard', 'breadboard_full', 'breadboard_half', 'breadboard_mini', 'meter',
@@ -355,6 +355,24 @@ function missingPins (projection, nets, parts, idx) {
 function labelLeaderContact (projection) {
     const segs = segmentsOf(projection);
     const out = [];
+    // A power port's glyph (ground bars, supply bar) is drawn ink with no
+    // crossing convention: ANY foreign conductor meeting it, crossing included,
+    // reads as a connection to that supply. Stricter than the leader rule.
+    for (const l of projection.netLabels || []) {
+        if (!l.port) continue;
+        for (const [x1, y1, x2, y2] of portGlyph(l)) {
+            const gx1 = Math.min(x1, x2) - 0.5, gx2 = Math.max(x1, x2) + 0.5;
+            const gy1 = Math.min(y1, y2) - 0.5, gy2 = Math.max(y1, y2) + 0.5;
+            for (const s of segs) {
+                if (s.netId === l.netId) continue;
+                const sx1 = Math.min(s.a.x, s.b.x), sx2 = Math.max(s.a.x, s.b.x);
+                const sy1 = Math.min(s.a.y, s.b.y), sy2 = Math.max(s.a.y, s.b.y);
+                if (sx1 <= gx2 && gx1 <= sx2 && sy1 <= gy2 && gy1 <= sy2) {
+                    out.push({ label: l.text, net: l.netId, other: s.netId, glyph: l.port, x: x1, y: y1 });
+                }
+            }
+        }
+    }
     for (const l of projection.netLabels || []) {
         const la = { x: l.x1, y: l.y1 }, lb = { x: l.x2, y: l.y2 };
         const lead = { netId: l.netId, a: la, b: lb };
@@ -905,8 +923,26 @@ export function analyse (file) {
 
     // Parts present and electrical in the file, absent from the artwork.
     const drawn = new Set(proj.symbols.map((s) => s.id));
+    // A supply or ground post is drawn as the power PORTS on its net, the
+    // schematic convention (docs/SCHEMATIC-READABILITY-PLAN.md, stage 1). It
+    // is drawn iff a port of the matching kind sits on its net, or nothing
+    // else on that net is drawn (an unconnected part MAY be omitted, §1).
+    const portKindsOn = new Map();
+    for (const l of proj.netLabels || []) {
+        if (!l.port) continue;
+        if (!portKindsOn.has(l.netId)) portKindsOn.set(l.netId, new Set());
+        portKindsOn.get(l.netId).add(l.port);
+    }
+    const drawnPins = new Set();
+    for (const sym of proj.symbols || []) for (const pin of sym.pins || []) if (pin.netId) drawnPins.add(pin.netId);
+    const drawnAsPorts = (p) => {
+        if (p.kind !== 'vcc' && p.kind !== 'gnd') return false;
+        const mine = nets.filter((n) => n.terminals.some((t) => t.part === p.id));
+        if (mine.length === 0) return true;
+        return mine.every((n) => portKindsOn.get(n.id)?.has(p.kind) || !drawnPins.has(n.id));
+    };
     const droppedParts = loaded.parts
-        .filter((p) => !INFRA_KINDS.has(p.kind) && !drawn.has(p.id))
+        .filter((p) => !INFRA_KINDS.has(p.kind) && !drawn.has(p.id) && !drawnAsPorts(p))
         .map((p) => `${p.id}:${p.kind}`);
 
     // Solver nets with >=2 VISIBLE terminals that got neither copper nor label.

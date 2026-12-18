@@ -105,7 +105,7 @@ function solverUF(resolvedNets, parts) {
   return uf;
 }
 
-function projUF(projection) {
+function projUF(projection, resolvedNets = [], parts = []) {
   const uf = new UF();
   const byNet = new Map();
   for (const sym of projection.symbols) {
@@ -113,6 +113,19 @@ function projUF(projection) {
       if (!pin.netId) continue;
       if (!byNet.has(pin.netId)) byNet.set(pin.netId, []);
       byNet.get(pin.netId).push(tKey(sym.id, pin.name));
+    }
+  }
+  // A vcc/gnd part is drawn as the power PORTS on its net. A port of the
+  // part's OWN kind on a net is that part's terminal there; a port of the
+  // other kind is not, so a ground drawn with a supply glyph still fails.
+  const kindOf = new Map(parts.map(p => [p.id, p.kind]));
+  const netById = new Map(resolvedNets.map(n => [n.id, n]));
+  for (const l of projection.netLabels || []) {
+    if (!l.port) continue;
+    for (const t of netById.get(l.netId)?.terminals ?? []) {
+      if (kindOf.get(t.part) !== l.port) continue;
+      if (!byNet.has(l.netId)) byNet.set(l.netId, []);
+      byNet.get(l.netId).push(tKey(t.part, t.terminal));
     }
   }
   for (const members of byNet.values()) {
@@ -220,7 +233,7 @@ function multiNetTerminals(resolvedNets, parts) {
  */
 function compareConnectivity(resolvedNets, parts, projection) {
   const suf = solverUF(resolvedNets, parts);
-  const puf = projUF(projection);
+  const puf = projUF(projection, resolvedNets, parts);
   const gaps = undeclaredTerminals(parts, resolvedNets);
   const caseMismatches = caseMismatchTerminals(parts);
   const multiNets = multiNetTerminals(resolvedNets, parts);

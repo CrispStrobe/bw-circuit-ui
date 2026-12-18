@@ -15,7 +15,7 @@
  * @module
  */
 
-import { shapeFor, artReachesPins, artCopper } from './schematic-symbols.js';
+import { shapeFor, artReachesPins, artCopper, portGlyph } from './schematic-symbols.js';
 import { dist } from './exact-hypot.js';
 
 const COL_W = 150;
@@ -27,6 +27,12 @@ const PIN_PITCH = 18;
 const SYMBOL_GAP_Y = 30;
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
+// Supply and ground posts are drawn the conventional way: as a power PORT at
+// every pin on their net, never as one isolated symbol wired to everything
+// through labels. Measured before this (docs/SCHEMATIC-READABILITY-PLAN.md):
+// 4,011 lone VCC/GND symbols and 19,983 rail labels over 2,547 circuits, with
+// ground drawn in the upper half of 1,862 sheets.
+const PORT_KINDS = new Set(['vcc', 'gnd']);
 
 /**
  * @param {Array<object>} parts - circuit parts (breadboards/meters are skipped)
@@ -74,6 +80,7 @@ export function projectSchematic(parts, nets) {
   // Columns, rows within column ordered by (barycenter of neighbours, id).
   const cols = new Map();
   for (const p of electrical) {
+    if (PORT_KINDS.has(p.kind)) continue;
     const c = rank.get(p.id);
     if (!cols.has(c)) cols.set(c, []);
     cols.get(c).push(p);
@@ -248,6 +255,7 @@ export function projectSchematic(parts, nets) {
 
   const symbols = [];
   for (const p of electrical) {
+    if (PORT_KINDS.has(p.kind)) continue;
     const col = layoutCol.get(p.id);
     const row = rowOf.get(p.id);
     const x = MARGIN_X + col * COL_W;
@@ -308,26 +316,14 @@ export function projectSchematic(parts, nets) {
   // of the first voltage source is the reference node. The schematic must show
   // that fact instead of silently dropping the ground symbol.
   const hasExplicitGround = electrical.some(p => p.kind === 'gnd');
+  let implicitGroundNetId = null;
   if (!hasExplicitGround) {
-    let groundNetId = null;
     for (const net of nets) {
       if (net.terminals.some(t => t.terminal === 'neg' &&
           electrical.some(p => p.id === t.part && p.kind === 'vsource'))) {
-        groundNetId = net.id;
+        implicitGroundNetId = net.id;
         break;
       }
-    }
-    if (groundNetId) {
-      const col = symbols.length ? Math.max(...symbols.map(s => s.col)) + 1 : 1;
-      const x = MARGIN_X + col * COL_W;
-      const y = MARGIN_Y;
-      symbols.push({
-        id: '__implicit_gnd__', kind: 'gnd', label: 'GND', params: {}, col, row: 0,
-        x, y,
-        pins: [{name: 'gnd', netId: groundNetId, side: 'left', x: x - PIN_HALF, y}],
-        pinsPerSide: 1,
-        generic: !artReachesPins(shapeFor('gnd', {}), [{x: -PIN_HALF, y: 0}]),
-      });
     }
   }
 
@@ -347,6 +343,14 @@ export function projectSchematic(parts, nets) {
   // body — something to route around rather than through.
   const labelBoxes = [];
   const netIds = [...netPins.keys()].sort();
+  const supplyKindOf = (netId) => {
+    if (netId === implicitGroundNetId) return 'gnd';
+    const terms = netPins.get(netId) || [];
+    if (terms.some(t => partById.get(t.part)?.kind === 'gnd' || /^gnd$/i.test(t.terminal))) return 'gnd';
+    if (terms.some(t => partById.get(t.part)?.kind === 'vcc' || /^(vcc|5v|3v3)$/i.test(t.terminal))) return 'vcc';
+    return null;
+  };
+  const isSupplyNet = (netId) => supplyKindOf(netId) !== null;
   // First pass: pick each net's gap (between column g-1 and g).
   const routed = [];
   const gapUse = new Map(); // gap index → nets in it
@@ -355,24 +359,32 @@ export function projectSchematic(parts, nets) {
     for (const s of symbols) {
       for (const pin of s.pins) if (pin.netId === netId) pins.push(pin);
     }
-    if (pins.length < 2) continue;
+    // A supply net is drawn as ports, so ONE drawn pin on it is still a
+    // connection: its partner is the rail, which is no longer a symbol.
+    const supply = isSupplyNet(netId);
+    if (pins.length < (supply ? 1 : 2)) continue;
+    if (supply && (netPins.get(netId) ?? []).length < 2 && netId !== implicitGroundNetId) continue;
     const midX = (Math.min(...pins.map(p => p.x)) + Math.max(...pins.map(p => p.x))) / 2;
     // Gap g sits at MARGIN_X + g*COL_W - COL_W/2; choose the nearest.
     const gap = Math.max(0, Math.round((midX - MARGIN_X + COL_W / 2) / COL_W));
-    if (!gapUse.has(gap)) gapUse.set(gap, []);
-    gapUse.get(gap).push(netId);
+    if (!supply) {
+      if (!gapUse.has(gap)) gapUse.set(gap, []);
+      gapUse.get(gap).push(netId);
+    }
     routed.push({ netId, pins, gap });
   }
   // Dense digital machines become less truthful, not more, when every bus
   // bit is drawn as a full-height trunk. Conventional schematics use repeated
   // net labels for exactly this case. Small teaching circuits retain direct
   // wires; dense circuits get short labelled stubs with stable N01... names.
-  const pinCount = routed.reduce((n, r) => n + r.pins.length, 0);
-  const labelledRouting = routed.length > 18 || pinCount > 52;
+  // Supply nets are ports, not trunks, so they do not make a drawing dense.
+  const trunked = routed.filter(r => !isSupplyNet(r.netId));
+  const pinCount = trunked.reduce((n, r) => n + r.pins.length, 0);
+  const labelledRouting = trunked.length > 18 || pinCount > 52;
   const netName = (r, index) => {
-    const terms = netPins.get(r.netId) || [];
-    if (terms.some(t => partById.get(t.part)?.kind === 'gnd' || /^gnd$/i.test(t.terminal))) return 'GND';
-    if (terms.some(t => partById.get(t.part)?.kind === 'vcc' || /^(vcc|5v|3v3)$/i.test(t.terminal))) return 'VCC';
+    const kind = supplyKindOf(r.netId);
+    if (kind === 'gnd') return 'GND';
+    if (kind === 'vcc') return 'VCC';
     return `N${String(index + 1).padStart(2, '0')}`;
   };
   // A label text IS the connection when routing falls back to labels: a
@@ -414,7 +426,7 @@ export function projectSchematic(parts, nets) {
   // that needs no nudge renders byte-identically.
   const LABEL_NUDGES = [0, -7, 7, -12, 12];
   const LABEL_TEXT_SIZE = 6.5;
-  const labelPin = (r, text, pin) => {
+  const labelPin = (r, text, pin, port = null) => {
     const vectors = {
       left: [-1, 0, 'end'], right: [1, 0, 'start'],
       top: [0, -1, 'middle'], bottom: [0, 1, 'middle'],
@@ -490,6 +502,40 @@ export function projectSchematic(parts, nets) {
     }
     // Nothing clear: keep the leader rule's answer, which is the one that
     // matters for connectivity, and let the corpus ratchet record the text.
+    // Fallback tiers, in order of what they give up. Truth first: a leader
+    // touching foreign copper is a false connection (class P), text on
+    // foreign copper misleads a reader (W), text over a body only hides ink.
+    // Before the tiers existed the fallback kept the primary direction even
+    // when its leader touched copper; power ports moving symbols exposed it
+    // (pc96-four-bit-adder N14, disp-sevenseg N13).
+    const leaderClear = (dir, l) => {
+      const a = {x: pin.x, y: pin.y};
+      const b2 = {x: pin.x + dir[0] * l, y: pin.y + dir[1] * l};
+      return !segmentTouchesForeignConductor(a, b2, r.netId) && (dir === primary || !crossesAnyBody(a, b2));
+    };
+    // Reach further before giving anything up: longer leaders and wider
+    // nudges, text clear of copper AND bodies; only then allow a body.
+    for (const bodyOk of [false, true]) {
+      for (const dir of [primary, ...AROUND]) {
+        if (chosen) break;
+        for (const nudge of [...LABEL_NUDGES, -18, 18]) {
+          if (chosen) break;
+          for (const l of [...LEADER_LENGTHS, 26, 30, 36]) {
+            if (!leaderClear(dir, l)) continue;
+            const b = textBox(l, nudge, dir);
+            if (boxTouchesForeignConductor(b.x1, b.y1, b.x2, b.y2, r.netId)) continue;
+            if (!bodyOk && boxCrossesAnyBody(b)) continue;
+            chosen = {len: l, box: b, dir};
+            break;
+          }
+        }
+      }
+    }
+    for (const dir of [primary, ...AROUND]) {
+      if (chosen) break;
+      const l = LEADER_LENGTHS.find(len => leaderClear(dir, len));
+      if (l != null) chosen = {len: l, box: textBox(l, 0, dir), dir};
+    }
     if (!chosen) {
       const l = LEADER_LENGTHS.find(len => !segmentTouchesForeignConductor(
         {x: pin.x, y: pin.y}, {x: pin.x + dx * len, y: pin.y + dy * len}, r.netId)) ?? 13;
@@ -500,10 +546,19 @@ export function projectSchematic(parts, nets) {
     netLabels.push({netId: r.netId, text,
       x1: pin.x, y1: pin.y, x2, y2,
       x: chosen.box.x, y: chosen.box.y,
-      anchor: canchor});
+      anchor: canchor, ...(port ? {port} : {})});
     registerConductor({x: pin.x, y: pin.y}, {x: x2, y: y2}, r.netId);
     labelBoxes.push({netId: r.netId, left: chosen.box.x1, right: chosen.box.x2,
       top: chosen.box.y1, bottom: chosen.box.y2});
+    // A power port's glyph is ink no route may touch OR cross: a wire through
+    // a ground symbol's bars reads as grounded, whatever the convention says
+    // about crossings. Reserve its box the way label text is reserved.
+    const glyph = port ? portGlyph({x2, y2, port}) : [];
+    if (glyph.length) {
+      const xs = glyph.flatMap(g => [g[0], g[2]]), ys = glyph.flatMap(g => [g[1], g[3]]);
+      labelBoxes.push({netId: r.netId, left: Math.min(...xs) - 1, right: Math.max(...xs) + 1,
+        top: Math.min(...ys) - 1, bottom: Math.max(...ys) + 1});
+    }
   };
   const bodyBounds = (s) => {
     const art = s.generic ? null : shapeFor(s.kind, s.params);
@@ -818,7 +873,17 @@ export function projectSchematic(parts, nets) {
 
   // Second pass: spread the nets of each gap across its usable band.
   const BAND = COL_W - 2 * PIN_HALF - 24; // free space between column pin tips
+  // Ports FIRST: a glyph reserves its box, and only routes committed AFTER
+  // the reservation can see it. Placed in net order alongside the routes,
+  // 137 ports across 65 circuits had a foreign wire through their glyph.
+  for (const r of routed) {
+    const port = supplyKindOf(r.netId);
+    if (!port) continue;
+    const text = routeName.get(r.netId);
+    for (const pin of r.pins) labelPin(r, text, pin, port);
+  }
   for (const [routeIndex, r] of routed.entries()) {
+    if (supplyKindOf(r.netId)) continue;
     if (labelledRouting) {
       const text = routeName.get(r.netId);
       for (const pin of r.pins) labelPin(r, text, pin);

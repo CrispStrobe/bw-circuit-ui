@@ -754,6 +754,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
    * fixture — has neither. Failing to find ANY such circuit is itself a
    * failure, because then the detector has never been exercised.
    */
+  // Every corpus projection satisfying `want`, lazily. A mutation proof
+  // walks these until one carries the material it needs: a fixed first match
+  // goes stale when the drawing changes (power ports took the GND trunk, and
+  // with it the junction dots, out of 43-rc-timing), and a stale fixture
+  // reads as a weak detector when it is only a used-up example.
+  function* projections(want) {
+    for (const f of files) {
+      let proj;
+      try {
+        resetIds();
+        const loaded = Circuit.fromJSON(JSON.parse(readFileSync(f.path, 'utf-8')));
+        proj = projectSchematic(loaded.parts, loaded.resolvedNets || []);
+      } catch { continue; /* another gate's problem */ }
+      if (want(proj)) yield { proj, id: f.id };
+    }
+  }
+
   function findProjection(want, what) {
     for (const f of files) {
       try {
@@ -939,21 +956,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
   test('MUTATION: widening a net label onto foreign copper turns class W red', () => {
-    const { proj, id } = findProjection(
-      p => (p.netLabels || []).length > 0 && (p.wires || []).length > 0,
-      'a drawing carrying both net labels and copper');
-    console.log(`  class W mutation fixture: ${id}`);
-    const before = labelTextOnForeignCopperOf(proj).length;
     // Lengthen one label's text until its box reaches a foreign conductor.
     // The text box is derived from the STRING, so this proves the class reads
     // the drawn text and not some stored rectangle.
-    let caught = false; let victim = null; let saved = null;
-    for (const l of proj.netLabels) {
-      victim = l; saved = l.text;
-      l.text = saved + 'X'.repeat(60);
-      if (labelTextOnForeignCopperOf(proj).length > before) { caught = true; break; }
-      l.text = saved; victim = null;
+    let caught = false; let victim = null; let saved = null; let proj = null; let id = null;
+    for (const cand of projections(p => (p.netLabels || []).length > 0 && (p.wires || []).length > 0)) {
+      ({ proj, id } = cand);
+      const before = labelTextOnForeignCopperOf(proj).length;
+      for (const l of proj.netLabels) {
+        victim = l; saved = l.text;
+        l.text = saved + 'X'.repeat(60);
+        if (labelTextOnForeignCopperOf(proj).length > before) { caught = true; break; }
+        l.text = saved; victim = null;
+      }
+      if (caught) { cand.before = before; var wBefore = before; break; }
     }
+    console.log(`  class W mutation fixture: ${id}`);
+    const before = wBefore;
     assert.ok(caught,
       `no label in ${id} could be widened onto a foreign conductor, so class W was never `
       + 'exercised and its ratchet means nothing');
@@ -979,18 +998,19 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
   test('MUTATION: removing a junction dot from a real tee turns class G red', () => {
-    const { proj, id } = findProjection(
-      p => p.junctions.length > 0 && crossingsOf(p).sameNetTeeNoDot.length === 0,
-      'junction dots on a clean drawing');
-    console.log(`  class G mutation fixture: ${id}`);
     // Remove dots one at a time: not every dot sits on a T (the two extreme
     // pins of a trunk are corners), so the proof must find one that does.
-    let caught = false;
-    for (let i = 0; i < proj.junctions.length && !caught; i++) {
-      const [dropped] = proj.junctions.splice(i, 1);
-      caught = crossingsOf(proj).sameNetTeeNoDot.length > 0;
-      proj.junctions.splice(i, 0, dropped);
+    let caught = false; let proj = null; let id = null;
+    for (const cand of projections(p => p.junctions.length > 0 && crossingsOf(p).sameNetTeeNoDot.length === 0)) {
+      ({ proj, id } = cand);
+      for (let i = 0; i < proj.junctions.length && !caught; i++) {
+        const [dropped] = proj.junctions.splice(i, 1);
+        caught = crossingsOf(proj).sameNetTeeNoDot.length > 0;
+        proj.junctions.splice(i, 0, dropped);
+      }
+      if (caught) break;
     }
+    console.log(`  class G mutation fixture: ${id}`);
     assert.ok(caught,
       `removing any single junction dot from ${id} left class G silent — a branch with no dot `
       + 'reads as two wires passing over each other, and the detector must say so');

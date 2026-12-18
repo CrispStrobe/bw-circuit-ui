@@ -15,7 +15,8 @@
  *   islands        non-power symbol whose every connection is a label (no copper)
  *   lonePower      vcc/gnd symbol whose only pin carries a label (VCC—[VCC])
  *   brokenPairs    net of exactly two pins drawn as labels, not one wire
- *   railLabels     labels on a supply/ground net (convention: power ports)
+ *   railLabels     text labels on a supply/ground net (power PORTS do not count:
+ *                  they are the convention this metric asks for)
  *   autoNames      labels like N04 — a name the reader cannot interpret
  *   crossings      proper X crossings between different nets' copper
  *   bends          corners in drawn copper
@@ -144,6 +145,7 @@ export function scoreSchematic(proj) {
   // Supply nets: those holding a power-kind part's pin.
   const powerNets = new Set();
   for (const s of syms) if (POWER_KINDS.has(s.kind)) for (const p of s.pins || []) if (p.netId) powerNets.add(p.netId);
+  for (const l of proj.netLabels) if (l.port) powerNets.add(l.netId);
 
   for (const s of syms) {
     const live = (s.pins || []).filter(p => p.netId && (pinsByNet.get(p.netId) || []).length >= 2);
@@ -154,10 +156,11 @@ export function scoreSchematic(proj) {
     else m.islands++;
   }
   for (const [net, pins] of pinsByNet) {
+    if (powerNets.has(net)) continue; // supply nets are ports by convention, not broken pairs
     if (pins.length === 2 && labelledNets.has(net) && !(segsByNet.get(net) || []).length) m.brokenPairs++;
   }
   for (const l of proj.netLabels) {
-    if (powerNets.has(l.netId)) m.railLabels++;
+    if (powerNets.has(l.netId) && !l.port) m.railLabels++;
     if (/^N\d+$/.test(l.text)) m.autoNames++;
   }
 
@@ -186,6 +189,7 @@ export function scoreSchematic(proj) {
     texts.push(...g.texts);
   }
   for (const l of proj.netLabels) {
+    if (l.port === 'gnd' && l.text === 'GND') continue; // glyph only, no text drawn
     texts.push({
       own: null, net: l.netId, kind: 'net', leader: { a: { x: l.x1, y: l.y1 }, b: { x: l.x2, y: l.y2 } },
       box: textBox(l.x, l.y, l.text, 6.5, l.anchor),

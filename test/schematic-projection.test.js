@@ -25,8 +25,13 @@ test('projection: symbols for electrical parts, breadboard excluded', () => {
   const c = buildSeated();
   const proj = projectSchematic(c.parts, c.board.getNets());
   const kinds = proj.symbols.map(s => s.kind).sort();
-  // Implicit GND symbol is projected when no explicit GND part exists.
-  assert.deepEqual(kinds, ['gnd', 'led', 'resistor', 'vsource']);
+  // With no explicit GND part, the source's negative terminal is still the
+  // reference node, and the drawing must say so: as a ground PORT on that
+  // net, not as a separate symbol (docs/SCHEMATIC-READABILITY-PLAN.md).
+  assert.deepEqual(kinds, ['led', 'resistor', 'vsource']);
+  const negNet = proj.symbols.find(s => s.kind === 'vsource').pins.find(p => p.name === 'neg').netId;
+  assert.ok(proj.netLabels.some(l => l.port === 'gnd' && l.netId === negNet),
+    'the reference node carries a ground port');
   assert.ok(!proj.symbols.some(s => s.kind === 'breadboard'));
   // The source anchors the left.
   const src = proj.symbols.find(s => s.kind === 'vsource');

@@ -9,7 +9,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { projectSchematic } from '../model/schematic-projection.js';
-import { shapeFor } from '../model/schematic-symbols.js';
+import { shapeFor, portGlyph, portShowsText } from '../model/schematic-symbols.js';
 import { classifyWheel } from '../interaction/transform.js';
 import { renderSchematicSvg } from '../model/schematic-svg.js';
 import { downloadText, downloadBlob } from '../model/exporters/download.js';
@@ -336,8 +336,13 @@ export function SchematicPanel({ parts, nets, lang = 'en' }) {
         <g key={`${label.netId}-${i}`}>
           <line x1={label.x1} y1={label.y1} x2={label.x2} y2={label.y2}
             stroke="#3d5a75" strokeWidth={1.2} />
-          <text x={label.x} y={label.y} textAnchor={label.anchor}
-            fill="#64748b" fontSize={6.5} fontFamily="monospace">{label.text}</text>
+          {portGlyph(label).map(([x1, y1, x2, y2], k) => (
+            <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3d5a75" strokeWidth={1.2} />
+          ))}
+          {portShowsText(label) && (
+            <text x={label.x} y={label.y} textAnchor={label.anchor}
+              fill="#64748b" fontSize={6.5} fontFamily="monospace">{label.text}</text>
+          )}
         </g>
       ))}
       {proj.symbols.map(s => <Symbol key={s.id} s={s} />)}

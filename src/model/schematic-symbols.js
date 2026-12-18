@@ -482,3 +482,29 @@ export function artReachesPins (art, localPins) {
   if (!copper.length) return false;
   return localPins.every((p) => copper.some((seg) => pointToSegment(p.x, p.y, seg[0], seg[1]) <= REACH));
 }
+
+/**
+ * A power port's glyph at the free end of its leader, as sheet-coordinate
+ * segments [x1, y1, x2, y2]. ONE definition for both renderers (the SVG
+ * exporter and SchematicPanel), so the two never draw different supplies.
+ * Ground points down (three shrinking bars); supply points up (one bar).
+ * Orientation is fixed regardless of the leader's direction, which is the
+ * convention: a reader finds ground by looking down.
+ */
+export function portGlyph(label) {
+  const x = label.x2, y = label.y2;
+  if (label.port === 'gnd') {
+    // Sized for the 18px pin pitch: a ground port above a supply port on
+    // the next pin leaves 7px between the two glyphs, so they read as two.
+    return [[x, y, x, y + 3], [x - 5, y + 3, x + 5, y + 3], [x - 3, y + 5, x + 3, y + 5], [x - 1, y + 7, x + 1, y + 7]];
+  }
+  if (label.port === 'vcc') {
+    return [[x, y, x, y - 4], [x - 5, y - 4, x + 5, y - 4]];
+  }
+  return [];
+}
+
+/** A port whose text adds nothing to its glyph draws no text. */
+export function portShowsText(label) {
+  return !(label.port === 'gnd' && label.text === 'GND');
+}

@@ -36,7 +36,9 @@ describe('schematic symbol table', () => {
         // that could no longer fail. This one can: it fails if the panel
         // regrows a per-kind switch or stops importing the shared table.
         const panel = readFileSync(join(HERE, '..', 'src', 'components', 'SchematicPanel.jsx'), 'utf8');
-        assert.match(panel, /import \{ shapeFor \}/, 'panel must draw from the shared symbol table');
+        assert.match(panel, /import \{ shapeFor\b[^}]*\} from '\.\.\/model\/schematic-symbols\.js'/, 'panel must draw from the shared symbol table');
+        // Power ports are drawn from the same table's portGlyph, never redrawn locally.
+        assert.match(panel, /portGlyph\(label\)/, 'panel must draw power ports from the shared glyph');
         const cases = [...panel.matchAll(/case '([a-z0-9_]+)':/g)].map((m) => m[1]);
         assert.deepEqual(cases, [],
             `panel regrew a per-kind switch (${cases.join(', ')}) — artwork added there `
@@ -86,7 +88,9 @@ describe('headless SVG', () => {
     });
 
     test('draws every projected symbol', () => {
-        assert.equal(r.symbols, 5);
+        // R, C, D as symbols; the fixture's gnd and vcc parts are drawn as
+        // power ports on their nets (docs/SCHEMATIC-READABILITY-PLAN.md stage 1).
+        assert.equal(r.symbols, 3);
         assert.equal(r.generic, 0, 'this fixture is all passives — none should fall back to a box');
     });
 
