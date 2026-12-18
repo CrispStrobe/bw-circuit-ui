@@ -196,6 +196,55 @@ describe('VdpScreen keyboard input', { skip: !chromium && 'playwright not availa
     await page.close();
   });
 
+  it('binds live frames to SignalCapture: source/timestamp, register refusal, sync loss and unmount', async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    await page.goto(`http://localhost:${PORT}/test/vdp-keyboard.html`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__vdpReady === true, { timeout: 15000 });
+    await page.waitForFunction(() => window.__videoCapture?.metadata('video')?.frames > 0, { timeout: 5000 });
+    const live = await page.evaluate(() => {
+      const capture = window.__videoCapture;
+      return {
+        metadata: capture.metadata('video'),
+        latest: capture.latestFrame('video'),
+        refused: capture.measure('video', { requireWire: true }),
+        live: capture.measure('video'),
+      };
+    });
+    assert.equal(live.metadata.source, 'test-vdp');
+    assert.equal(live.metadata.rendering, 'register');
+    assert.ok(live.metadata.frames >= 1);
+    assert.ok(live.metadata.tStartMs != null && live.metadata.tStartMs >= 0);
+    assert.equal(live.latest.width, 256);
+    assert.equal(live.latest.height, 192);
+    assert.ok(live.latest.activePixels > 0);
+    assert.equal(live.latest.rendering, 'register');
+    assert.equal(live.live.ok, true);
+    assert.equal(live.refused.ok, false, 'register-rendered VDP frame cannot satisfy a wire-level measurement');
+    assert.equal(live.refused.code, 'register-rendered');
+
+    await page.evaluate(() => { window.__noSignal = true; });
+    await page.waitForFunction(() => window.__videoCapture.metadata('video').invalidatedFrames >= 1, { timeout: 5000 });
+    const lost = await page.evaluate(() => ({
+      latest: window.__videoCapture.latestFrame('video'),
+      measure: window.__videoCapture.measure('video'),
+    }));
+    assert.equal(lost.latest, null, 'no-signal frame invalidates the live capture');
+    assert.equal(lost.measure.code, 'no-frame');
+
+    await page.evaluate(() => { window.__noSignal = false; });
+    await page.waitForFunction(() => window.__videoCapture.latestFrame('video') !== null, { timeout: 5000 });
+    await page.evaluate(() => window.__unmountVdp());
+    const removed = await page.evaluate(() => ({
+      latest: window.__videoCapture.latestFrame('video'),
+      measure: window.__videoCapture.measure('video'),
+      metadata: window.__videoCapture.metadata('video'),
+    }));
+    assert.equal(removed.latest, null, 'unmounting the video face clears captured frames');
+    assert.equal(removed.measure.code, 'disconnected');
+    assert.equal(removed.metadata.connected, false);
+    await page.close();
+  });
+
   it('click-to-play hint visible before first interaction', async () => {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
     await page.goto(`http://localhost:${PORT}/test/vdp-keyboard.html`, { waitUntil: 'networkidle' });

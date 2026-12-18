@@ -17,8 +17,10 @@
  * Releases all on blur. Shows a subtle focus ring + "click to play" hint.
  */
 
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useState, useMemo } from 'react';
 import { t } from '../i18n/strings.js';
+import { SignalCapture } from 'bw-board/signal-capture.js';
+import { createVideoBinding } from '../model/signal-instruments.js';
 
 // Key → button bit mapping for setButtons (4-direction pad)
 const KEY_MAP = {
@@ -64,7 +66,8 @@ const BROWSER_TO_SCANCODE = {
   Insert: 0x52, Delete: 0x53,
 };
 
-export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, loadSnapshotFn, lang = 'en' }) {
+export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, loadSnapshotFn, lang = 'en',
+  signalCapture = null, videoSource = 'video', videoRendering = 'register' }) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const lastFrameRef = useRef(null);
@@ -76,6 +79,28 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
   const [hasInteracted, setHasInteracted] = useState(false);
   const [nativeSize, setNativeSize] = useState({ w: 256, h: 192 });
   const [fontMissing, setFontMissing] = useState(false);
+  const localSignalCapture = useRef(null);
+  if (!localSignalCapture.current) localSignalCapture.current = new SignalCapture();
+  const instrumentCapture = signalCapture || localSignalCapture.current;
+  const videoBinding = useMemo(() => createVideoBinding(instrumentCapture, {
+    name: 'video', source: videoSource, rendering: videoRendering,
+  }), [instrumentCapture]);
+  const videoBindingRef = useRef(videoBinding);
+  videoBindingRef.current = videoBinding;
+  const lastCaptureRef = useRef({ key: null, invalid: false });
+  const captureNow = useCallback(() => (
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now() : Date.now()
+  ), []);
+
+  useEffect(() => {
+    videoBinding.setSource(videoSource, videoRendering);
+    lastCaptureRef.current = { key: null, invalid: false };
+    return () => {
+      videoBinding.disconnect();
+      lastCaptureRef.current = { key: null, invalid: false };
+    };
+  }, [videoBinding, videoSource, videoRendering]);
 
   // Prefer raw hardware scancodes, then a matrix keyboard, then the direction pad.
   const useScancodes = typeof sendScancodeFn === 'function';
@@ -204,6 +229,12 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
     const v = typeof fn === 'function' ? fn() : null;
 
     if (!v || !v.rgba || v.signal === false) {
+      if (!lastCaptureRef.current.invalid) {
+        try {
+          videoBindingRef.current.record({ ...(v || {}), signal: false }, { tMs: captureNow() });
+        } catch { /* capture must not break the display */ }
+        lastCaptureRef.current = { key: null, invalid: true };
+      }
       // NO SIGNAL: clear to dark, draw placeholder text
       const w = v?.width || 256, h = v?.height || 192;
       if (canvas.width !== w) canvas.width = w;
@@ -227,6 +258,10 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
       return;
     }
     lastFrameRef.current = key;
+    try {
+      videoBindingRef.current.record(v, { tMs: captureNow() });
+      lastCaptureRef.current = { key, invalid: false };
+    } catch { /* capture must not break the display */ }
     canvas.style.imageRendering = mode === 'serial' ? 'auto' : 'pixelated';
 
     if (canvas.width !== v.width) { canvas.width = v.width; setNativeSize(s => s.w !== v.width || s.h !== v.height ? { w: v.width, h: v.height } : s); }
@@ -237,7 +272,7 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
     const missing = v.fontMissing === true;
     setFontMissing((prev) => (prev === missing ? prev : missing));
     rafRef.current = requestAnimationFrame(paint);
-  }, [lang]);
+  }, [lang, captureNow]);
 
   useEffect(() => {
     rafRef.current = requestAnimationFrame(paint);
@@ -257,6 +292,8 @@ export function VdpScreen({ videoFn, setButtonsFn, setKeysFn, sendScancodeFn, lo
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       data-vdp-screen
+      data-video-capture-source={videoSource}
+      data-video-capture-rendering={videoRendering}
       style={{
         background: '#000', borderRadius: 4, overflow: 'hidden',
         border: dragOver ? '2px solid #f59e0b' : focused ? '2px solid #3b82f6' : '1px solid #333',

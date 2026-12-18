@@ -49,6 +49,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {playScopeCapture, scopeAudioWav} from '../audio/scope-audio.js';
 import {createScopeAudioStream} from '../audio/scope-audio-stream.js';
+import {SignalCapture} from 'bw-board/signal-capture.js';
+import {createScopeAudioBinding} from '../model/signal-instruments.js';
 import {seriesFromApertureData} from '../model/scope-aperture-series.js';
 import { t } from '../i18n/strings.js';
 import {
@@ -82,10 +84,17 @@ const H = 120;
  *  channel per animation frame would be 60 of them a second to look at four. */
 const SPECTRUM_PERIOD_MS = 250;
 
-export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true }) {
+export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true, signalCapture = null }) {
   const audioPlayback = useRef({generation: 0, stop: null});
   const [audioError, setAudioError] = useState('');
   const [audioStream, setAudioStream] = useState(null);
+  const [audioCaptureInfo, setAudioCaptureInfo] = useState(null);
+  const localSignalCapture = useRef(null);
+  if (!localSignalCapture.current) localSignalCapture.current = new SignalCapture();
+  const instrumentCapture = signalCapture || localSignalCapture.current;
+  const audioSignalBinding = useMemo(() => createScopeAudioBinding(instrumentCapture, {
+    name: 'scope-audio', rendering: 'analog',
+  }), [instrumentCapture]);
   const lastStreamStatus = useRef(null);
   const stopAudio = useCallback(() => {
     audioPlayback.current.generation++;
@@ -215,6 +224,24 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true 
     return board.getScopeData(channel.handle);
   };
   const audioReady = audioInput === 'average' ? !!audioChannel : !!specChannels.length;
+  const activeAudioNet = audioInput === 'average' ? audioChannel?.netId : specChannels[0]?.netId;
+  const activeAudioSource = activeAudioNet
+    ? `scope:${activeAudioNet}${referenceNetId ? `-${referenceNetId}` : ''}` : null;
+  const recordInstrumentAudio = data => {
+    const captured = audioSignalBinding.record(data, {bandwidthHz: audioBandwidthHz});
+    setAudioCaptureInfo(captured.metadata);
+    return captured;
+  };
+  useEffect(() => {
+    if (!activeAudioSource) {
+      audioSignalBinding.disconnect();
+      setAudioCaptureInfo(null);
+      return undefined;
+    }
+    audioSignalBinding.setSource(activeAudioSource);
+    setAudioCaptureInfo(null);
+    return () => { audioSignalBinding.disconnect(); };
+  }, [audioSignalBinding, activeAudioSource, board]);
   const audioAperture = audioInput === 'average'
     ? audioChannel && readScopeCapture(board, audioChannel.handle).data?.apertureNs
     : spectra[0]?.apertureNs;
@@ -223,7 +250,9 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true 
     setAudioError('');
     const generation = audioPlayback.current.generation;
     try {
-      const stop = await playScopeCapture(audioCapture(), undefined, {bandwidthHz: audioBandwidthHz});
+      const data = audioCapture();
+      recordInstrumentAudio(data);
+      const stop = await playScopeCapture(data, undefined, {bandwidthHz: audioBandwidthHz});
       if (generation !== audioPlayback.current.generation) stop();
       else audioPlayback.current.stop = stop;
     } catch (error) {
@@ -235,6 +264,8 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true 
     setAudioError('');
     const generation = audioPlayback.current.generation;
     try {
+      const data = audioCapture();
+      recordInstrumentAudio(data);
       const stream = await createScopeAudioStream(audioCapture, {bandwidthHz: audioBandwidthHz, onStatus: status => {
         if (generation !== audioPlayback.current.generation) return;
         const previous = lastStreamStatus.current, now = Date.now();
@@ -252,7 +283,9 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true 
   };
   const exportAudio = () => {
     try {
-      const url = URL.createObjectURL(new Blob([scopeAudioWav(audioCapture(), {bandwidthHz: audioBandwidthHz})], {type: 'audio/wav'}));
+      const data = audioCapture();
+      recordInstrumentAudio(data);
+      const url = URL.createObjectURL(new Blob([scopeAudioWav(data, {bandwidthHz: audioBandwidthHz})], {type: 'audio/wav'}));
       const a = document.createElement('a'); a.href = url;
       a.download = audioCaptureKind === 'average' ? 'scope-interval-means.wav' : 'scope-capture.wav'; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -902,6 +935,20 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true 
           {t('scopeStreamUnderruns', lang, {n: audioStream.underruns})}
           {audioStream.reason && <div>{audioStream.reason}</div>}
           <div>{t('scopeStreamFoot', lang)}</div>
+        </div>}
+        {audioCaptureInfo && <div data-testid="bw-scope-audio-capture"
+          data-source={audioCaptureInfo.source}
+          data-rendering={audioCaptureInfo.rendering}
+          data-sample-rate={audioCaptureInfo.sampleRate}
+          data-samples={audioCaptureInfo.sampleCount}
+          data-chunks={audioCaptureInfo.chunks}
+          data-t-start-ms={audioCaptureInfo.tStartMs ?? ''}
+          data-t-end-ms={audioCaptureInfo.tEndMs ?? ''}
+          data-gaps={audioCaptureInfo.gapCount}>
+          {lang === 'de' ? 'Signalaufnahme' : 'Signal capture'}: {audioCaptureInfo.source} · {audioCaptureInfo.rendering}
+          {` · ${audioCaptureInfo.sampleCount} ${lang === 'de' ? 'Abtastwerte' : 'samples'}`}
+          {audioCaptureInfo.tStartMs != null
+            ? ` · t ${Number(audioCaptureInfo.tStartMs).toFixed(1)}–${Number(audioCaptureInfo.tEndMs).toFixed(1)} ms` : ''}
         </div>}
         {audioError && <div role="alert">{audioError}</div>}
       </div>}

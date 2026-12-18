@@ -2226,7 +2226,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
           />
         )}
         {debugState && typeof debugState.video === 'function' && (
-          <VdpScreen videoFn={debugState.video} setButtonsFn={debugState.setButtons} setKeysFn={debugState.setKeys} sendScancodeFn={debugState.sendScancode} loadSnapshotFn={debugState.loadSnapshot} lang={lang} />
+          <VdpScreen videoFn={debugState.video} setButtonsFn={debugState.setButtons} setKeysFn={debugState.setKeys} sendScancodeFn={debugState.sendScancode} loadSnapshotFn={debugState.loadSnapshot} videoSource={debugState.videoSource || 'machine-video'} videoRendering={debugState.videoRendering || 'register'} lang={lang} />
         )}
         {debugState && typeof debugState.audio === 'function' &&
           (parts.some((p) => p.kind === 'ay8912') || (machineResult?.chips || []).some((c) => c.kind === 'psg8912')) && (

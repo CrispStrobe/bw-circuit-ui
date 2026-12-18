@@ -6,13 +6,20 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { VdpScreen } from '../src/components/VdpScreen.jsx';
+import { SignalCapture } from 'bw-board/signal-capture.js';
 
-// Mock video: solid green frame
+// Mock video: solid green frame (or an explicit no-signal state for capture tests)
 const rgba = new Uint8ClampedArray(256 * 192 * 4);
 for (let i = 0; i < rgba.length; i += 4) { rgba[i] = 0; rgba[i+1] = 200; rgba[i+2] = 0; rgba[i+3] = 255; }
+rgba[0] = 255; rgba[1] = 0; rgba[2] = 0; rgba[3] = 255; // one active pixel
 let frame = 0;
 const missingFont = new URLSearchParams(location.search).has('missingfont');
-const videoFn = () => ({ width: 256, height: 192, rgba, frame: frame++, signal: true, fontMissing: missingFont });
+window.__noSignal = false;
+const videoFn = () => window.__noSignal
+  ? { width: 256, height: 192, signal: false }
+  : { width: 256, height: 192, rgba, frame: frame++, signal: true, fontMissing: missingFont };
+const signalCapture = new SignalCapture();
+window.__videoCapture = signalCapture;
 
 // Track setButtons calls
 window.__buttonCalls = [];
@@ -22,8 +29,10 @@ const sendScancodeFn = (code) => { window.__scancodeCalls.push(code); };
 const useScancodes = new URLSearchParams(location.search).has('scancodes');
 
 const root = createRoot(document.getElementById('root'));
+window.__unmountVdp = () => root.unmount();
 root.render(React.createElement(VdpScreen, { videoFn, setButtonsFn,
-  sendScancodeFn: useScancodes ? sendScancodeFn : undefined }));
+  sendScancodeFn: useScancodes ? sendScancodeFn : undefined,
+  signalCapture, videoSource: 'test-vdp', videoRendering: 'register' }));
 window.__vdpReady = true;
 </script>
 </body>
