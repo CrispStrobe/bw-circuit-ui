@@ -55,6 +55,19 @@ function bench(id) {
   };
 }
 
+function assertNoSharedHoles(id) {
+  const data = JSON.parse(readFileSync(join(EXAMPLES, id, 'circuit.json'), 'utf8'));
+  const taken = new Map();
+  for (const p of data.parts) {
+    if (!p.seat) continue;
+    for (const [term, hole] of Object.entries(p.seat.leadMap)) {
+      const key = `${p.seat.boardId}/${hole}`;
+      assert.ok(!taken.has(key), `${id}: ${p.id}.${term} and ${taken.get(key)} both in ${key}`);
+      taken.set(key, `${p.id}.${term}`);
+    }
+  }
+}
+
 describe('seated logic examples (skips without the sb3-creator checkout)', { skip: !EXAMPLES }, () => {
   it('every part sits at a real coordinate, and params stay in params', () => {
     // A previous example shipped with `params` leaked into `y`: every
@@ -73,17 +86,8 @@ describe('seated logic examples (skips without the sb3-creator checkout)', { ski
 
   it('seats do not short: no two parts share a breadboard hole', () => {
     for (const id of ['pc90-74hc08-and-gate', 'pc92-and-or-xor-compared', 'pc96-four-bit-adder-74hc283',
-      'pc97-logic-calculator', 'pc115-the-stack', 'pc116-call-and-return']) {
-      const data = JSON.parse(readFileSync(join(EXAMPLES, id, 'circuit.json'), 'utf8'));
-      const taken = new Map();
-      for (const p of data.parts) {
-        if (!p.seat) continue;
-        for (const [term, hole] of Object.entries(p.seat.leadMap)) {
-          const key = `${p.seat.boardId}/${hole}`;
-          assert.ok(!taken.has(key), `${id}: ${p.id}.${term} and ${taken.get(key)} both in ${key}`);
-          taken.set(key, `${p.id}.${term}`);
-        }
-      }
+      'pc97-logic-calculator']) {
+      assertNoSharedHoles(id);
     }
   });
 
@@ -193,6 +197,12 @@ describe('seated pc115/pc116 — the stack and CALL/RET', { skip: !EXAMPLES || !
     const pop = () => { pulse(POP); return data(); };
     return {sp, data, clear, push, pop};
   }
+
+  it('pc115/pc116 seats do not short: no two parts share a breadboard hole', () => {
+    for (const id of ['pc115-the-stack', 'pc116-call-and-return']) {
+      assertNoSharedHoles(id);
+    }
+  });
 
   it('pc115 pushes two values and pops them in reverse, including wrap and reset', () => {
     const b = seatBench('pc115-the-stack');
