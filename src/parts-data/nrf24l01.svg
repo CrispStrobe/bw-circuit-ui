@@ -1,11 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 45" width="64" height="45">
-  <!-- NRF24L01 — bench-style -->
-  <rect x="2" y="2" width="60" height="33" rx="2" fill="#1a1a6b" stroke="#0d0d4d" stroke-width="0.8"/>
-  <text x="32" y="18.5" text-anchor="middle" font-family="monospace" font-size="4" fill="#aaa">NRF24L01</text>
+  <!-- NRF24L01 — 2.4 GHz SPI transceiver module -->
+  <rect x="2" y="2" width="60" height="33" rx="2" fill="#141e30" stroke="#2c3e50" stroke-width="0.9"/>
+  <!-- PCB trace meander antenna -->
+  <path d="M6 12 V5 H10 V10 H14 V5 H18 V10 H22 V5 H26 V12" fill="none" stroke="#d4af37" stroke-width="1.2" stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- 16 MHz crystal -->
+  <rect x="31" y="5.5" width="9" height="5" rx="1.2" fill="#bdc3c7" stroke="#7f8c8d" stroke-width="0.5"/>
+  <!-- nRF24L01+ QFN-20 IC -->
+  <rect x="44" y="5" width="12" height="12" rx="0.8" fill="#1c1c1c" stroke="#555" stroke-width="0.6"/>
+  <circle cx="46.2" cy="7.2" r="0.7" fill="#95a5a6"/>
+  <text x="50" y="12.5" text-anchor="middle" font-family="monospace" font-size="3" fill="#bdc3c7">24L01</text>
+  <!-- Module silkscreen -->
+  <text x="22" y="21" text-anchor="middle" font-family="monospace" font-size="4.4" font-weight="bold" fill="#ecf0f1">nRF24L01+</text>
+  <text x="22" y="25.5" text-anchor="middle" font-family="monospace" font-size="3" fill="#5dade2">2.4 GHz SPI</text>
+  <!-- Pin labels -->
+  <g font-family="monospace" font-size="2.4" fill="#d0d7de" text-anchor="middle">
+    <text x="8" y="33.2">VCC</text>
+    <text x="16" y="33.2">GND</text>
+    <text x="24" y="33.2">CE</text>
+    <text x="32" y="33.2">CSN</text>
+    <text x="40" y="33.2">SCK</text>
+    <text x="48" y="33.2">MOSI</text>
+    <text x="56" y="33.2">MISO</text>
+    <text x="61.5" y="33.2">IRQ</text>
+  </g>
+  <!-- 8-pin header leads (exact sidecar terminal coordinates) -->
   <line x1="8" y1="35" x2="8" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
-  <circle cx="8" cy="45" r="1.5" fill="#c0c0c0"/>
+  <circle cx="8" cy="45" r="1.5" fill="#e74c3c"/>
   <line x1="16" y1="35" x2="16" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
-  <circle cx="16" cy="45" r="1.5" fill="#c0c0c0"/>
+  <circle cx="16" cy="45" r="1.5" fill="#7f8c8d"/>
   <line x1="24" y1="35" x2="24" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
   <circle cx="24" cy="45" r="1.5" fill="#c0c0c0"/>
   <line x1="32" y1="35" x2="32" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
@@ -17,5 +39,5 @@
   <line x1="56" y1="35" x2="56" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
   <circle cx="56" cy="45" r="1.5" fill="#c0c0c0"/>
   <line x1="64" y1="35" x2="64" y2="45" stroke="#aaa" stroke-width="1.2" stroke-linecap="round"/>
-  <circle cx="64" cy="45" r="1.5" fill="#c0c0c0"/>
+  <circle cx="64" cy="45" r="1.5" fill="#f39c12"/>
 </svg>

@@ -241,6 +241,8 @@ const CATEGORIES = [
         tooltip: 'FM IF chip: limits the 10.7 MHz IF and turns its frequency swing into audio with a quadrature detector; its dial tunes the quadrature coil' },
       { kind: 'dipole', label: 'Folded dipole (VHF)', params: { heightM: 0.95, ohms: 300, angleDeg: 0 }, color: '#8a6a3e',
         tooltip: 'Half-wave folded dipole for the FM band: strongest broadside to the station, nothing end-on; its dial turns it' },
+      { kind: 'nrf24l01', label: 'nRF24L01+ 2.4 GHz', params: {}, color: '#1a5276',
+        tooltip: '2.4 GHz SPI wireless transceiver — 8 pins (VCC, GND, CE, CSN, SCK, MOSI, MISO, IRQ); pairs on matching RF channel and pipe address' },
     ],
   },
   {
