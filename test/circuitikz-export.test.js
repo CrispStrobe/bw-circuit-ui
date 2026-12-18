@@ -1,4 +1,5 @@
 import './_setup.js';
+import { portShowsText } from '../src/model/schematic-symbols.js';
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {Circuit} from '../src/model/circuit.js';
@@ -89,11 +90,15 @@ describe('X1.4 circuitikz export', () => {
       parts: [
         {id: 'VCC1', kind: 'vcc', params: {}},
         {id: 'R1', kind: 'resistor', params: {ohms: 1000}},
+        {id: 'D1', kind: 'led', params: {}},
         {id: 'GND1', kind: 'gnd', params: {}},
       ],
+      // R1-D1 is the one non-supply net, so the drawing carries copper; the
+      // supply and ground ends are power ports (one leader + one glyph each).
       wires: [
         {from: 'VCC1', fromTerminal: 'vcc', to: 'R1', toTerminal: 'a'},
-        {from: 'R1', fromTerminal: 'b', to: 'GND1', toTerminal: 'gnd'},
+        {from: 'R1', fromTerminal: 'b', to: 'D1', toTerminal: 'anode'},
+        {from: 'D1', fromTerminal: 'cathode', to: 'GND1', toTerminal: 'gnd'},
       ],
     }));
     assert.ok(out.projection.wires.length > 0, 'mutation fixture must exercise drawn routes');
@@ -106,11 +111,14 @@ describe('X1.4 circuitikz export', () => {
       return n + 1 + symbol.pins.length;
     }, 0);
     const native = out.projection.symbols.length - out.substituted.length;
-    assert.equal(draws, segmentCount + out.projection.netLabels.length + boxAndPinDraws + native,
+    const ports = out.projection.netLabels.filter(l => l.port).length;
+    assert.ok(ports > 0, 'the fixture exercises power ports');
+    assert.equal(draws, segmentCount + out.projection.netLabels.length + ports + boxAndPinDraws + native,
       'dropping a projected conductor or symbol must change the accounting');
     assert.equal((out.text.match(/^\\fill /gm) || []).length, out.projection.junctions.length);
+    // A plain GND port is glyph-only and carries no text node.
     assert.equal((out.text.match(/^\\node\[font=\\tiny,anchor=/gm) || []).length,
-      out.projection.netLabels.length
+      out.projection.netLabels.filter(portShowsText).length
       + out.substituted.reduce((n, item) => {
         const id = item.slice(0, item.indexOf(' ('));
         return n + out.projection.symbols.find(s => s.id === id).pins.length;
