@@ -438,3 +438,16 @@ candidate list, not a defect list: most of these genuinely have one ground.
 documented with VSS on two pins. **Not asserted here** — no datasheet was
 available on this machine, and the attiny88 case is exactly what guessing from
 memory produces.
+
+## Next wave: Instruments, PinViewer HUD, canvas ergonomics & `cw-*` rename
+
+- **SCOPE-VCD-DEC — Logic-analyzer protocol decoders & VCD export in `ScopePanel`:** Add a Digital/Bus decode lane (UART, I2C, SPI, 1-Wire) over engine sample/edge data and an **Export `.vcd`** action alongside CSV export.
+  *Done when:* a circuit running an I2C/UART exchange displays decoded hex frames/ACKs in `ScopePanel` and downloads a valid IEEE-1364 `.vcd` file accepted by `bw-board`'s VCD parser test.
+- **HUD-PINVIEW — Live `PinViewer` HUD & functional pin-alias overlay:** Add a toggleable compact pin-matrix HUD showing live direction, voltage, PWM duty, and functional pin aliases (`SDA`, `TX1`, `SCK`) for the active MCU/board.
+  *Done when:* stepping or running a board updates pin mode/duty live in the HUD and shows correct aliases for Uno, Pico, STM32F103, and ESP32-C3.
+- **UI-ANNOTATE — Canvas note card & parameterized multi-gang parts:** Add a non-electrical `note_card` canvas annotation part (text + safe link) and N-element bank sizing (`N = 1..8`) for LEDs, switches, buttons, and pots.
+  *Done when:* `circuit.json` round-trips note cards and N-gang parts cleanly through save/load, schematic exclusion, and DRC.
+- **UI-MAKER-PARTS — Physical faces & footprints for `mcp23017`, `pcd8544`, `adxl345`, `sht3x`, `ds1621`, `w5500`, `blue_pill`, `esp32_devkit`, `esp32_c3`:** Author SVG art, terminal coordinates, breadboard footprints, and BOM entries for the newly modeled `bw-board` parts.
+  *Done when:* every new part passes seat/footprint/DRC tests and wires cleanly onto a breadboard.
+- **RENAME-CW — Final repository & package prefix rename (`bw-*` → `cw-*`):** Rename `bw-circuit-ui` → `cw-circuit-ui` and update sibling pins/imports atomically in the coordinated rename wave.
+
