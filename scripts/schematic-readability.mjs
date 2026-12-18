@@ -227,20 +227,15 @@ function* circuitFiles(dir) {
   }
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-  const dir = opt('--dir', process.env.EXAMPLES_DIR);
-  if (!dir) throw new Error('--dir <examples> or EXAMPLES_DIR is required');
-  const out = opt('--out', null);
-  const top = Number(opt('--top', 15));
-
-  await import(path.join(ROOT, 'test', '_setup.js'));
+/**
+ * Score every circuit under `dir`. The caller must already have imported
+ * test/_setup.js (the engine), exactly as the corpus gates do.
+ */
+export async function scoreCorpus(dir) {
   const { Circuit } = await import(path.join(ROOT, 'src', 'model', 'circuit.js'));
   const { projectSchematic } = await import(path.join(ROOT, 'src', 'model', 'schematic-projection.js'));
-
   const rows = [];
-  let failed = 0;
+  const failed = [];
   for (const file of circuitFiles(dir)) {
     try {
       const c = Circuit.fromJSON(JSON.parse(readFileSync(file, 'utf8')));
@@ -249,15 +244,42 @@ async function main() {
       const m = scoreSchematic(proj);
       m.defects = DEFECT_KEYS.reduce((a, k) => a + m[k], 0);
       rows.push({ file: path.relative(dir, file), ...m });
-    } catch {
-      failed++;
+    } catch (e) {
+      failed.push({ file: path.relative(dir, file), error: String(e && e.message || e) });
     }
   }
+  return { rows, failed };
+}
+
+/** Per-metric corpus totals, the quantity the ratchet holds. */
+export function totalsOf(rows) {
+  const out = {};
+  for (const k of DEFECT_KEYS) out[k] = rows.reduce((a, r) => a + r[k], 0);
+  out.defectFree = rows.filter(r => r.defects === 0).length;
+  out.circuits = rows.length;
+  return out;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+  const dir = opt('--dir', process.env.EXAMPLES_DIR);
+  if (!dir) throw new Error('--dir <examples> or EXAMPLES_DIR is required');
+  const out = opt('--out', null);
+  const top = Number(opt('--top', 15));
+  const ratchetOut = opt('--write-ratchet', null);
+
+  await import(path.join(ROOT, 'test', '_setup.js'));
+  const { rows, failed } = await scoreCorpus(dir);
   if (out) writeFileSync(out, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
+  if (ratchetOut) {
+    const corpusSha = JSON.parse(readFileSync(path.join(ROOT, 'docs', 'schematic-baselines', 'CORPUS.json'), 'utf8')).corpusSha;
+    writeFileSync(ratchetOut, JSON.stringify({ corpusSha, totals: totalsOf(rows) }, null, 2) + '\n');
+  }
 
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
   const hit = k => rows.filter(r => r[k] > 0).length;
-  console.log(`circuits scored ${rows.length}, failed to load ${failed}`);
+  console.log(`circuits scored ${rows.length}, failed to load ${failed.length}`);
   console.log('metric'.padEnd(14), 'circuits'.padStart(9), 'total'.padStart(8));
   for (const k of [...DEFECT_KEYS, 'bends']) {
     console.log(k.padEnd(14), String(hit(k)).padStart(9), String(sum(k)).padStart(8));

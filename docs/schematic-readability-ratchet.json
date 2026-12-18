@@ -1,0 +1,19 @@
+{
+  "corpusSha": "de3c53c83ba4df23478b35645b47ead76c43e2e6",
+  "totals": {
+    "islands": 6727,
+    "lonePower": 4011,
+    "brokenPairs": 3073,
+    "railLabels": 19983,
+    "autoNames": 17472,
+    "crossings": 5237,
+    "textOnCopper": 2232,
+    "textOnText": 2,
+    "textOnBody": 0,
+    "truncated": 1306,
+    "gndHigh": 1862,
+    "vccLow": 0,
+    "defectFree": 11,
+    "circuits": 2547
+  }
+}

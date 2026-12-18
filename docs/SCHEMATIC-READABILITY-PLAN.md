@@ -106,6 +106,29 @@ segment banks; I²C/SPI modules with pull-ups; discrete logic; dense bus
 machines (6502/Z80). Goldens are drawn once in KiCad and committed as
 `.kicad_sch`. Our importer reads them, so the golden is also an O1 fixture.
 
+**C3 already exists, collected for the simulation oracle.**
+[`circuit-oracle-corpora`](https://github.com/CrispStrobe/circuit-oracle-corpora)
+(private; payload on the VPS at `/mnt/storage/circuit-oracle-corpora`; sweep
+results in the HF dataset `cstr/circuit-oracle-sweep-results`) was built to
+compare our engine with ngspice. Those *verdicts* say nothing about
+drawings. But several of its *inputs* are human-drawn schematics, which is
+exactly what O3 needs:
+
+| source in its index | items | why it matters here |
+|---|---|---|
+| Si7li LTspice no-augmentation | 8,280 ASC/SPICE pairs | human `.asc` placement plus the netlist; import with `ltspice-asc.js` |
+| Si7li LTspice full | 55,790 pairs | includes augmented variants; use only to check robustness, never as goldens |
+| reconstructed schematic set | 92 schematics | small and curated: an early O3 panel |
+| original `kicad-refs.tgz` | 26 schematics | `.kicad_sch`, via `kicad-sch.js` |
+| EAGLE archive | 254 unique | needs an EAGLE importer; licences `NOASSERTION` |
+
+Its rules carry over unchanged: oracle input only; nothing from tier 2/3 is
+ever copied into this repo, brickwright or sb3-creator; measurements run on
+the VPS and only counts and verdicts come back. One caveat: those corpora are
+mostly analog and SPICE-flavoured, unlike our MCU-star circuits. So they test
+signal-chain layout (O3 for strata 1 and 5), and C2 goldens still have to
+cover the MCU strata.
+
 **Licensing for C3.** LTspice examples are Analog Devices copyright: fetch
 them locally for measurement, never commit them. KiCad demos and
 open-hardware designs vary (GPL, CC-BY-SA, CERN-OHL): commit only CC0/CC-BY or
