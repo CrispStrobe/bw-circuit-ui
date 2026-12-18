@@ -85,6 +85,8 @@ export {
 
 // Machine extraction (wired-bus → bootable config)
 export { extractMachine } from './model/machine-extract.js';
+export { describeDecodedMap, shouldInvalidateExtraction } from './model/decoded-map.js';
+export { DecodedMapPanel } from './components/DecodedMapPanel.jsx';
 export { reseatOnto8086 } from './model/reseat.js';
 
 // Audio — share the host's AudioContext so circuit buzzers and Scratch

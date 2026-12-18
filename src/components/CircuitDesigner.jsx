@@ -78,6 +78,8 @@ import { updateBuzzerAudio, stopBuzzer, stopAllBuzzers } from '../audio/buzzer-a
 import { CubeScanAccumulator } from '../model/cube-scan.js';
 import { DebugStatus } from './DebugStatus.jsx';
 import { VdpScreen } from './VdpScreen.jsx';
+import { DecodedMapPanel } from './DecodedMapPanel.jsx';
+import { shouldInvalidateExtraction } from '../model/decoded-map.js';
 import { Circuit } from '../model/circuit.js';
 import { canBootZ80SwitchMirror, extractMachine, machineBootDetail } from '../model/machine-extract.js';
 import { OrientationInput } from './OrientationInput.jsx';
@@ -413,15 +415,31 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
   const hasMcuPins = !!(projectData?.pins?.length > 0);
   const [machineResult, setMachineResult] = useState(null); // extractMachine result
   const activeExtraction = useRef(null);
+  const builtSignatureRef = useRef(null);
   const machineHelp = useRef(null);
   const mediaRequest = useRef(0);
   const [loaderNote, setLoaderNote] = useState(null); // Machine Loader feedback line
   const replaceMachineResult = useCallback(result => {
     activeExtraction.current = result;
+    if (!result) builtSignatureRef.current = null;
     mediaRequest.current += 1;
     setMachineResult(result);
     setLoaderNote(null);
   }, []);
+
+  // UI-02: an edit to parts or wires invalidates the previously built map and
+  // machine output. The host gets an event so a booted wired machine can stop.
+  useEffect(() => {
+    if (!machineResult) return;
+    const current = circuitSignature(parts, wires);
+    if (!shouldInvalidateExtraction(machineResult, builtSignatureRef.current, current)) return;
+    replaceMachineResult(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('bw-machine-invalidated', {
+        detail: { reason: 'circuit-edited', kind: machineResult.kind || null },
+      }));
+    }
+  }, [parts, wires, machineResult, replaceMachineResult]);
 
   // Detect retro CPU on the board for the Build Machine action
   const hasCp1 = parts.some(p => p.kind === 'kosmos-cp1');
@@ -462,6 +480,7 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
 
     const result = extractMachine(flatCircuit, extractors);
     replaceMachineResult(result);
+    builtSignatureRef.current = result ? circuitSignature(scene.parts, scene.wires) : null;
 
     // On success, notify the host so it can boot the machine. The two
     // extractors shape their bus differently — 6502 memory-maps its
@@ -2318,12 +2337,16 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                     {machineResult.lines && machineResult.lines.map((l, i) =>
                       <div key={i} style={{color: '#94a3b8', marginLeft: 8}}>{l}</div>
                     )}
+                    <DecodedMapPanel result={machineResult} lang={lang}
+                      onSelectPart={(id) => handleSelectPart(id, false)} />
                   </div>
                 ) : (
                   <div style={{color: '#f87171'}}>
                     {machineResult.reasons.map((r, i) =>
                       <div key={i} style={{color: '#fbbf24', marginLeft: 8, marginTop: 2}}>{r}</div>
                     )}
+                    <DecodedMapPanel result={machineResult} lang={lang}
+                      onSelectPart={(id) => handleSelectPart(id, false)} />
                   </div>
                 )}
                 {machineResult.notes && machineResult.notes.length > 0 && (
