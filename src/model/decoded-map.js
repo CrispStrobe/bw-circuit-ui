@@ -7,7 +7,7 @@
  * selects name the terminal; contention names the address and devices).
  */
 
-import { flatWire } from './wire-endpoints.js';
+import { wireEndpoint, isBoardEndpoint } from './wire-endpoints.js';
 
 const hx = (n) => '$' + Number(n).toString(16).toUpperCase().padStart(4, '0');
 
@@ -203,12 +203,13 @@ export function selectionForDecodedRow(row, parts, wires) {
     if (!partId || !Array.isArray(parts) || !parts.some((p) => p.id === partId)) return null;
     const candidates = [];
     for (const raw of wires || []) {
-        const flat = flatWire(raw);
-        if (typeof flat.from !== 'string' || typeof flat.to !== 'string') continue;
-        if (flat.from === partId) {
-            candidates.push({ pin: flat.fromTerminal, otherPart: flat.to, otherPin: flat.toTerminal, wireId: raw?.id ?? null });
-        } else if (flat.to === partId) {
-            candidates.push({ pin: flat.toTerminal, otherPart: flat.from, otherPin: flat.fromTerminal, wireId: raw?.id ?? null });
+        const fromEp = wireEndpoint(raw, 'from');
+        const toEp = wireEndpoint(raw, 'to');
+        if (!fromEp || !toEp || isBoardEndpoint(fromEp) || isBoardEndpoint(toEp)) continue;
+        if (fromEp.part === partId) {
+            candidates.push({ pin: fromEp.terminal, otherPart: toEp.part, otherPin: toEp.terminal, wireId: raw?.id ?? null });
+        } else if (toEp.part === partId) {
+            candidates.push({ pin: toEp.terminal, otherPart: fromEp.part, otherPin: fromEp.terminal, wireId: raw?.id ?? null });
         }
     }
     if (!candidates.length) return { partId, pin: null, otherPart: null, otherPin: null, wireId: null };
@@ -234,18 +235,19 @@ export function selectionForDecodedConflict(conflict, parts, wires) {
     const all = [];
     const select = [];
     for (const raw of wires || []) {
-        const flat = flatWire(raw);
-        if (typeof flat.from !== 'string' || typeof flat.to !== 'string') continue;
-        if (!wanted.includes(flat.from) && !wanted.includes(flat.to)) continue;
+        const fromEp = wireEndpoint(raw, 'from');
+        const toEp = wireEndpoint(raw, 'to');
+        if (!fromEp || !toEp || isBoardEndpoint(fromEp) || isBoardEndpoint(toEp)) continue;
+        if (!wanted.includes(fromEp.part) && !wanted.includes(toEp.part)) continue;
         const entry = {
             wireId: raw?.id ?? null,
-            from: flat.from,
-            fromTerminal: flat.fromTerminal,
-            to: flat.to,
-            toTerminal: flat.toTerminal,
+            from: fromEp.part,
+            fromTerminal: fromEp.terminal,
+            to: toEp.part,
+            toTerminal: toEp.terminal,
         };
         all.push(entry);
-        if (isSelectPin(entry.fromTerminal) || isSelectPin(entry.toTerminal)) select.push(entry);
+        if (isSelectPin(fromEp.terminal) || isSelectPin(toEp.terminal)) select.push(entry);
     }
     const nets = select.length ? select : all;
     return {

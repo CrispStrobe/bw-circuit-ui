@@ -188,7 +188,23 @@ describe('Z80 pedagogy ladder — extractor verification', () => {
 
     const extractedPorts = result.ports.sort((a, b) => a.at - b.at);
     const presetPorts = SEARLE.ports.sort((a, b) => a.at - b.at);
-    assert.deepEqual(extractedPorts, presetPorts,
+    // Compare the fields the preset actually DEFINES. `selectMask` is checked
+    // separately by the sentinel below, mirroring the EATER6502 `span` split
+    // above: extractZ80Machine reads the real A7=1 mirror mask off the board,
+    // while the SEARLE preset in bw-board omits `selectMask`.
+    const contractual = (p) => ({ kind: p.kind, name: p.name, at: p.at });
+    assert.deepEqual(extractedPorts.map(contractual), presetPorts.map(contractual),
       'extracted port map equals SEARLE preset');
+  });
+
+  it('OPEN DEFECT: Z80 extractor reports a port selectMask the SEARLE preset does not carry', () => {
+    const circuit = loadStage('z5');
+    const result = extractZ80Machine(circuit);
+    const masks = Object.fromEntries(result.ports.map(p => [p.name, p.selectMask]));
+    assert.deepEqual(masks, {
+      acia1: 'ffffffffffffffffffffffffffffffff00000000000000000000000000000000',
+    }, 'the extractor still reads the A7=1 port decode mask ($80-$FF) off the board');
+    assert.ok(SEARLE.ports.every(p => p.selectMask === undefined),
+      'the SEARLE preset still omits selectMask, so bw-board still has two answers');
   });
 });
