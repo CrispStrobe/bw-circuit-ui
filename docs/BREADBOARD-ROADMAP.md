@@ -41,7 +41,7 @@ work. Existing examples and test suites are starting points.
   clocks high and fail a fixture that shorts two nets on a strip. Update
   [LADDERS.md](LADDERS.md) when the gallery entries are enrolled.
 
-- [ ] **UI-02 · BB-BASE · Explain the decoded circuit.** Start with the
+- [x] **UI-02 · BB-BASE · Explain the decoded circuit.** Start with the
   [extractor tests](../test/extractor-ladder.test.js) and existing engine
   diagnostics. Display memory and I/O separately, including aliases, selects,
   unmapped ranges and conflicts where reported. Select a row to highlight the

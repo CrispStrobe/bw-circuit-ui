@@ -79,7 +79,7 @@ import { CubeScanAccumulator } from '../model/cube-scan.js';
 import { DebugStatus } from './DebugStatus.jsx';
 import { VdpScreen } from './VdpScreen.jsx';
 import { DecodedMapPanel } from './DecodedMapPanel.jsx';
-import { shouldInvalidateExtraction } from '../model/decoded-map.js';
+import { shouldInvalidateExtraction, selectionForDecodedRow } from '../model/decoded-map.js';
 import { Circuit } from '../model/circuit.js';
 import { canBootZ80SwitchMirror, extractMachine, machineBootDetail } from '../model/machine-extract.js';
 import { OrientationInput } from './OrientationInput.jsx';
@@ -2338,7 +2338,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                       <div key={i} style={{color: '#94a3b8', marginLeft: 8}}>{l}</div>
                     )}
                     <DecodedMapPanel result={machineResult} lang={lang}
-                      onSelectPart={(id) => handleSelectPart(id, false)} />
+                      onSelectRow={(row) => {
+                        const sel = selectionForDecodedRow(row, parts, wires);
+                        if (!sel) return;
+                        handleSelectPart(sel.partId, false);
+                        setSelectedWire(sel.wireId || null);
+                      }} />
                   </div>
                 ) : (
                   <div style={{color: '#f87171'}}>
@@ -2346,7 +2351,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                       <div key={i} style={{color: '#fbbf24', marginLeft: 8, marginTop: 2}}>{r}</div>
                     )}
                     <DecodedMapPanel result={machineResult} lang={lang}
-                      onSelectPart={(id) => handleSelectPart(id, false)} />
+                      onSelectRow={(row) => {
+                        const sel = selectionForDecodedRow(row, parts, wires);
+                        if (!sel) return;
+                        handleSelectPart(sel.partId, false);
+                        setSelectedWire(sel.wireId || null);
+                      }} />
                   </div>
                 )}
                 {machineResult.notes && machineResult.notes.length > 0 && (

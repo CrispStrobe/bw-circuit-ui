@@ -10,12 +10,12 @@ const rowStyle = (clickable) => ({
   borderRadius: 3,
 });
 
-function Rows({ rows, onSelectPart }) {
+function Rows({ rows, onSelectPart, onSelectRow }) {
   if (!rows.length) return <div style={{color: '#64748b', marginLeft: 8}}>none</div>;
   return rows.map((row, i) => (
     <div key={`${row.name}-${i}`} data-decoded-row={row.name} data-decoded-part={row.partId || ''}
       role={row.partId ? 'button' : undefined}
-      onClick={row.partId ? () => onSelectPart?.(row.partId) : undefined}
+      onClick={row.partId ? () => (onSelectRow ? onSelectRow(row) : onSelectPart?.(row.partId)) : undefined}
       style={rowStyle(Boolean(row.partId))}>
       <span style={{color: '#93c5fd'}}>{row.range}</span>
       <span style={{color: '#e2e8f0'}}>{row.name}</span>
@@ -25,7 +25,7 @@ function Rows({ rows, onSelectPart }) {
   ));
 }
 
-export function DecodedMapPanel({ result, onSelectPart, lang = 'en' }) {
+export function DecodedMapPanel({ result, onSelectPart, onSelectRow, lang = 'en' }) {
   const map = describeDecodedMap(result);
   if (!map) return null;
   const german = /^de/i.test(lang);
@@ -33,7 +33,7 @@ export function DecodedMapPanel({ result, onSelectPart, lang = 'en' }) {
     <div data-decoded-map style={{marginTop: 6, fontSize: 10, fontFamily: 'monospace', lineHeight: 1.45}}>
       <div data-decoded-section="memory">
         <div style={{color: '#cbd5e1', fontWeight: 600}}>{german ? 'Speicherkarte' : 'Memory map'}</div>
-        <Rows rows={map.memory} onSelectPart={onSelectPart} />
+        <Rows rows={map.memory} onSelectPart={onSelectPart} onSelectRow={onSelectRow} />
         {map.unmappedMemory.length > 0 && (
           <div data-decoded-unmapped="memory" style={{color: '#94a3b8', marginLeft: 4, marginTop: 2}}>
             {german ? 'Nicht belegt' : 'Unmapped'}: {map.unmappedMemory.map((g) => g.range).join(', ')}
@@ -43,7 +43,7 @@ export function DecodedMapPanel({ result, onSelectPart, lang = 'en' }) {
       {(map.io.length > 0 || map.kind === 'z80') && (
         <div data-decoded-section="io" style={{marginTop: 4}}>
           <div style={{color: '#cbd5e1', fontWeight: 600}}>{german ? 'E/A-Portkarte' : 'I/O port map'}</div>
-          <Rows rows={map.io} onSelectPart={onSelectPart} />
+          <Rows rows={map.io} onSelectPart={onSelectPart} onSelectRow={onSelectRow} />
           {map.unmappedIo.length > 0 && (
             <div data-decoded-unmapped="io" style={{color: '#94a3b8', marginLeft: 4, marginTop: 2}}>
               {german ? 'Nicht belegt' : 'Unmapped'}: {map.unmappedIo.map((g) => g.range).join(', ')}

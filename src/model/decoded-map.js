@@ -7,6 +7,8 @@
  * selects name the terminal; contention names the address and devices).
  */
 
+import { flatWire } from './wire-endpoints.js';
+
 const hx = (n) => '$' + Number(n).toString(16).toUpperCase().padStart(4, '0');
 
 const REGISTER_COUNT = {
@@ -189,4 +191,29 @@ export function describeDecodedMap(result) {
 /** Editing the circuit makes a previously built map stale. */
 export function shouldInvalidateExtraction(result, builtSignature, currentSignature) {
     return Boolean(result) && builtSignature != null && currentSignature !== builtSignature;
+}
+
+
+/**
+ * Resolve a decoded-map row to the part, representative pin and wire/net that
+ * selecting it should highlight. Prefers select/register pins, then bus pins.
+ */
+export function selectionForDecodedRow(row, parts, wires) {
+    const partId = row?.partId;
+    if (!partId || !Array.isArray(parts) || !parts.some((p) => p.id === partId)) return null;
+    const candidates = [];
+    for (const raw of wires || []) {
+        const flat = flatWire(raw);
+        if (typeof flat.from !== 'string' || typeof flat.to !== 'string') continue;
+        if (flat.from === partId) {
+            candidates.push({ pin: flat.fromTerminal, otherPart: flat.to, otherPin: flat.toTerminal, wireId: raw?.id ?? null });
+        } else if (flat.to === partId) {
+            candidates.push({ pin: flat.toTerminal, otherPart: flat.from, otherPin: flat.fromTerminal, wireId: raw?.id ?? null });
+        }
+    }
+    if (!candidates.length) return { partId, pin: null, otherPart: null, otherPin: null, wireId: null };
+    const rank = (pin) => /^(cs|ce|rs|mode|csb|ceb)/i.test(pin || '') ? 0
+        : /^(a\d+|d\d+|rs\d+)$/i.test(pin || '') ? 1 : 2;
+    candidates.sort((a, b) => rank(a.pin) - rank(b.pin));
+    return { partId, ...candidates[0] };
 }

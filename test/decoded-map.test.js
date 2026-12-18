@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { extract6502Machine } from 'bw-board/m6502-extract.js';
 import { extractZ80Machine } from 'bw-board/z80-extract.js';
 import { extractMachine } from '../src/model/machine-extract.js';
-import { describeDecodedMap, shouldInvalidateExtraction } from '../src/model/decoded-map.js';
+import { describeDecodedMap, shouldInvalidateExtraction, selectionForDecodedRow } from '../src/model/decoded-map.js';
 import { circuitSignature } from '../src/model/circuit-signature.js';
 
 const here = import.meta.dirname;
@@ -93,4 +93,22 @@ test('UI-02 decoded map survives JSON reload and goes stale after an edit', () =
   const after = extractMachine(reloaded, extractors);
   assert.deepEqual(describeDecodedMap(after), describeDecodedMap(after));
   assert.notDeepEqual(describeDecodedMap(after), before, 'the next map reflects the edited wiring');
+});
+
+
+test('UI-02 selecting a map row targets the part, a select pin and the wire/net', () => {
+  const data = gallery('e6-full-eater6502.json');
+  const map = describeDecodedMap(extractMachine(data, extractors));
+  const wires = data.wires.map((w, i) => ({...w, id: `w${i}`}));
+  const viaRow = map.memory.find((r) => r.name === 'via1');
+  const sel = selectionForDecodedRow(viaRow, data.parts, wires);
+  assert.equal(sel.partId, 'via1');
+  assert.ok(/^(cs|rs)/i.test(sel.pin), `select pin chosen, got ${sel.pin}`);
+  assert.ok(sel.wireId, 'a wire/net id is returned for highlighting');
+  assert.ok(sel.otherPart, 'the other endpoint is named');
+  const zmap = describeDecodedMap(extractMachine(gallery('z5-searle-serial.json'), extractors));
+  const ioSel = selectionForDecodedRow(zmap.io[0], gallery('z5-searle-serial.json').parts,
+    gallery('z5-searle-serial.json').wires.map((w, i) => ({...w, id: `z${i}`})));
+  assert.ok(ioSel && ioSel.partId && ioSel.wireId, 'I/O row resolves to its part and wire');
+  assert.equal(selectionForDecodedRow({partId: 'missing'}, data.parts, wires), null);
 });
