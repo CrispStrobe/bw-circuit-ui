@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 188 38" width="188" height="38">
+  <!-- MCP23017 — 16-bit I2C GPIO expander DIP package -->
+  <!-- On the breadboard pitch: legs 14 apart, rows 38 apart across the gutter; notch left, pin 1 bottom-left. -->
+  <!-- Bottom row legs (gpb0..gpb7, vcc, gnd, scl, sda, a0) -->
+  <rect x="8.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="22.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="36.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="50.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="64.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="78.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="92.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="106.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="120.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="134.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="148.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="162.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="176.4" y="31" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <!-- Top row legs (a1, a2, reset, intb, inta, gpa0..gpa7) -->
+  <rect x="176.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="162.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="148.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="134.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="120.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="106.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="92.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="78.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="64.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="50.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="36.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="22.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <rect x="8.4" y="0" width="3.2" height="7" rx="0.8" fill="#b8bec4" stroke="#8a9096" stroke-width="0.4"/>
+  <!-- IC body -->
+  <rect x="3" y="7" width="182" height="24" rx="2" fill="#2b2b2b" stroke="#141414" stroke-width="1"/>
+  <!-- Orientation notch and pin-1 dot -->
+  <path d="M3 15.5 A3.5 3.5 0 0 1 3 22.5" fill="#1a1a1a" stroke="#555" stroke-width="0.6"/>
+  <circle cx="7.5" cy="23.5" r="1.4" fill="#9a9a9a"/>
+  <!-- Silkscreen title -->
+  <text x="94" y="19.3" text-anchor="middle" font-family="monospace" font-size="7" font-weight="bold" fill="#d6d6d6">MCP23017</text>
+  <text x="94" y="24.8" text-anchor="middle" font-family="monospace" font-size="3.2" fill="#8c8c8c">I2C 16-BIT GPIO</text>
+  <!-- Bottom pin labels -->
+  <text x="10" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb0</text>
+  <text x="24" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb1</text>
+  <text x="38" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb2</text>
+  <text x="52" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb3</text>
+  <text x="66" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb4</text>
+  <text x="80" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb5</text>
+  <text x="94" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb6</text>
+  <text x="108" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpb7</text>
+  <text x="122" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">vcc</text>
+  <text x="136" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gnd</text>
+  <text x="150" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">scl</text>
+  <text x="164" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">sda</text>
+  <text x="178" y="29.4" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">a0</text>
+  <!-- Top pin labels -->
+  <text x="178" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">a1</text>
+  <text x="164" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">a2</text>
+  <text x="150" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">rst</text>
+  <text x="136" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">intb</text>
+  <text x="122" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">inta</text>
+  <text x="108" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa0</text>
+  <text x="94" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa1</text>
+  <text x="80" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa2</text>
+  <text x="66" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa3</text>
+  <text x="52" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa4</text>
+  <text x="38" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa5</text>
+  <text x="24" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa6</text>
+  <text x="10" y="10.6" text-anchor="middle" font-family="monospace" font-size="2.4" fill="#7d8790">gpa7</text>
+</svg>

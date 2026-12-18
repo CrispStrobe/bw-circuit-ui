@@ -101,6 +101,9 @@ const DIP_CHIP_LABELS = {
 import { routeWire, routeWireWithWaypoints, partBBoxes, getPartBBox } from '../model/wire-router.js';
 import { findSnapTarget } from '../model/snap.js';
 import { PartTooltip } from './PartTooltip.jsx';
+import { PinHudOverlay } from './PinHudOverlay.jsx';
+import { BoardAnnotations } from './BoardAnnotations.jsx';
+import { isMcuKind } from '../model/pin-hud.js';
 import { ContextMenu } from './ContextMenu.jsx';
 import { InlineEditor } from './InlineEditor.jsx';
 import { getMeterReading } from '../model/meter-reading.js';
@@ -4177,6 +4180,7 @@ export function BoardCanvas({
   // then follow the highlighted conductor with your eyes and your mouse.
   const [pinnedNet, setPinnedNet] = useState(null);
   const [hoveredPart, setHoveredPart] = useState(null);
+  const [hoveredPin, setHoveredPin] = useState(null); // { partId, pin, x, y }
   const [hoverPos, setHoverPos] = useState({ x: 0, y: 0 });
   const [snapTarget, setSnapTarget] = useState(null);
   const [contextMenu, setContextMenu] = useState(null); // { x, y, type }
@@ -4799,6 +4803,17 @@ export function BoardCanvas({
     const wid = m.hit.wireAt(x, y, 8 / zoomRef.current);
     const hoverWire = wid ? wiresRef.current.find(w => w.id === wid) : null;
     setHoveredNet(hoverWire ? hoverWire.netId : null);
+    const hitTerm = m.hit.terminalAt(x, y, 14 / zoomRef.current);
+    if (hitTerm) {
+      const hitPart = partsRef.current.find(p => p.id === hitTerm.partId);
+      if (hitPart && isMcuKind(hitPart.kind)) {
+        setHoveredPin({ partId: hitPart.id, pin: hitTerm.terminal, x: e.clientX, y: e.clientY });
+      } else {
+        setHoveredPin(null);
+      }
+    } else {
+      setHoveredPin(null);
+    }
   }, [panning, eventToWorld, simulate]);
 
   const handlePointerUp = useCallback((e) => {
@@ -6245,6 +6260,16 @@ export function BoardCanvas({
           {drcWarnings && drcWarnings.length > 0 && (
             <DrcOverlay warnings={drcWarnings} parts={parts} lang={lang} />
           )}
+
+          {/* Lightweight draggable board text notes (UI-ANNOTATE) */}
+          {circuit && Array.isArray(circuit.annotations) && circuit.annotations.length > 0 && (
+            <BoardAnnotations
+              annotations={circuit.annotations}
+              eventToWorld={eventToWorld}
+              onMove={(id, nx, ny) => { circuit.moveAnnotation(id, nx, ny); }}
+              onRemove={(id) => { circuit.removeAnnotation(id); }}
+            />
+          )}
         </svg>
 
         {/* What the last import or export had to say, drawn over the canvas
@@ -6405,7 +6430,19 @@ export function BoardCanvas({
           );
         })()}
 
-        {hoveredPart && (
+        {hoveredPin && (
+          <PinHudOverlay
+            part={parts.find(p => p.id === hoveredPin.partId)}
+            pin={hoveredPin.pin}
+            circuit={circuit}
+            visible={true}
+            x={hoveredPin.x}
+            y={hoveredPin.y}
+            lang={lang}
+          />
+        )}
+
+        {hoveredPart && !hoveredPin && (
           <PartTooltip
             part={parts.find(p => p.id === hoveredPart)}
             circuit={circuit}

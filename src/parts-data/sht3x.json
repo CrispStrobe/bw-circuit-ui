@@ -1,0 +1,28 @@
+{
+  "kind": "sht3x",
+  "w": 104,
+  "h": 44,
+  "terminals": [
+    { "name": "vcc",    "x": 10, "y": 44, "functions": [] },
+    { "name": "gnd",    "x": 24, "y": 44, "functions": [] },
+    { "name": "sda",    "x": 38, "y": 44, "functions": ["sda"] },
+    { "name": "scl",    "x": 52, "y": 44, "functions": ["scl"] },
+    { "name": "addr",   "x": 66, "y": 44, "functions": [] },
+    { "name": "nreset", "x": 80, "y": 44, "functions": [] },
+    { "name": "alert",  "x": 94, "y": 44, "functions": [] }
+  ],
+  "variants": null,
+  "_note": "Sensirion SHT3x (SHT30/SHT31/SHT35) I2C temperature & humidity sensor breakout. Address 0x44 (ADDR=LOW) or 0x45 (ADDR=HIGH). 7-pin 0.1-inch breadboard header: VCC, GND, SDA, SCL, ADDR, nRESET, ALERT. Params: temperature (-40..125, default 25), humidity (0..100, default 50).",
+  "footprint": {
+    "refTerminal": "vcc",
+    "leads": {
+      "vcc":    { "dRow": 0, "dCol": 0 },
+      "gnd":    { "dRow": 0, "dCol": 1 },
+      "sda":    { "dRow": 0, "dCol": 2 },
+      "scl":    { "dRow": 0, "dCol": 3 },
+      "addr":   { "dRow": 0, "dCol": 4 },
+      "nreset": { "dRow": 0, "dCol": 5 },
+      "alert":  { "dRow": 0, "dCol": 6 }
+    }
+  }
+}

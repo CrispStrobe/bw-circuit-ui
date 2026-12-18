@@ -25,6 +25,14 @@ import { withImportedSingletonNets } from './import-singleton-nets.js';
 import { breadboardFootprintForPart, carrierForPart, keypadRibbonSeatIsValid } from './carriers.js';
 import { physicalPackageBindingForPart } from './physical-package-bindings.js';
 import { ESP32_S040_TERMINALS } from './esp32-s040-face.js';
+import {
+  createAnnotation,
+  updateAnnotation as patchAnnotation,
+  moveAnnotation as shiftAnnotation,
+  removeAnnotation as deleteAnnotation,
+  serializeAnnotations,
+  deserializeAnnotations,
+} from './annotations.js';
 
 let _nextId = 1;
 function genId(prefix) { return `${prefix}_${_nextId++}`; }
@@ -78,6 +86,8 @@ const PASSTHROUGH_KINDS = new Set([
   'simplevga_card', 'tilevga', 'vga_prop_card',
   // Parallel display variant
   'ili9341_parallel',
+  // Maker I2C parts (bw-board#900 registers real device models; older pinned engines fall back safely)
+  'mcp23017', 'sht3x',
 ]);
 function engineKindFor(kind) {
   if (!PASSTHROUGH_KINDS.has(kind)) return kind;
@@ -279,6 +289,9 @@ export class Circuit {
 
     /** @type {Wire[]} */
     this.wires = [];
+
+    /** Non-electrical draggable board text notes (`[{ id, x, y, text, color }]`). */
+    this.annotations = [];
 
     /** Import findings that make a numeric analysis of this saved circuit unsafe. */
     this.analysisBlockers = [];
@@ -587,6 +600,7 @@ export class Circuit {
       vcc: this.vcc,
       parts: this.parts,
       wires: this.wires,
+      annotations: this.annotations.map(a => ({ ...a })),
       analysisBlockers: this.analysisBlockers,
       sourceDocuments: cloneSourceDocuments(this.sourceDocuments),
       sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis),
@@ -606,6 +620,7 @@ export class Circuit {
     this.vcc = state.vcc === undefined ? 5 : state.vcc;
     this.parts = state.parts.map(p => ({ ...p }));
     this.wires = state.wires.map(w => ({ ...w }));
+    this.annotations = deserializeAnnotations(state.annotations);
     this.analysisBlockers = Array.isArray(state.analysisBlockers)
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
@@ -627,6 +642,7 @@ export class Circuit {
     this.vcc = state.vcc === undefined ? 5 : state.vcc;
     this.parts = state.parts.map(p => ({ ...p }));
     this.wires = state.wires.map(w => ({ ...w }));
+    this.annotations = deserializeAnnotations(state.annotations);
     this.analysisBlockers = Array.isArray(state.analysisBlockers)
       ? state.analysisBlockers.map(blocker => ({ ...blocker })) : [];
     this.sourceDocuments = cloneSourceDocuments(state.sourceDocuments);
@@ -1453,12 +1469,67 @@ export class Circuit {
     this._installBoard(folded, fresh);
   }
 
+  // ── Board text annotations (UI-ANNOTATE) ────────────────────────
+
+  /**
+   * Add a lightweight draggable board text note. Purely visual (never alters netlist).
+   * @param {{ id?: string, x?: number, y?: number, text?: string, color?: string }} [opts={}]
+   * @returns {{ id: string, x: number, y: number, text: string, color: string }}
+   */
+  addAnnotation(opts = {}) {
+    const note = createAnnotation(opts, this.annotations);
+    this.annotations = [...this.annotations, note];
+    this._saveHistory();
+    return { ...note };
+  }
+
+  /**
+   * Patch an existing board annotation (text, color, x, y).
+   * @param {string} id
+   * @param {{ x?: number, y?: number, text?: string, color?: string }} patch
+   * @returns {boolean}
+   */
+  updateAnnotation(id, patch) {
+    if (!this.annotations.some(a => a.id === id)) return false;
+    this.annotations = patchAnnotation(this.annotations, id, patch);
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * Move a board annotation to (x, y).
+   * @param {string} id
+   * @param {number} x
+   * @param {number} y
+   * @returns {boolean}
+   */
+  moveAnnotation(id, x, y) {
+    if (!this.annotations.some(a => a.id === id)) return false;
+    this.annotations = shiftAnnotation(this.annotations, id, x, y);
+    this._saveHistory();
+    return true;
+  }
+
+  /**
+   * Remove a board annotation by id.
+   * @param {string} id
+   * @returns {boolean}
+   */
+  removeAnnotation(id) {
+    const next = deleteAnnotation(this.annotations, id);
+    if (next.length === this.annotations.length) return false;
+    this.annotations = next;
+    this._saveHistory();
+    return true;
+  }
+
   // ── Serialization ───────────────────────────────────────────────
 
   /**
    * Export the current state as a plain object (for save/load).
    */
   toJSON() {
+    const annotations = serializeAnnotations(this.annotations);
     return {
       vcc: this.vcc,
       parts: this.parts.map(p => ({ ...p })),
@@ -1467,6 +1538,7 @@ export class Circuit {
       // silently vanished from saves and the restored board stopped
       // conducting through its rails.
       holeWires: this.holeWires(),
+      ...(annotations ? { annotations } : {}),
       ...(this.analysisBlockers.length ? { analysisBlockers: this.analysisBlockers.map(b => ({ ...b })) } : {}),
       ...(this.sourceDocuments.length ? { sourceDocuments: cloneSourceDocuments(this.sourceDocuments) } : {}),
       ...(this.sourceAnalysis ? { sourceAnalysis: cloneSourceAnalysis(this.sourceAnalysis) } : {}),
@@ -1488,6 +1560,7 @@ export class Circuit {
     // 595 was dropped at load.
     c.pcb = data.pcb ?? null;
     c.studgrid = data.studgrid && typeof data.studgrid === 'object' ? JSON.parse(JSON.stringify(data.studgrid)) : null;
+    c.annotations = deserializeAnnotations(data);
     c.analysisBlockers = Array.isArray(data.analysisBlockers)
       ? data.analysisBlockers.filter(b => b && typeof b === 'object').map(b => ({ ...b }))
       : [];
