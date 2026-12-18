@@ -157,8 +157,10 @@ describe('seated pc98/pc99 (skips without the sb3-creator checkout)', { skip: !E
 });
 
 describe('seated pc115/pc116 — the stack and CALL/RET', { skip: !EXAMPLES || !existsSync(join(EXAMPLES, 'pc115-the-stack', 'circuit.json')) }, () => {
-  function seatBench(id) {
-    const circuit = Circuit.fromJSON(JSON.parse(readFileSync(join(EXAMPLES, id, 'circuit.json'), 'utf8')));
+  function seatBench(id, mutate) {
+    const data = JSON.parse(readFileSync(join(EXAMPLES, id, 'circuit.json'), 'utf8'));
+    if (mutate) mutate(data);
+    const circuit = Circuit.fromJSON(data);
     const { board } = circuit;
     let now = 0n;
     const settle = () => { now += SETTLE_NS; board.advanceTo(now); now += SETTLE_NS; board.advanceTo(now); };
@@ -177,8 +179,7 @@ describe('seated pc115/pc116 — the stack and CALL/RET', { skip: !EXAMPLES || !
     return api;
   }
 
-  it('pc115 pushes two values and pops them in reverse, including wrap and reset', () => {
-    const b = seatBench('pc115-the-stack');
+  function stackControls(b) {
     const WE = 0, PUSH = 1, POP = 2, CLR = 3;
     let bits = 0;
     const setc = (m) => { bits = m; b.set('swc', m); b.settle(); };
@@ -190,6 +191,12 @@ describe('seated pc115/pc116 — the stack and CALL/RET', { skip: !EXAMPLES || !
     const clear = () => { pulse(CLR); };
     const push = (v) => { b.set('swd', v & 15); b.settle(); pulse(WE); pulse(PUSH); };
     const pop = () => { pulse(POP); return data(); };
+    return {sp, data, clear, push, pop};
+  }
+
+  it('pc115 pushes two values and pops them in reverse, including wrap and reset', () => {
+    const b = seatBench('pc115-the-stack');
+    const { sp, clear, push, pop } = stackControls(b);
     clear();
     push(3); push(7); push(12);
     assert.equal(sp(), 3);
@@ -198,6 +205,28 @@ describe('seated pc115/pc116 — the stack and CALL/RET', { skip: !EXAMPLES || !
     clear();
     for (let i = 0; i < 16; i++) push(i & 15);
     assert.equal(sp(), 0, 'sixteen pushes wrap the four-bit pointer');
+  });
+
+  it('pc115 break the count clock or write strobe and the stack trace goes wrong', () => {
+    const noCount = seatBench('pc115-the-stack', (data) => {
+      data.wires = data.wires.filter((w) => !(w.to === 'sp' && w.toTerminal === 'up'));
+    });
+    const nc = stackControls(noCount);
+    nc.clear();
+    nc.push(3); nc.push(7);
+    assert.equal(nc.sp(), 0, 'without the UP count clock the pointer never advances');
+    assert.deepEqual([nc.pop(), nc.pop(), nc.pop()], [7, 7, 7],
+      'the broken count clock leaves every pop returning the same stale cell');
+
+    const noWrite = seatBench('pc115-the-stack', (data) => {
+      data.wires = data.wires.filter((w) => !(w.to === 'ram' && w.toTerminal === 'web'));
+    });
+    const nw = stackControls(noWrite);
+    nw.clear();
+    nw.push(3); nw.push(3);
+    assert.equal(nw.sp(), 2, 'the pointer still advances without the write strobe');
+    assert.deepEqual([nw.pop(), nw.pop(), nw.pop()], [0, 0, 0],
+      'without the write strobe the stack never stores the pushed values');
   });
 
   it('pc116 CALL and RET move the pointer and nest', () => {
