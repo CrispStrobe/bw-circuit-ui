@@ -76,6 +76,8 @@ const FIRST_ART_FACES = [
   'ceramic_filter',
   'fm_if',
   'dipole',
+  // Maker I2C sensor breakout (UI-MAKER-PARTS)
+  'sht3x',
 ];
 
 /**
@@ -96,7 +98,7 @@ const BREADBOARD_ART_FACES = [
   'dff', 'dip_switch', 'ds1302', 'h_bridge', 'i8086', 'i8088', 'i8251', 'i8254', 'i8255',
   'i8259', 'i8284', 'jkff', 'kd9561', 'l293d', 'level_shifter4', 'lm324', 'lm339', 'lm358',
   'lm386', 'lm3915', 'lm393', 'lm741', 'lt1001', 'lt1007', 'lt1014', 'm6532', 'max232',
-  'mc6845', 'mc6850', 'mcp3008', 'mos6532', 'ns16c550', 'op07', 'op27', 'osc_can', 'pcf8574',
+  'mc6845', 'mc6850', 'mcp23017', 'mcp3008', 'mos6532', 'ns16c550', 'op07', 'op27', 'osc_can', 'pcf8574',
   'r6507', 'stc15_mcu', 'stc_mcu', 'stm32f030', 'tang_nano_20k', 'timer_555', 'timer_556',
   'transformer', 'um245r', 'w65c02', 'w65c22', 'w65c51', 'z80', 'as5600', 'bh1750', 'bmp280', 'ina219',
   'tcs34725', 'vl53l0x', 'neopixel', 'pmos', 'usb_a', 'solar_cell', 'tcs3200', 'eater6502',

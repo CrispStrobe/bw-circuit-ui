@@ -36,6 +36,7 @@ export class History {
       // written when set, so a circuit that never used them keeps its stack.
       ...(state.studgrid ? { studgrid: state.studgrid } : {}),
       ...(state.holeWires ? { holeWires: state.holeWires } : {}),
+      ...(Array.isArray(state.annotations) && state.annotations.length ? { annotations: state.annotations } : {}),
     });
 
     // Don't save if identical to current (e.g. movePart to same position)
