@@ -74,4 +74,56 @@ describe('AyFace live music-workstation audio face', { skip: !chromium && 'playw
     assert.match(await page.locator('[data-audio-voice="A"]').textContent(), /AUS/);
     await page.close();
   });
+
+  it('edits tracker and tempo, replays only the changed step, and reopens from storage', async () => {
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+    await page.goto(`http://localhost:${PORT}/test/ay-face.html?patternKey=test-ay-pattern`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__ayReady === true, { timeout: 15000 });
+    await page.evaluate(() => localStorage.removeItem('test-ay-pattern'));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__ayReady === true, { timeout: 15000 });
+    const face = page.locator('[data-audio-face]');
+    await face.waitFor({ state: 'visible', timeout: 5000 });
+    assert.match(await page.locator('[data-score-voice="1:A"]').textContent(),
+      /C-4 --- --- --- E-4 --- --- --- G-4 --- --- --- C-5/);
+    const untouched = await page.locator('[data-tracker-cell="0:0"]').inputValue();
+
+    await page.locator('[data-testid="bw-ay-replay"]').click();
+    await page.waitForSelector('[data-ay-trace]');
+    const traceBefore = await page.locator('[data-ay-trace-step]').allTextContents();
+    assert.equal(traceBefore.length, 64);
+
+    const cell = page.locator('[data-tracker-cell="5:0"]');
+    await cell.fill('E-4');
+    await cell.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-ay-trace-step="5"]') === null &&
+      document.querySelector('[data-tracker-cell="5:0"]')?.value === 'E-4');
+    assert.match(await page.locator('[data-score-voice="1:A"]').textContent(),
+      /C-4 --- --- --- E-4 E-4 --- --- G-4/);
+    assert.equal(await page.locator('[data-tracker-cell="0:0"]').inputValue(), untouched);
+
+    await page.locator('[data-testid="bw-ay-replay"]').click();
+    await page.waitForSelector('[data-ay-trace]');
+    const traceAfter = await page.locator('[data-ay-trace-step]').allTextContents();
+    assert.match(traceAfter[5], /E-4@329Hz/);
+    assert.match(await page.locator('[data-ay-trace]').textContent(), /120 BPM · 125\.0 ms\/step/);
+    for (let i = 0; i < 64; i++) {
+      if (i === 5) assert.notEqual(traceAfter[i], traceBefore[i]);
+      else assert.equal(traceAfter[i], traceBefore[i], `unchanged step ${i}`);
+    }
+
+    const tempo = page.locator('[data-testid="bw-ay-tempo"]');
+    await tempo.fill('150');
+    await tempo.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[data-testid="bw-ay-tempo"]')?.value === '150');
+    await page.locator('[data-testid="bw-ay-replay"]').click();
+    await page.waitForSelector('[data-ay-trace]');
+    assert.match(await page.locator('[data-ay-trace]').textContent(), /150 BPM · 100\.0 ms\/step/);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__ayReady === true, { timeout: 15000 });
+    assert.equal(await page.locator('[data-tracker-cell="5:0"]').inputValue(), 'E-4');
+    assert.equal(await page.locator('[data-testid="bw-ay-tempo"]').inputValue(), '150');
+    await page.close();
+  });
+
 });
