@@ -34,7 +34,7 @@ jobs:
         run: echo "sha=$(node -p "/#([a-f0-9]{40})$/.exec(require('./package.json').devDependencies['bw-board'])[1]")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: CrispStrobe/bw-board
+          repository: CrispStrobe/cw-board
           ref: ${{ steps.pin.outputs.sha }}
           path: engine-source
           sparse-checkout: |
