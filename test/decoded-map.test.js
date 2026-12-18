@@ -135,3 +135,22 @@ test('UI-02 selecting a contention conflict resolves its address, active parts a
   assert.equal(sel.firstWireId, 'w1');
   assert.equal(selectionForDecodedConflict(conflict, [{id: 'other'}], wires), null);
 });
+
+
+test('UI-02 read and write chips sharing one port are both mapped without a conflict', () => {
+  const allPorts = 'f'.repeat(64);
+  const map = describeDecodedMap({
+    ok: true,
+    kind: 'z80',
+    regions: [{ kind: 'rom', start: 0, end: 0x7fff }, { kind: 'ram', start: 0x8000, end: 0xffff }],
+    ports: [
+      { kind: 'latch', name: 'latch1', at: 0, selectMask: allPorts },
+      { kind: 'buffer', name: 'in1', at: 0, selectMask: allPorts },
+    ],
+  });
+  assert.deepEqual(map.io.map((r) => [r.name, r.type, r.at]).sort(),
+    [['in1', 'buffer', 0], ['latch1', 'latch', 0]].sort(),
+    'a write latch and a read buffer both occupy port 0');
+  assert.equal(map.conflicts.length, 0, 'direction-shared port is legal, not contention');
+  assert.equal(map.unmappedIo.length, 0, 'the shared port covers the entire port map');
+});
