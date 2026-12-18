@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { partLabel, fmtOhms } from '../model/format.js';
+import { formatNrf24Status } from '../model/nrf24-status.js';
 
 /**
  * @param {{ part, circuit, visible, x, y }} props
@@ -177,6 +178,11 @@ export function PartTooltip({ part, circuit, visible, x, y, lang = 'en' }) {
           const by = { gate1: 'Gate 1', gate2: 'Gate 2', both: de ? 'beide Gates' : 'both gates' }[s.pinchedBy];
           lines.push(by ? (de ? `Kanal abgeschnürt von ${by}` : `Channel pinched off by ${by}`) : (de ? 'Kanal leitet' : 'Channel conducts'));
         }
+        break;
+      }
+      case 'nrf24l01': {
+        const s = circuit.board?.getDeviceState?.(part.id);
+        for (const line of formatNrf24Status(s, de)) lines.push(line);
         break;
       }
       case 'potentiometer':

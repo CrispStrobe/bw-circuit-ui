@@ -131,6 +131,8 @@ export const PALETTE_DE = {
   'Ceramic filter 10.7 MHz': 'Keramikfilter 10,7 MHz',
   'FM IF IC (limiter + detector)': 'UKW-ZF-IC (Begrenzer + Demodulator)',
   'Folded dipole (VHF)': 'Faltdipol (UKW)',
+  'nRF24L01+ 2.4 GHz': 'nRF24L01+ 2,4 GHz',
+  '2.4 GHz SPI wireless transceiver — 8 pins (VCC, GND, CE, CSN, SCK, MOSI, MISO, IRQ); pairs on matching RF channel and pipe address': '2,4-GHz-SPI-Funkmodul — 8 Pins (VCC, GND, CE, CSN, SCK, MOSI, MISO, IRQ); kommuniziert über übereinstimmenden HF-Kanal und Pipe-Adresse',
   'Ferrite rod whose small winding c1–c2 slides along it: in the middle it has the most inductance, towards the end less. Wire the two windings in series one way or the other to add or subtract them': 'Ferritstab, dessen kleine Wicklung c1–c2 sich verschieben lässt: in der Mitte hat sie die größte Induktivität, zum Ende hin weniger. Schalte die beiden Wicklungen gleich- oder gegensinnig in Reihe, dann addieren oder subtrahieren sie sich',
   'Double-balanced mixer — DIP-8: the outputs carry the product of the two inputs (RF on pins 1–2, the oscillator on pin 6); pins 6–7 are a transistor for its own oscillator': 'Doppelt balancierter Mischer — DIP-8: an den Ausgängen liegt das Produkt der beiden Eingänge (HF an Pin 1–2, der Oszillator an Pin 6); Pin 6–7 sind ein Transistor für den eigenen Oszillator',
   'Ceramic IF filter: passes 10.7 MHz ± about 140 kHz and stops the rest; in, gnd, out': 'Keramisches ZF-Filter: lässt 10,7 MHz ± etwa 140 kHz durch und sperrt den Rest; in, gnd, out',
