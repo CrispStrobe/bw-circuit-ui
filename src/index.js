@@ -87,6 +87,7 @@ export {
 export { extractMachine } from './model/machine-extract.js';
 export { describeDecodedMap, shouldInvalidateExtraction, selectionForDecodedRow, selectionForDecodedConflict } from './model/decoded-map.js';
 export { DecodedMapPanel } from './components/DecodedMapPanel.jsx';
+export { AyFace } from './components/AyFace.jsx';
 export { reseatOnto8086 } from './model/reseat.js';
 
 // Audio — share the host's AudioContext so circuit buzzers and Scratch

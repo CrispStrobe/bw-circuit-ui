@@ -79,6 +79,7 @@ import { CubeScanAccumulator } from '../model/cube-scan.js';
 import { DebugStatus } from './DebugStatus.jsx';
 import { VdpScreen } from './VdpScreen.jsx';
 import { DecodedMapPanel } from './DecodedMapPanel.jsx';
+import { AyFace } from './AyFace.jsx';
 import { shouldInvalidateExtraction, selectionForDecodedRow, selectionForDecodedConflict } from '../model/decoded-map.js';
 import { Circuit } from '../model/circuit.js';
 import { canBootZ80SwitchMirror, extractMachine, machineBootDetail } from '../model/machine-extract.js';
@@ -2226,6 +2227,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
         )}
         {debugState && typeof debugState.video === 'function' && (
           <VdpScreen videoFn={debugState.video} setButtonsFn={debugState.setButtons} setKeysFn={debugState.setKeys} sendScancodeFn={debugState.sendScancode} loadSnapshotFn={debugState.loadSnapshot} lang={lang} />
+        )}
+        {debugState && typeof debugState.audio === 'function' &&
+          (parts.some((p) => p.kind === 'ay8912') || (machineResult?.chips || []).some((c) => c.kind === 'psg8912')) && (
+          <AyFace audioFn={debugState.audio} readMemFn={debugState.readMem}
+            viaAt={(machineResult?.chips || []).find((c) => c.kind === 'via')?.at}
+            registerLines={machineResult?.lines || []} lang={lang} />
         )}
         {debugState && typeof debugState.onSerial === 'function' && (
           <section style={{width: '100%', flex: '0 0 auto', boxSizing: 'border-box'}}>
