@@ -70,6 +70,7 @@ import {
   formatHz, peakBin, seriesFromScopeData, spectrum, spectrumToCsv, thd,
 } from '../model/fft.js';
 import { scopeTracesToCsv } from '../model/scope-csv.js';
+import { scopeTracesToVcd } from '../model/scope-vcd-export.js';
 import {createScopeDigitizer, digitizeScopeCapture} from '../model/scope-digitizer.js';
 import {scopeDisplayStatus, scopeDisplayLabel, scopeViewportWarning} from '../model/scope-display-status.js';
 import {
@@ -666,22 +667,34 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true,
     if (csv) downloadText(csv, 'scope-spectrum.csv', 'text/csv');
   }, [spectrumCsv, board, specChannels]);
 
-  const downloadTraceCsv = useCallback(() => {
-    if (!board) return;
+  const collectTraces = useCallback(() => {
+    if (!board) return null;
     const captures = channels.map(c => ({netId: c.netId, ...readScopeCapture(board, c.handle)}));
-    if (captures.some(c => c.reason)) return;
-    let traces;
+    if (captures.some(c => c.reason)) return null;
     if (adcEnabled) {
       const saved = displayedCaptures.current;
       if (adc.error || adcError || saved.length !== channels.length
           || saved.some((c, index) => c.handle !== channels[index].handle
-            || c.observerEpoch !== observerEpoch.current)) return;
-      traces = saved.map(c => ({netId: c.netId, data: {...c.data,
+            || c.observerEpoch !== observerEpoch.current)) return null;
+      return saved.map(c => ({netId: c.netId, data: {...c.data,
         adc: {...c.data.adc, held: !running, observerEpoch: c.observerEpoch}}}));
-    } else traces = captures.map(c => ({netId: c.netId, data: c.data}));
+    }
+    return captures.map(c => ({netId: c.netId, data: c.data}));
+  }, [board, channels, adcEnabled, adc, adcError, running]);
+
+  const downloadTraceCsv = useCallback(() => {
+    const traces = collectTraces();
+    if (!traces) return;
     const csv = scopeTracesToCsv(traces);
     if (csv) downloadText(csv, 'scope-trace.csv', 'text/csv');
-  }, [board, channels, adcEnabled, adc, adcError, running]);
+  }, [collectTraces]);
+
+  const downloadTraceVcd = useCallback(() => {
+    const traces = collectTraces();
+    if (!traces) return;
+    const vcd = scopeTracesToVcd(traces);
+    if (vcd) downloadText(vcd, 'scope-trace.vcd', 'text/plain');
+  }, [collectTraces]);
 
   const timeLabel = (() => {
     if (!board || channels.length === 0) return '';
@@ -1104,11 +1117,18 @@ export function ScopePanel({ board, nets = [], lang = 'en', audioEnabled = true,
         <span style={{ marginLeft: 'auto' }}>{timeLabel}</span>
       </div>
       {view === 'time' && channels.length > 0 && (
-        <button onClick={downloadTraceCsv} disabled={captureErrors.length > 0 || (adcEnabled && (!!adcError || !timeReadouts.length))} data-testid="bw-scope-trace-csv-download" style={{
-          width: '100%', marginTop: 5, padding: '3px 6px', background: '#0d1420',
-          border: '1px solid #2c3e50', borderRadius: 3, color: '#5d6d7e',
-          fontFamily: 'monospace', fontSize: 9, cursor: 'pointer',
-        }}>{lang === 'de' ? '⇩ Kurvendaten als CSV' : '⇩ Download trace CSV'}</button>
+        <div style={{ display: 'flex', gap: 4, marginTop: 5 }}>
+          <button onClick={downloadTraceCsv} disabled={captureErrors.length > 0 || (adcEnabled && (!!adcError || !timeReadouts.length))} data-testid="bw-scope-trace-csv-download" style={{
+            flex: 1, padding: '3px 6px', background: '#0d1420',
+            border: '1px solid #2c3e50', borderRadius: 3, color: '#5d6d7e',
+            fontFamily: 'monospace', fontSize: 9, cursor: 'pointer',
+          }}>{lang === 'de' ? '⇩ Kurvendaten als CSV' : '⇩ Download trace CSV'}</button>
+          <button onClick={downloadTraceVcd} disabled={captureErrors.length > 0 || (adcEnabled && (!!adcError || !timeReadouts.length))} data-testid="bw-scope-trace-vcd-download" style={{
+            flex: 1, padding: '3px 6px', background: '#0d1420',
+            border: '1px solid #2c3e50', borderRadius: 3, color: '#5d6d7e',
+            fontFamily: 'monospace', fontSize: 9, cursor: 'pointer',
+          }}>{lang === 'de' ? '⇩ Kurvendaten als VCD' : '⇩ Export .vcd'}</button>
+        </div>
       )}
       {view === 'time' && <div style={{ marginTop: '5px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
