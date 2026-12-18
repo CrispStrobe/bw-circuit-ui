@@ -128,10 +128,10 @@ jobs:
       - name: Install Playwright Chromium (+ system libraries)
         run: npx playwright install --with-deps chromium
 
-      - name: VDP keyboard with React 16-shaped events
+      - name: VDP keyboard with React 16-shaped events and live AyFace
         run: |
           node -e "import('playwright').then(({chromium}) => { if (!chromium) throw Error('missing Chromium API'); })"
-          node --test test/vdp-keyboard.test.js
+          node --test test/vdp-keyboard.test.js test/ay-face.test.js
 
       - name: Scope capture selector survives a re-render between input and change
         run: node --test test/scope-capture-select.test.js

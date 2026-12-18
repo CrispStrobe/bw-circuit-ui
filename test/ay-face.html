@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><title>AyFace live audio test</title>
+<style>body{margin:0;background:#111827;}</style></head>
+<body>
+<div id="root"></div>
+<script type="module">
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { AyFace } from '../src/components/AyFace.jsx';
+
+const params = new URLSearchParams(location.search);
+const lang = params.get('lang') || 'en';
+window.__voices = [{ hz: 0, on: false, vol: 0 }, { hz: 0, on: false, vol: 0 }, { hz: 0, on: false, vol: 0 }];
+window.__viaB = 0x55;
+const audioFn = () => window.__voices;
+const readMemFn = (space, addr, len) => (space === 'mem' && addr === 0x7000 && len === 1)
+    ? new Uint8Array([window.__viaB]) : new Uint8Array(len || 0);
+const registerLines = [
+    'CHIP ay1 = AY38912 AT $4000',
+    'CHIP vdp1 = TMS9918 AT $6000',
+    'CHIP via1 = W65C22 AT $7000'
+];
+const root = createRoot(document.getElementById('root'));
+root.render(React.createElement(AyFace, { audioFn, readMemFn, viaAt: 0x7000, registerLines, lang }));
+window.__ayReady = true;
+</script>
+</body>
+</html>
