@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Circuit designer UI for Brickwright",
+  "description": "Circuit designer UI for CrispWright",
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",

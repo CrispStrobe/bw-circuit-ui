@@ -1,6 +1,6 @@
 # bw-circuit-ui
 
-A React circuit workshop for Brickwright: build and wire circuits, inspect them
+A React circuit workshop for CrispWright: build and wire circuits, inspect them
 as breadboards or schematics, and measure their simulated behavior. It also
 provides the `bwc` command-line tools for import, analysis and instrument tests.
 
