@@ -1,0 +1,156 @@
+# Schematic readability — plan
+
+Filed 2026-12-18. Companion to `docs/SCHEMATIC-AUDIT.md`.
+
+## Why the audit did not catch this
+
+The audit gates electrical TRUTH: no invented, dropped or merged connection,
+sixteen classes, all 0 / 2,098. That is necessary and it is done. But the owner
+keeps saying the drawings are bad, and they are, because a truthful drawing can
+still be a useless explanation. **No gate measures readability**, so every
+layout change so far was judged only by "did truth stay at 0".
+
+Examples, rendered from the brickwright corpus (`overlay/scratch-gui/examples`):
+
+- `10-motor-speed/circuit.pico` — motor, flyback diode and driver transistor
+  are one physical loop, drawn as three islands joined by the label `N04`.
+- `74-ammeter/circuit` — **zero copper**. Eight symbols stacked in one column,
+  every connection a label (`N01`, `N02`, `N04`, `VCC`, `GND`). It is a parts
+  list, not a schematic. It has 5 nets, so it is not the >18-net "dense"
+  fallback: every route was blocked by the one-column stack and fell to labels.
+- every circuit — the VCC and GND parts sit alone in corners, each connected to
+  nothing but its own label; the "ground" is at the top of the sheet.
+- generic boxes cut kind names to 9 chars (`char_lcd_`, `arduino_n`); part
+  names sit on wires (`pot`, `load1`, `pico1`).
+
+## Measured baseline
+
+`scripts/schematic-readability.mjs` (new) counts nameable defects, so a change
+becomes a number. bw-circuit-ui `origin/master` e57ae507, brickwright examples
+at lite-work `origin/main`, 2,902 circuits:
+
+| metric | circuits | total | meaning |
+|---|---|---|---|
+| islands | 1,471 | 10,688 | non-power symbol with no copper at all, only labels |
+| lonePower | 2,642 | 4,641 | VCC/GND symbol whose only connection is its own label |
+| brokenPairs | 444 | 4,013 | two-pin net drawn as two labels instead of one wire |
+| railLabels | 2,642 | 24,782 | supply/ground drawn as labels instead of power ports |
+| autoNames | 1,639 | 26,332 | `N04`-style labels a reader cannot interpret |
+| crossings | 1,137 | 5,828 | X crossings between nets |
+| textOnCopper | 1,592 | 2,691 | part name or label sitting on a wire |
+| truncated | 1,342 | 1,662 | kind name cut to 9 characters |
+| gndHigh | 2,186 | 2,186 | ground symbol in the upper half of the sheet |
+| **defect-free** | **11 / 2,902** | | |
+
+The detectors were checked against drawings inspected by eye.
+`10-motor-speed` reports islands 2 (diode, motor), autoNames 3 (`N04`×3) and
+textOnCopper 3, all of which match the image. `74-ammeter` reports islands 6,
+which looked wrong against the old checked-in baseline PNG. The cause was the
+baseline: the corpus circuit has since gained I²C pull-ups, and a fresh render
+showed 6 islands and no copper.
+
+## Root cause: a hypothesis that was wrong, and the actual one
+
+**Disproved:** "VCC/GND rails put every part at BFS rank 1, so the grid is
+flat." Excluding the rails from the rank BFS makes it worse: rank-1-dominated
+circuits go from 11% to 38%, and mean distinct ranks are ~2 either way
+(2,365 circuits with ≥3 non-power parts).
+
+**Actual:** the placement model is wrong for this corpus. The layout is
+"rank columns from the sources, rows by barycenter", which suits a signal
+chain. Brickwright circuits are mostly **stars**: one MCU, every peripheral one
+hop away. A star has two ranks, so everything stacks into one wrapped column
+around the MCU. Then routing can't find clear paths and falls back to labels.
+Labels are hiding a placement failure, not solving density.
+
+## Oracles
+
+Each one catches what the others cannot. Only O1 is a hard zero gate.
+
+| | oracle | answers | status |
+|---|---|---|---|
+| O1 | electrical correspondence (audit classes A–S) | is it true? | exists, keep at 0 |
+| O2 | readability defect counts (this script) | is it legible? | **new**; ratchet: per-metric totals may only shrink |
+| O3 | human-drawn references | does it look like what a person would draw? | to build |
+| O4 | pairwise visual judgement | is B better than A? | to build; calibrates O2 |
+| O5 | competitor layout (netlistsvg / ELK layered) on the same netlist, scored by O2 | do we at least beat a generic tool? | to build |
+
+**O3 is the key one, and the parts already exist.** `src/importers/kicad-sch.js`
+and `ltspice-asc.js` turn a human-drawn schematic into (parts, nets). So:
+import a human file → `projectSchematic` on its nets → compare **structural
+relations**, not pixels, against the human placement:
+
+- for each pair of directly connected parts, does left/right/above/below agree?
+- per net: copper vs label agreement with the human drawing;
+- supply drawn as power ports? two-terminal parts in a series chain collinear?
+- rotation: vertical between rail and node, as people draw pull-ups and LEDs?
+
+**O4** is rendered A/B pairs (old vs new layout) for the panel below, judged by
+the owner, or by an LLM with a fixed rubric checked against the owner on a
+sample, and stored as receipts. If O2 says "better" and the judges say
+"worse", **the metric is wrong**. This is the same discipline the audit's
+second pass applied to its detectors.
+
+## Corpora
+
+| | corpus | size | use |
+|---|---|---|---|
+| C1 | brickwright examples (+ sb3-creator) | 2,902 | O1 hard gate, O2 ratchet |
+| C2 | **quality panel**: stratified sample with a reviewed golden reference each | ~40 | O3, O4, visual baselines |
+| C3 | foreign human-drawn files: KiCad demos, open-hardware `.kicad_sch`, LTspice examples | 100s | O3 at scale |
+| C4 | synthetic topologies with a known ideal shape (series chain of N, star of N, divider, bridge, ladder, H-bridge, pull-up bank) | generated | one property test per layout rule |
+
+C2 strata, chosen by topology rather than at random, because the defects
+follow topology: two-terminal analog loops; MCU + 1–3 peripherals; MCU + LED or
+segment banks; I²C/SPI modules with pull-ups; discrete logic; dense bus
+machines (6502/Z80). Goldens are drawn once in KiCad and committed as
+`.kicad_sch`. Our importer reads them, so the golden is also an O1 fixture.
+
+**Licensing for C3.** LTspice examples are Analog Devices copyright: fetch
+them locally for measurement, never commit them. KiCad demos and
+open-hardware designs vary (GPL, CC-BY-SA, CERN-OHL): commit only CC0/CC-BY or
+self-drawn files, fetch the rest at test time with a pinned sha (the way the
+sb3 corpus is already pinned).
+
+## Fix, staged so each stage is measured
+
+Each stage must keep O1 at 0, move named O2 metrics down, and win O4 on the panel.
+
+1. **Power ports** — draw a local GND/VCC symbol at every rail pin and stop
+   drawing the standalone vcc/gnd parts with label stubs. Targets railLabels,
+   lonePower and gndHigh, about 31k of the counts. This is the conventional
+   way to draw supplies, and the cheapest large win.
+2. **Names that mean something** — derive net names from pins (`SDA`, `A0`,
+   `D3`, `OUT`) and use `N04` only as a last resort. Show the full kind name
+   under the part name instead of a cut caption. Place text with collision
+   avoidance. Targets autoNames, truncated and textOnCopper.
+3. **Motif recognition** — series chains (nets of exactly two pins between
+   two-terminal parts) become one straight string. Templates for LED+R,
+   pull-up, divider, flyback diode across a load, and decoupling caps. Targets
+   brokenPairs and islands.
+4. **Placement by topology** — hub-and-spoke for MCU-centric circuits: each
+   peripheral string sits on the side and in the order of the MCU pin it
+   connects to, which removes most crossings by construction. Layered
+   left-to-right for signal chains with no hub. Supply at the top, ground at
+   the bottom, and two-terminal parts rotated vertically between rail and
+   node. Targets islands and crossings.
+5. **Routing last** — once placement is sane, orthogonal routing is the easy
+   part. Labels become a deliberate choice for real buses (`D0..D7` from pin
+   names), not a fallback.
+
+## Gate policy
+
+- O1 stays a hard 0 (unchanged).
+- O2: a committed `schematic-readability-ratchet.json` of per-metric totals;
+  CI fails if any total rises; lowering it is part of the PR that earns it.
+- Panel goldens (C2) are reviewed as PNGs before any baseline update, with the
+  O4 receipt linked from the PR.
+- bw-circuit-ui and brickwright both carry baselines; a stage that moves the
+  drawing regenerates both, reviewed once.
+
+## Reproduce
+
+```
+EXAMPLES_DIR=<lite-work>/overlay/scratch-gui/examples \
+  node scripts/schematic-readability.mjs --out readability.jsonl --top 15
+```
