@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { extract6502Machine } from 'bw-board/m6502-extract.js';
 import { extractZ80Machine } from 'bw-board/z80-extract.js';
 import { extractMachine } from '../src/model/machine-extract.js';
-import { describeDecodedMap, shouldInvalidateExtraction, selectionForDecodedRow } from '../src/model/decoded-map.js';
+import { describeDecodedMap, shouldInvalidateExtraction, selectionForDecodedRow, selectionForDecodedConflict } from '../src/model/decoded-map.js';
 import { circuitSignature } from '../src/model/circuit-signature.js';
 
 const here = import.meta.dirname;
@@ -111,4 +111,27 @@ test('UI-02 selecting a map row targets the part, a select pin and the wire/net'
     gallery('z5-searle-serial.json').wires.map((w, i) => ({...w, id: `z${i}`})));
   assert.ok(ioSel && ioSel.partId && ioSel.wireId, 'I/O row resolves to its part and wire');
   assert.equal(selectionForDecodedRow({partId: 'missing'}, data.parts, wires), null);
+});
+
+
+test('UI-02 selecting a contention conflict resolves its address, active parts and select nets', () => {
+  const conflict = describeDecodedMap({
+    ok: false,
+    reasons: ['port-space contention at port $0098: acia1 and vdp1'],
+  }).conflicts[0];
+  const parts = [{id: 'acia1', kind: 'mc6850'}, {id: 'vdp1', kind: 'tms9918'}];
+  const wires = [
+    {id: 'w1', from: 'cpu1', fromTerminal: 'a7', to: 'acia1', toTerminal: 'cs1'},
+    {id: 'w2', from: 'cpu1', fromTerminal: 'a0', to: 'acia1', toTerminal: 'rs'},
+    {id: 'w3', from: 'dec', fromTerminal: '3y', to: 'vdp1', toTerminal: 'csrb'},
+    {id: 'w4', from: 'cpu1', fromTerminal: 'd0', to: 'acia1', toTerminal: 'd0'},
+  ];
+  const sel = selectionForDecodedConflict(conflict, parts, wires);
+  assert.equal(sel.address, 0x98);
+  assert.equal(sel.addressText, '$0098');
+  assert.deepEqual(sel.parts, ['acia1', 'vdp1']);
+  assert.deepEqual(sel.nets.map((n) => n.wireId), ['w1', 'w2', 'w3'],
+    'select/register nets are preferred over data wires');
+  assert.equal(sel.firstWireId, 'w1');
+  assert.equal(selectionForDecodedConflict(conflict, [{id: 'other'}], wires), null);
 });

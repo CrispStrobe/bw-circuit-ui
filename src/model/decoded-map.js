@@ -217,3 +217,42 @@ export function selectionForDecodedRow(row, parts, wires) {
     candidates.sort((a, b) => rank(a.pin) - rank(b.pin));
     return { partId, ...candidates[0] };
 }
+
+
+/**
+ * Resolve a contention conflict to the active parts and the wires/nets that
+ * carry their select/register connections, so the UI can show or highlight
+ * where the clash lives.
+ */
+export function selectionForDecodedConflict(conflict, parts, wires) {
+    const wanted = conflict?.parts || [];
+    if (!wanted.length) return null;
+    const byId = new Map((parts || []).map((p) => [p.id, p]));
+    const active = wanted.filter((id) => byId.has(id));
+    if (!active.length) return null;
+    const isSelectPin = (pin) => /^(cs|ce|rs|mode|csb|ceb|cs0|cs1|cs2)/i.test(pin || '');
+    const all = [];
+    const select = [];
+    for (const raw of wires || []) {
+        const flat = flatWire(raw);
+        if (typeof flat.from !== 'string' || typeof flat.to !== 'string') continue;
+        if (!wanted.includes(flat.from) && !wanted.includes(flat.to)) continue;
+        const entry = {
+            wireId: raw?.id ?? null,
+            from: flat.from,
+            fromTerminal: flat.fromTerminal,
+            to: flat.to,
+            toTerminal: flat.toTerminal,
+        };
+        all.push(entry);
+        if (isSelectPin(entry.fromTerminal) || isSelectPin(entry.toTerminal)) select.push(entry);
+    }
+    const nets = select.length ? select : all;
+    return {
+        address: conflict.address ?? null,
+        addressText: conflict.addressText || (conflict.address != null ? '$' + conflict.address.toString(16).toUpperCase().padStart(4, '0') : ''),
+        parts: active,
+        nets,
+        firstWireId: nets.find((n) => n.wireId)?.wireId ?? null,
+    };
+}

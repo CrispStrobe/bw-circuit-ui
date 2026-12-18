@@ -25,7 +25,7 @@ function Rows({ rows, onSelectPart, onSelectRow }) {
   ));
 }
 
-export function DecodedMapPanel({ result, onSelectPart, onSelectRow, lang = 'en' }) {
+export function DecodedMapPanel({ result, onSelectPart, onSelectRow, onSelectConflict, lang = 'en' }) {
   const map = describeDecodedMap(result);
   if (!map) return null;
   const german = /^de/i.test(lang);
@@ -54,7 +54,13 @@ export function DecodedMapPanel({ result, onSelectPart, onSelectRow, lang = 'en'
       {map.conflicts.length > 0 && (
         <div data-decoded-conflicts style={{color: '#fbbf24', marginTop: 4}}>
           {map.conflicts.map((c, i) => (
-            <div key={i} data-decoded-conflict={c.addressText}>{c.reason}</div>
+            <div key={i} data-decoded-conflict={c.addressText}
+              role={onSelectConflict ? 'button' : undefined}
+              onClick={onSelectConflict ? () => onSelectConflict(c) : undefined}
+              style={{cursor: onSelectConflict ? 'pointer' : 'default'}}>
+              {c.reason}
+              {c.parts.length > 0 && <span style={{color: '#94a3b8'}}> · {c.addressText} · {c.parts.join(', ')}</span>}
+            </div>
           ))}
         </div>
       )}

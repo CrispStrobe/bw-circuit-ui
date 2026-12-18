@@ -79,7 +79,7 @@ import { CubeScanAccumulator } from '../model/cube-scan.js';
 import { DebugStatus } from './DebugStatus.jsx';
 import { VdpScreen } from './VdpScreen.jsx';
 import { DecodedMapPanel } from './DecodedMapPanel.jsx';
-import { shouldInvalidateExtraction, selectionForDecodedRow } from '../model/decoded-map.js';
+import { shouldInvalidateExtraction, selectionForDecodedRow, selectionForDecodedConflict } from '../model/decoded-map.js';
 import { Circuit } from '../model/circuit.js';
 import { canBootZ80SwitchMirror, extractMachine, machineBootDetail } from '../model/machine-extract.js';
 import { OrientationInput } from './OrientationInput.jsx';
@@ -2343,6 +2343,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                         if (!sel) return;
                         handleSelectPart(sel.partId, false);
                         setSelectedWire(sel.wireId || null);
+                      }}
+                      onSelectConflict={(conflict) => {
+                        const sel = selectionForDecodedConflict(conflict, parts, wires);
+                        if (!sel) return;
+                        setSelectedParts(new Set(sel.parts));
+                        setSelectedWire(sel.firstWireId || null);
                       }} />
                   </div>
                 ) : (
@@ -2356,6 +2362,12 @@ export function CircuitDesigner({ cpxState, onCpxInput, esp32S040PartId, onEsp32
                         if (!sel) return;
                         handleSelectPart(sel.partId, false);
                         setSelectedWire(sel.wireId || null);
+                      }}
+                      onSelectConflict={(conflict) => {
+                        const sel = selectionForDecodedConflict(conflict, parts, wires);
+                        if (!sel) return;
+                        setSelectedParts(new Set(sel.parts));
+                        setSelectedWire(sel.firstWireId || null);
                       }} />
                   </div>
                 )}
