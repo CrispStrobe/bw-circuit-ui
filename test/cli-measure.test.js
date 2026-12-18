@@ -1082,7 +1082,7 @@ test('ADP7118 startup uses the installed pinned package for real CLI scope and m
     const pkg = JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8'));
     assert.match(provenance.commit,/^[a-f0-9]{40}$/);
     assert.equal(pkg.devDependencies['bw-board'],
-      `github:CrispStrobe/bw-board#${provenance.commit}`);
+      `github:CrispStrobe/cw-board#${provenance.commit}`);
     assert.equal(receipt.engine.selection,'installed package');
     assert.equal(receipt.engine.declaredPackageSpec,pkg.devDependencies['bw-board']);
     assert.equal(receipt.engine.observed.jsJsonTreeSha256,provenance.runtimeTreeSha256);

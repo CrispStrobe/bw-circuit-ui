@@ -84,7 +84,7 @@ function sourceFiles(dir, out = []) {
   return out;
 }
 test('the engine is the pinned bw-board package, imported by name, never by sibling path', () => {
-  assert.match(pkg.devDependencies['bw-board'] ?? '', /^github:CrispStrobe\/bw-board#[0-9a-f]{40}$/,
+  assert.match(pkg.devDependencies['bw-board'] ?? '', /^github:CrispStrobe\/cw-board#[0-9a-f]{40}$/,
     'devDependencies.bw-board must be an exact 40-hex github sha');
   assert.equal(pkg.peerDependencies['bw-board'], '*',
     'the host supplies ONE engine copy; a git spec here would install a second');
@@ -369,7 +369,7 @@ test('a step-output ref is only a pin when the step anchors 40 hex characters', 
     `        run: ${run}`,
     '      - uses: actions/checkout@v4',
     '        with:',
-    '          repository: CrispStrobe/bw-board',
+    '          repository: CrispStrobe/cw-board',
     '          ref: ${{ steps.pin.outputs.sha }}',
     ''
   ].join('\n');
