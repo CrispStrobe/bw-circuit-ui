@@ -1,0 +1,118 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "pc28-logic-interlock/circuit.json",
+    "sha256": "107765d66fc23f7aadd71786dd91725ee1afa28b752c695a8e94d266e7b5037a"
+  },
+  "stratum": 5,
+  "why": "Discrete logic with a real gate symbol (gate_and art with anchors): two switch+pull-down inputs into an AND gate driving an LED. Tests that two input conditioning chains are drawn as parallel rows feeding the gate without crossings. Plain circuit.json.",
+  "sheet": {"x": 90, "y": 50, "width": 480, "height": 320},
+  "symbols": [
+    {
+      "id": "sw_a",
+      "kind": "switch",
+      "x": 150,
+      "y": 112,
+      "rot": 0,
+      "pins": [
+        {"name": "a", "x": 120, "y": 112},
+        {"name": "b", "x": 180, "y": 112}
+      ]
+    },
+    {
+      "id": "pull_a",
+      "kind": "resistor",
+      "x": 220,
+      "y": 170,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 220, "y": 140},
+        {"name": "b", "x": 220, "y": 200}
+      ]
+    },
+    {
+      "id": "sw_b",
+      "kind": "switch",
+      "x": 150,
+      "y": 240,
+      "rot": 0,
+      "pins": [
+        {"name": "a", "x": 120, "y": 240},
+        {"name": "b", "x": 180, "y": 240}
+      ]
+    },
+    {
+      "id": "pull_b",
+      "kind": "resistor",
+      "x": 220,
+      "y": 300,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 220, "y": 270},
+        {"name": "b", "x": 220, "y": 330}
+      ]
+    },
+    {
+      "id": "gate1",
+      "kind": "gate_and",
+      "x": 330,
+      "y": 120,
+      "rot": 0,
+      "pins": [
+        {"name": "in0", "x": 300, "y": 112},
+        {"name": "in1", "x": 300, "y": 128},
+        {"name": "out", "x": 360, "y": 120}
+      ]
+    },
+    {
+      "id": "r1",
+      "kind": "resistor",
+      "x": 420,
+      "y": 120,
+      "rot": 0,
+      "pins": [
+        {"name": "a", "x": 390, "y": 120},
+        {"name": "b", "x": 450, "y": 120}
+      ]
+    },
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 480,
+      "y": 170,
+      "rot": 90,
+      "pins": [
+        {"name": "anode", "x": 480, "y": 140},
+        {"name": "cathode", "x": 480, "y": 200}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t24", "points": [[180, 112], [300, 112]]},
+    {"netId": "bb1:n-col-t24", "points": [[220, 112], [220, 140]]},
+    {"netId": "bb1:n-col-t29", "points": [[180, 240], [270, 240], [270, 128], [300, 128]]},
+    {"netId": "bb1:n-col-t29", "points": [[220, 240], [220, 270]]},
+    {"netId": "bb1:n-col-t15", "points": [[360, 120], [390, 120]]},
+    {"netId": "bb1:n-col-t19", "points": [[450, 120], [480, 120], [480, 140]]}
+  ],
+  "junctions": [
+    {"x": 220, "y": 112, "netId": "bb1:n-col-t24"},
+    {"x": 220, "y": 240, "netId": "bb1:n-col-t29"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "VCC", "x": 120, "y": 112, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "vcc", "name": "VCC", "x": 120, "y": 240, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 220, "y": 200, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "gnd", "name": "GND", "x": 220, "y": 330, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "gnd", "name": "GND", "x": 480, "y": 200, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "Signal flow left to right: VCC -> switch -> node -> gate input, one row per input; each node has its pull-down hanging vertically to a local GND port (junction dot at the tap). Input B's row sits below input A's pull-down so the two rows never cross, and it jogs up into in1. Output: gate -> R1 horizontal -> LED vertical down to GND (vertical because it sits between a node and the ground rail). Supply drawn as a VCC port at each switch's left lead; the VCC port of row B is therefore mid-sheet, which keeps every port local to its pin as the convention asks."
+}

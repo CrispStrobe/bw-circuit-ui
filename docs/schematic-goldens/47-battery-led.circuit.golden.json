@@ -1,0 +1,62 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "47-battery-led/circuit.json",
+    "sha256": "770443ecd0877c369c3e2952d037a722c5c75909f8fe141082d8e92f86589d83"
+  },
+  "stratum": 1,
+  "why": "The canonical two-terminal loop (battery, resistor, LED) with NO explicit gnd part: the projection must derive the implicit ground from the source's negative terminal. Tests a vertical source with + on top, a closed loop drawn as a rectangle, and a ground port hung from the return wire with a junction.",
+  "sheet": {"x": 60, "y": 70, "width": 310, "height": 240},
+  "symbols": [
+    {
+      "id": "bat1",
+      "kind": "vsource",
+      "x": 120,
+      "y": 200,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "pos", "x": 120, "y": 170},
+        {"name": "neg", "x": 120, "y": 230}
+      ]
+    },
+    {
+      "id": "r1",
+      "kind": "resistor",
+      "x": 200,
+      "y": 130,
+      "rot": 0,
+      "pins": [
+        {"name": "a", "x": 170, "y": 130},
+        {"name": "b", "x": 230, "y": 130}
+      ]
+    },
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 280,
+      "y": 190,
+      "rot": 90,
+      "pins": [
+        {"name": "anode", "x": 280, "y": 160},
+        {"name": "cathode", "x": 280, "y": 220}
+      ]
+    }
+  ],
+  "omitted": [],
+  "wires": [
+    {"netId": "bb1:n-col-t3", "points": [[120, 170], [120, 130], [170, 130]]},
+    {"netId": "bb1:n-col-t14", "points": [[230, 130], [280, 130], [280, 160]]},
+    {"netId": "bb1:n-col-t10", "points": [[280, 220], [280, 260], [120, 260], [120, 230]]},
+    {"netId": "bb1:n-col-t10", "points": [[200, 260], [200, 275]]}
+  ],
+  "junctions": [
+    {"x": 200, "y": 260, "netId": "bb1:n-col-t10"}
+  ],
+  "powerPorts": [
+    {"kind": "gnd", "name": "GND", "x": 200, "y": 275, "rot": 0, "netId": "bb1:n-col-t10"}
+  ],
+  "netLabels": [],
+  "notes": "One closed loop drawn as a rectangle, current clockwise: battery vertical on the left with + (long plate) on top, R1 across the top, LED down the right side (anode up), return along the bottom. The circuit has no gnd part; the projection treats bat1.neg's net as the reference node, so the golden hangs one GND port from the middle of the return wire with a junction dot. Battery name/value placed left so they do not collide with the loop interior."
+}

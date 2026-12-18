@@ -1,0 +1,120 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "10-motor-speed/circuit.arduino-uno.json",
+    "sha256": "7bdfb407898d8b975bbf2b70483de90d301918c935c53bc2674ad3d7048db7de"
+  },
+  "stratum": 2,
+  "why": "Named in the readability plan as the motivating bad drawing: motor, flyback diode and driver transistor are one physical loop but render as islands joined by N04. MCU with two peripherals on opposite sides (pot into A0, PWM out of D13). 10-motor-speed has no plain circuit.json; arduino-uno chosen as the most common variant (the plan's example is the pico variant, same topology).",
+  "sheet": {"x": 90, "y": 70, "width": 530, "height": 270},
+  "symbols": [
+    {
+      "id": "uno1",
+      "kind": "arduino_uno",
+      "x": 260,
+      "y": 260,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["5v",null, "a0",null, "gnd2"],
+        "right": [null,null, "d13",null,null]
+      },
+      "pins": [
+        {"name": "5v", "x": 230, "y": 224},
+        {"name": "a0", "x": 230, "y": 260},
+        {"name": "gnd2", "x": 230, "y": 296},
+        {"name": "d13", "x": 290, "y": 260}
+      ]
+    },
+    {
+      "id": "POT_pot",
+      "kind": "potentiometer",
+      "x": 150,
+      "y": 260,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 150, "y": 230},
+        {"name": "b", "x": 150, "y": 290},
+        {"name": "wiper", "x": 180, "y": 260}
+      ]
+    },
+    {
+      "id": "R_motor_pwm",
+      "kind": "resistor",
+      "x": 350,
+      "y": 260,
+      "rot": 0,
+      "textSide": "below",
+      "pins": [
+        {"name": "a", "x": 320, "y": 260},
+        {"name": "b", "x": 380, "y": 260}
+      ]
+    },
+    {
+      "id": "Q_motor_pwm",
+      "kind": "npn",
+      "x": 440,
+      "y": 260,
+      "rot": 0,
+      "textSide": {"dx": -4, "dy": -20, "anchor": "end"},
+      "pins": [
+        {"name": "base", "x": 410, "y": 260},
+        {"name": "collector", "x": 470, "y": 248},
+        {"name": "emitter", "x": 470, "y": 272}
+      ]
+    },
+    {
+      "id": "MOTOR_motor_pwm",
+      "kind": "dc_motor",
+      "x": 470,
+      "y": 190,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 470, "y": 160},
+        {"name": "b", "x": 470, "y": 220}
+      ]
+    },
+    {
+      "id": "D_motor_pwm",
+      "kind": "diode",
+      "x": 530,
+      "y": 190,
+      "rot": 270,
+      "pins": [
+        {"name": "anode", "x": 530, "y": 220},
+        {"name": "cathode", "x": 530, "y": 160}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "VCC", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "GND", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t17", "points": [[180, 260], [230, 260]]},
+    {"netId": "bb1:rail-t+", "points": [[230, 224], [215, 224]]},
+    {"netId": "bb1:rail-b-", "points": [[230, 296], [215, 296]]},
+    {"netId": "bb1:n-col-t3", "points": [[290, 260], [320, 260]]},
+    {"netId": "bb1:n-col-t22", "points": [[380, 260], [410, 260]]},
+    {"netId": "bb1:n-col-t11", "points": [[470, 220], [470, 248]]},
+    {"netId": "bb1:n-col-t11", "points": [[530, 220], [530, 234], [470, 234]]},
+    {"netId": "bb1:rail-t+", "points": [[470, 160], [470, 130], [530, 130], [530, 160]]},
+    {"netId": "bb1:rail-t+", "points": [[500, 130], [500, 115]]}
+  ],
+  "junctions": [
+    {"x": 470, "y": 234, "netId": "bb1:n-col-t11"},
+    {"x": 500, "y": 130, "netId": "bb1:rail-t+"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "5V", "x": 150, "y": 230, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 150, "y": 290, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "vcc", "name": "5V", "x": 215, "y": 224, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 215, "y": 296, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "vcc", "name": "5V", "x": 500, "y": 115, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 470, "y": 272, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "Signal flow left to right: pot (input) left of the MCU, motor driver right of it. The pot is a vertical divider between a 5V port and a GND port with its wiper pointing right straight into A0. D13 drives the base resistor and NPN on one horizontal line. The motor hangs vertically from 5V into the collector, and the flyback diode is drawn directly beside it, cathode up to 5V and anode down to the collector node, so motor+diode+transistor read as one loop (the defect the plan names). The 5V net appears as four local ports, all named 5V; GND as three. Uno pins re-ordered with pinLayout (supply left top/bottom, A0 left middle, D13 right)."
+}

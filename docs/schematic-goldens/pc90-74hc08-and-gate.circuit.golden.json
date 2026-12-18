@@ -1,0 +1,137 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "pc90-74hc08-and-gate/circuit.json",
+    "sha256": "f21a9b47e93796738cfec78cead8a6cb1ce9f0d9cdda39a2bde30cef315e6e3d"
+  },
+  "stratum": 5,
+  "why": "Discrete logic as a 74xx PACKAGE (generic box) rather than gate art: DIP switch pair with pull-downs into a 74HC08, six unused inputs tied to ground, LED on the output. Tests the 'unused inputs' tie bus, a two-channel DIP switch, and two pull-downs on adjacent lines without a crossing. Plain circuit.json.",
+  "sheet": {"x": 130, "y": 50, "width": 510, "height": 340},
+  "symbols": [
+    {
+      "id": "sw1",
+      "kind": "dip_switch_spst",
+      "x": 200,
+      "y": 155,
+      "rot": 0,
+      "pins": [
+        {"name": "1a", "x": 170, "y": 146},
+        {"name": "2a", "x": 170, "y": 164},
+        {"name": "1b", "x": 230, "y": 146},
+        {"name": "2b", "x": 230, "y": 164}
+      ]
+    },
+    {
+      "id": "ra",
+      "kind": "resistor",
+      "x": 300,
+      "y": 200,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 300, "y": 170},
+        {"name": "b", "x": 300, "y": 230}
+      ]
+    },
+    {
+      "id": "rb",
+      "kind": "resistor",
+      "x": 320,
+      "y": 320,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 320, "y": 290},
+        {"name": "b", "x": 320, "y": 350}
+      ]
+    },
+    {
+      "id": "u1",
+      "kind": "74hc08",
+      "x": 400,
+      "y": 200,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["vcc",null, "1a", "1b",null,null,null,null,null,null,null],
+        "right": ["1y",null,null,null, "2a", "2b", "3a", "3b", "4a", "4b", "gnd"]
+      },
+      "pins": [
+        {"name": "vcc", "x": 370, "y": 110},
+        {"name": "1a", "x": 370, "y": 146},
+        {"name": "1b", "x": 370, "y": 164},
+        {"name": "1y", "x": 430, "y": 110},
+        {"name": "2a", "x": 430, "y": 182},
+        {"name": "2b", "x": 430, "y": 200},
+        {"name": "3a", "x": 430, "y": 218},
+        {"name": "3b", "x": 430, "y": 236},
+        {"name": "4a", "x": 430, "y": 254},
+        {"name": "4b", "x": 430, "y": 272},
+        {"name": "gnd", "x": 430, "y": 290}
+      ]
+    },
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 490,
+      "y": 110,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 460, "y": 110},
+        {"name": "cathode", "x": 520, "y": 110}
+      ]
+    },
+    {
+      "id": "rl1",
+      "kind": "resistor",
+      "x": 550,
+      "y": 140,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 550, "y": 110},
+        {"name": "b", "x": 550, "y": 170}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t10", "points": [[170, 164], [155, 164], [155, 130]]},
+    {"netId": "bb1:n-col-t10", "points": [[170, 146], [155, 146]]},
+    {"netId": "bb1:n-col-b10", "points": [[230, 146], [370, 146]]},
+    {"netId": "bb1:n-col-b10", "points": [[300, 146], [300, 170]]},
+    {"netId": "bb1:n-col-b11", "points": [[230, 164], [245, 164], [245, 270], [350, 270], [350, 164], [370, 164]]},
+    {"netId": "bb1:n-col-b11", "points": [[320, 270], [320, 290]]},
+    {"netId": "bb1:n-col-t10", "points": [[370, 110], [355, 110]]},
+    {"netId": "bb1:n-col-b4", "points": [[430, 110], [460, 110]]},
+    {"netId": "bb1:n-col-t16", "points": [[520, 110], [550, 110]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 182], [445, 182], [445, 310]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 200], [445, 200]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 218], [445, 218]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 236], [445, 236]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 254], [445, 254]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 272], [445, 272]]},
+    {"netId": "bb1:n-col-b5", "points": [[430, 290], [445, 290]]}
+  ],
+  "junctions": [
+    {"x": 155, "y": 146, "netId": "bb1:n-col-t10"},
+    {"x": 300, "y": 146, "netId": "bb1:n-col-b10"},
+    {"x": 320, "y": 270, "netId": "bb1:n-col-b11"},
+    {"x": 445, "y": 200, "netId": "bb1:n-col-b5"},
+    {"x": 445, "y": 218, "netId": "bb1:n-col-b5"},
+    {"x": 445, "y": 236, "netId": "bb1:n-col-b5"},
+    {"x": 445, "y": 254, "netId": "bb1:n-col-b5"},
+    {"x": 445, "y": 272, "netId": "bb1:n-col-b5"},
+    {"x": 445, "y": 290, "netId": "bb1:n-col-b5"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "VCC", "x": 155, "y": 130, "rot": 0, "netId": "bb1:n-col-t10"},
+    {"kind": "vcc", "name": "VCC", "x": 355, "y": 110, "rot": 0, "netId": "bb1:n-col-t10"},
+    {"kind": "gnd", "name": "GND", "x": 300, "y": 230, "rot": 0, "netId": "bb1:n-col-b5"},
+    {"kind": "gnd", "name": "GND", "x": 320, "y": 350, "rot": 0, "netId": "bb1:n-col-b5"},
+    {"kind": "gnd", "name": "GND", "x": 550, "y": 170, "rot": 0, "netId": "bb1:n-col-b5"},
+    {"kind": "gnd", "name": "GND", "x": 445, "y": 310, "rot": 0, "netId": "bb1:n-col-b5"}
+  ],
+  "netLabels": [],
+  "notes": "DIP switch left (both commons tied to one VCC port), 74HC08 centre, LED right. Input 1 runs straight from switch 1 to gate input 1A with its pull-down hanging below. Input 2 would have to cross that pull-down on a straight line, so it drops below the pull-down's ground, runs right, and rises into 1B: no crossing, and its own pull-down hangs from the low run. The six unused inputs (2A..4B) and the package GND pin are collected on the right by a vertical tie bus with a junction per pin and one GND port at its foot, the usual way to show 'unused inputs grounded'. Output 1Y -> LED (horizontal, anode left) -> series resistor vertical to GND. Package pins re-ordered with pinLayout (supply top-left, inputs left, output top-right, unused inputs + GND bottom-right); the app's order mixes them on both sides."
+}
