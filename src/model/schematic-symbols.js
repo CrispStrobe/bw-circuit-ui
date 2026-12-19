@@ -508,3 +508,25 @@ export function portGlyph(label) {
 export function portShowsText(label) {
   return !(label.port === 'gnd' && label.text === 'GND');
 }
+
+/**
+ * The kind caption inside a generic box: the WHOLE kind name, shrunk to fit
+ * the 52px box (48px usable), never cut. Cutting to 9 characters drew
+ * `arduino_n` and `char_lcd_` (1,306 captions over 1,144 circuits at the
+ * pinned corpus). Below the 4.5px floor the name wraps once at the
+ * underscore nearest its middle. Returns lines as {text, size, dy}, dy
+ * relative to the box top. ONE definition for the SVG exporter and the panel.
+ */
+export function kindCaption(kind) {
+  const text = String(kind ?? '');
+  const ADV = 0.6, WIDTH = 48, MAX = 7, MIN = 4.5;
+  const fit = (s) => Math.min(MAX, WIDTH / (ADV * Math.max(1, s.length)));
+  if (fit(text) >= MIN) return [{ text, size: +fit(text).toFixed(2), dy: 9 }];
+  const cuts = [...text.matchAll(/_/g)].map(m => m.index);
+  const mid = text.length / 2;
+  const at = cuts.length ? cuts.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a))
+    : Math.ceil(mid);
+  const one = text.slice(0, at + (cuts.length ? 1 : 0)), two = text.slice(at + (cuts.length ? 1 : 0));
+  const size = +Math.max(3.5, Math.min(fit(one), fit(two))).toFixed(2);
+  return [{ text: one, size, dy: 7 }, { text: two, size, dy: 7 + size + 0.5 }];
+}

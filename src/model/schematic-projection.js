@@ -33,6 +33,11 @@ const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
 // 4,011 lone VCC/GND symbols and 19,983 rail labels over 2,547 circuits, with
 // ground drawn in the upper half of 1,862 sheets.
 const PORT_KINDS = new Set(['vcc', 'gnd']);
+// Lead names of two-terminal and discrete parts: they say which END of a
+// part a pin is, not what signal the net carries.
+const GENERIC_TERMINAL = /^(a|b|k|pos|neg|plus|minus|anode|cathode|collector|base|emitter|gate|drain|source|wiper|common|com|in|out|p|n|t?[12]|pin\d*|\d+|vcc|vdd|gnd|vss|v\+|v-)$/i;
+// Names that state a signal's function, preferred over an MCU port name.
+const FUNCTION_NAME = /^(sda|scl|sck|sclk|mosi|miso|copi|cipo|cs|ss|ce|csn|nss|tx|rx|txd|rxd|rst|reset|nreset|en|int|irq|clk|clock|data|latch|dout|din|ser|srclk|rclk|oe|we|rd|wr|ale|trigger|threshold|discharge|q\d+|d\d+|ad\d+|io\d+|db\d+|pwm|dir|step)$/i;
 
 /**
  * @param {Array<object>} parts - circuit parts (breadboards/meters are skipped)
@@ -342,6 +347,28 @@ export function projectSchematic(parts, nets) {
   // accumulate here and the router treats a foreign net's text like a symbol
   // body — something to route around rather than through.
   const labelBoxes = [];
+  // A symbol's own text -- its name above, its value below -- is ink a net
+  // label must not land on. Seeded here with no net, so every label avoids
+  // it; the geometry mirrors schematic-svg.js (name 9px at labelY, value 8px
+  // at +19 for art that shows one). Measured before: a net label THRESHOLD
+  // on the 555's name in pc58-555-audio-pulse. ROUTES ignore these boxes
+  // (symText): dodging a name cost 773 islands and 743 broken pairs, a wire
+  // lost to save a word. Names move off copper after routing instead.
+  for (const sym of symbols) {
+    const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
+    let nameY = -24;
+    if (!art) {
+      const perSide = Math.max(1, sym.pinsPerSide || Math.ceil((sym.pins || []).length / 2));
+      nameY = Math.min(nameY, -Math.max(20, ((perSide - 1) * PIN_PITCH) / 2 + 16) - 6);
+    }
+    const nameW = TEXT_ADVANCE * 9 * String(sym.label || '').length;
+    labelBoxes.push({netId: null, symText: true, left: sym.x - nameW / 2, right: sym.x + nameW / 2,
+      top: sym.y + nameY - 7, bottom: sym.y + nameY + 2});
+    if (art?.value) {
+      labelBoxes.push({netId: null, symText: true, left: sym.x - 14, right: sym.x + 14,
+        top: sym.y + 19 - 6, bottom: sym.y + 19 + 2});
+    }
+  }
   const netIds = [...netPins.keys()].sort();
   const supplyKindOf = (netId) => {
     if (netId === implicitGroundNetId) return 'gnd';
@@ -394,11 +421,45 @@ export function projectSchematic(parts, nets) {
   // drawing both as "VCC" renders the switch shorted. Disambiguate the
   // second and later claimants; the first keeps the plain name, so circuits
   // without a collision render byte-identically.
+  // A signal net is named from its PINS, the way a person labels one: SDA,
+  // CLK, Q3, D13 -- not N04, which tells a reader nothing. Measured at the
+  // pinned corpus: 6,525 nets were drawn as N0x, almost all carrying a pin
+  // name that says what they are. Two-terminal lead names (a, b, anode, ...)
+  // are not signal names. Protocol/function names outrank MCU port names.
+  // A name two nets would share (1Y on two 74xx chips) is qualified by its
+  // part (ic2.1Y) on every claimant, never suffixed into a different-looking
+  // pin name (1Y2). N0x remains only for nets with no usable pin name.
+  const signalCandidate = (r) => {
+    let best = null;
+    for (const t of netPins.get(r.netId) || []) {
+      const name = String(t.terminal);
+      if (GENERIC_TERMINAL.test(name)) continue;
+      // A single letter (a seven-segment's `d`) names a lead, not a signal:
+      // it ranks below a port name such as D3.
+      const rank = FUNCTION_NAME.test(name) ? 0 : name.length > 1 ? 1 : 2;
+      const part = partById.get(t.part);
+      const width = part ? declaredAndWired(part).length : 99;
+      const cand = { text: name.toUpperCase(), part: part?.declName || t.part, rank, width };
+      if (!best || rank < best.rank || (rank === best.rank && (width < best.width
+          || (width === best.width && cand.text < best.text)))) best = cand;
+    }
+    return best;
+  };
   const routeName = new Map(); // netId -> label text
   {
+    const signal = new Map();   // netId -> candidate
+    const claims = new Map();   // text -> claimant count
+    for (const r of routed) {
+      if (supplyKindOf(r.netId)) continue;
+      const c = signalCandidate(r);
+      if (!c) continue;
+      signal.set(r.netId, c);
+      claims.set(c.text, (claims.get(c.text) ?? 0) + 1);
+    }
     const used = new Map(); // text -> how many nets have claimed it
     for (const [i, r] of routed.entries()) {
-      const base = netName(r, i);
+      const c = signal.get(r.netId);
+      const base = c ? (claims.get(c.text) > 1 ? `${c.part}.${c.text}` : c.text) : netName(r, i);
       const seen = used.get(base) ?? 0;
       used.set(base, seen + 1);
       routeName.set(r.netId, seen === 0 ? base : `${base}${seen + 1}`);
@@ -452,6 +513,11 @@ export function projectSchematic(parts, nets) {
     // clear the body by leaving the row entirely. Same rule as the flip —
     // any direction that is not the pin's own must clear the body.
     const AROUND = [flipped, vectors.top, vectors.bottom];
+    // Text over text is unreadable whichever net each belongs to. Pin names
+    // made labels longer (ic2.1Y vs N04), and nothing had checked this:
+    // 122 overlaps across 33 circuits appeared the moment names grew.
+    const boxHitsLabel = (bx) => labelBoxes.some(o =>
+      bx.x1 < o.right && o.left < bx.x2 && bx.y1 < o.bottom && o.top < bx.y2);
     const crossesAnyBody = (a, b) => symbols.some(sym => segmentCrossesBody(a, b, bodyBounds(sym)));
     const boxCrossesAnyBody = (bx) => symbols.some(sym => {
       const box = bodyBounds(sym);
@@ -493,6 +559,7 @@ export function projectSchematic(parts, nets) {
           // leader or a nudge usually fits, and only when nothing does is the
           // fallback below allowed to land it there.
           if (boxCrossesAnyBody(b)) continue;
+          if (boxHitsLabel(b)) continue;
           chosen = {len: l, box: b, dir};
           break;
         }
@@ -515,7 +582,9 @@ export function projectSchematic(parts, nets) {
     };
     // Reach further before giving anything up: longer leaders and wider
     // nudges, text clear of copper AND bodies; only then allow a body.
-    for (const bodyOk of [false, true]) {
+    // Tiers: clear of everything; then may touch another label's text; only
+    // last may cover a body (class X, gated at 0, outranks text-on-text).
+    for (const [bodyOk, labelOk] of [[false, false], [false, true], [true, true]]) {
       for (const dir of [primary, ...AROUND]) {
         if (chosen) break;
         for (const nudge of [...LABEL_NUDGES, -18, 18]) {
@@ -525,6 +594,7 @@ export function projectSchematic(parts, nets) {
             const b = textBox(l, nudge, dir);
             if (boxTouchesForeignConductor(b.x1, b.y1, b.x2, b.y2, r.netId)) continue;
             if (!bodyOk && boxCrossesAnyBody(b)) continue;
+            if (!labelOk && boxHitsLabel(b)) continue;
             chosen = {len: l, box: b, dir};
             break;
           }
@@ -808,7 +878,7 @@ export function projectSchematic(parts, nets) {
     }
     if (segments.some(([a, b]) => segmentHitsForeignPin(a, b, route.netId))) hits.push('__foreign_pin__');
     if (segments.some(([a, b]) => segmentTouchesForeignConductor(a, b, route.netId))) hits.push('__foreign_conductor__');
-    if (segments.some(([a, b]) => labelBoxes.some(bx => bx.netId !== route.netId
+    if (segments.some(([a, b]) => labelBoxes.some(bx => !bx.symText && bx.netId !== route.netId
       && segmentCrossesBody(a, b, bx)))) hits.push('__label_text__');
     return hits;
   };
@@ -824,7 +894,7 @@ export function projectSchematic(parts, nets) {
       !boxes.some(box => segmentCrossesBody(a, b, box)) &&
       !segmentHitsForeignPin(a, b, netId) &&
       !segmentTouchesForeignConductor(a, b, netId) &&
-      !labelBoxes.some(bx => bx.netId !== netId && segmentCrossesBody(a, b, bx));
+      !labelBoxes.some(bx => !bx.symText && bx.netId !== netId && segmentCrossesBody(a, b, bx));
     const xs = new Set([start.x, end.x]);
     const ys = new Set([start.y, end.y]);
     for (const box of boxes) {
@@ -929,6 +999,51 @@ export function projectSchematic(parts, nets) {
     }
   }
 
+  // Part names, placed LAST: once every conductor, leader, glyph and net
+  // label exists, move a name that lands on any of them to the first clear
+  // spot -- above (the default, so clear drawings stay byte-identical), then
+  // nudged sideways, then below, then beside the body. Routes do not dodge
+  // names (that cost wires); names dodge routes. Measured before: 1,969
+  // names or labels on copper across 1,260 circuits.
+  {
+    const ink = [];
+    const addSeg = (a, b) => ink.push({x1: Math.min(a.x, b.x) - 0.6, x2: Math.max(a.x, b.x) + 0.6,
+      y1: Math.min(a.y, b.y) - 0.6, y2: Math.max(a.y, b.y) + 0.6});
+    for (const w of wires) {
+      const segs = w.segments || [[{x: w.trunk.x, y: w.trunk.y1}, {x: w.trunk.x, y: w.trunk.y2}], ...(w.stubs || [])];
+      for (const seg of segs) for (let i = 0; i + 1 < seg.length; i++) addSeg(seg[i], seg[i + 1]);
+    }
+    for (const l of netLabels) {
+      addSeg({x: l.x1, y: l.y1}, {x: l.x2, y: l.y2});
+      for (const [x1, y1, x2, y2] of portGlyph(l)) addSeg({x: x1, y: y1}, {x: x2, y: y2});
+    }
+    const others = labelBoxes.filter(b => !b.symText)
+      .map(b => ({x1: b.left, x2: b.right, y1: b.top, y2: b.bottom}));
+    const hit = (bx, list) => list.some(o => bx.x1 < o.x2 && o.x1 < bx.x2 && bx.y1 < o.y2 && o.y1 < bx.y2);
+    const placed = [];
+    for (const sym of symbols) {
+      const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
+      const halfH = art ? 14 : Math.max(20, ((Math.max(1, sym.pinsPerSide || 1) - 1) * PIN_PITCH) / 2 + 16);
+      const defaultY = art ? -24 : Math.min(-24, -halfH - 6);
+      const w = TEXT_ADVANCE * 9 * String(sym.label || '').length;
+      const below = (art?.value ? 30 : halfH + 13);
+      const candidates = [
+        [0, defaultY], [-(w / 2 + 8), defaultY], [w / 2 + 8, defaultY],
+        [0, defaultY - 9], [0, below], [0, below + 9],
+        [PIN_HALF + 6 + w / 2, -halfH - 2], [-(PIN_HALF + 6 + w / 2), -halfH - 2],
+      ];
+      const boxAt = ([dx, dy]) => ({x1: sym.x + dx - w / 2, x2: sym.x + dx + w / 2,
+        y1: sym.y + dy - 7, y2: sym.y + dy + 2});
+      const bodies = symbols.filter(o => o !== sym).map(o => {
+        const b = bodyBounds(o); return {x1: b.left, x2: b.right, y1: b.top, y2: b.bottom};
+      });
+      const clear = (c) => { const bx = boxAt(c); return !hit(bx, ink) && !hit(bx, others) && !hit(bx, placed) && !hit(bx, bodies); };
+      const pick = candidates.find(clear) ?? candidates[0];
+      if (pick !== candidates[0]) sym.labelAt = {dx: pick[0], dy: pick[1]};
+      placed.push(boxAt(pick));
+    }
+  }
+
   // Canvas bounds from the GEOMETRY, not the grid: multi-pin symbols and
   // fanned-out trunks extend past the nominal rows/columns, and anything
   // outside the viewBox was silently clipped — the wire running off the top
@@ -942,6 +1057,11 @@ export function projectSchematic(parts, nets) {
     touch(sym.x - PIN_HALF - 20, sym.y - Math.max(28, ((sym.pinsPerSide || 1) - 1) * 9 + 24));
     touch(sym.x + PIN_HALF + 20, sym.y + Math.max(28, ((sym.pinsPerSide || 1) - 1) * 9 + 24));
     for (const pin of sym.pins) touch(pin.x, pin.y);
+    if (sym.labelAt) {
+      const w = TEXT_ADVANCE * 9 * String(sym.label || '').length;
+      touch(sym.x + sym.labelAt.dx - w / 2, sym.y + sym.labelAt.dy - 9);
+      touch(sym.x + sym.labelAt.dx + w / 2, sym.y + sym.labelAt.dy + 3);
+    }
   }
   for (const w of wires) {
     if (w.segments) for (const seg of w.segments) for (const pt of seg) touch(pt.x, pt.y);

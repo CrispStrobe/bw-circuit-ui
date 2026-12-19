@@ -9,7 +9,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { projectSchematic } from '../model/schematic-projection.js';
-import { shapeFor, portGlyph, portShowsText } from '../model/schematic-symbols.js';
+import { shapeFor, portGlyph, portShowsText, kindCaption } from '../model/schematic-symbols.js';
 import { classifyWheel } from '../interaction/transform.js';
 import { renderSchematicSvg } from '../model/schematic-svg.js';
 import { downloadText, downloadBlob } from '../model/exporters/download.js';
@@ -25,7 +25,8 @@ function Symbol({ s }) {
     <g transform={`translate(${x} ${y})`} stroke={STROKE} strokeWidth={1.6}
       fill="none" strokeLinecap="round">
       {children}
-      <text x={0} y={labelY} textAnchor="middle" fill={LABEL} fontSize={9}
+      <text x={s.labelAt ? s.labelAt.dx : 0} y={s.labelAt ? s.labelAt.dy : labelY}
+        textAnchor="middle" fill={LABEL} fontSize={9}
         fontFamily="monospace" stroke="none">{s.label}</text>
     </g>
   );
@@ -87,8 +88,10 @@ function Symbol({ s }) {
         </g>
       );
     })}
-    <text x={0} y={-halfH + 9} textAnchor="middle" fill={STROKE} fontSize={7}
-      fontFamily="monospace" stroke="none">{kind.slice(0, 9)}</text>
+    {kindCaption(kind).map((line, i) => (
+      <text key={`cap${i}`} x={0} y={-halfH + line.dy} textAnchor="middle" fill={STROKE}
+        fontSize={line.size} fontFamily="monospace" stroke="none">{line.text}</text>
+    ))}
   </>, Math.min(-24, -halfH - 6));
 }
 

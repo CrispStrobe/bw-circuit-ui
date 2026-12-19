@@ -15,7 +15,7 @@
 import { wireEndpoint, isBoardEndpoint } from './wire-endpoints.js';
 
 import { projectSchematic } from './schematic-projection.js';
-import { shapeFor, portGlyph, portShowsText } from './schematic-symbols.js';
+import { shapeFor, portGlyph, portShowsText, kindCaption } from './schematic-symbols.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -207,11 +207,14 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
           + LABEL + '" stroke="none">'
           + esc(pin.name) + '</text>');
       }
-      bits.push('<text x="0" y="' + (-halfH + 9) + '" text-anchor="middle" font-size="7" '
-        + 'font-family="monospace" fill="' + STROKE + '" stroke="none">'
-        + esc(String(s.kind).slice(0, 9)) + '</text>');
+      for (const line of kindCaption(s.kind)) {
+        bits.push('<text x="0" y="' + (-halfH + line.dy) + '" text-anchor="middle" font-size="' + line.size + '" '
+          + 'font-family="monospace" fill="' + STROKE + '" stroke="none">' + esc(line.text) + '</text>');
+      }
     }
-    bits.push('<text x="0" y="' + labelY + '" text-anchor="middle" font-size="9" font-family="monospace" fill="'
+    // The projection moves a name off copper (s.labelAt); else the default.
+    const nameX = s.labelAt ? s.labelAt.dx : 0, nameY = s.labelAt ? s.labelAt.dy : labelY;
+    bits.push('<text x="' + nameX + '" y="' + nameY + '" text-anchor="middle" font-size="9" font-family="monospace" fill="'
       + LABEL + '" stroke="none">' + esc(s.label || '') + '</text>');
     out.push('<g transform="translate(' + s.x + ' ' + s.y + ')" stroke="' + STROKE
       + '" stroke-width="1.6" fill="none" stroke-linecap="round">' + bits.join('') + '</g>');

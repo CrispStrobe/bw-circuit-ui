@@ -37,6 +37,7 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { kindCaption } from '../src/model/schematic-symbols.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..');
@@ -108,11 +109,20 @@ function symbolGeometry(s) {
     ? { x1: s.x - 26, x2: s.x + 26, y1: s.y - halfH, y2: s.y + halfH }
     : { x1: s.x - 18, x2: s.x + 18, y1: s.y - 14, y2: s.y + 14 };
   const texts = [];
-  if (s.label) texts.push({ own: s.id, kind: 'name', box: textBox(s.x, s.y + labelY, s.label, 9, 'middle') });
+  const nx = s.x + (s.labelAt ? s.labelAt.dx : 0), ny = s.y + (s.labelAt ? s.labelAt.dy : labelY);
+  if (s.label) texts.push({ own: s.id, kind: 'name', box: textBox(nx, ny, s.label, 9, 'middle') });
   if (generic) {
-    texts.push({ own: s.id, kind: 'kind', inBody: true, box: textBox(s.x, s.y - halfH + 9, String(s.kind).slice(0, 9), 7, 'middle') });
+    for (const line of kindCaption(s.kind)) {
+      texts.push({ own: s.id, kind: 'kind', inBody: true, box: textBox(s.x, s.y - halfH + line.dy, line.text, line.size, 'middle') });
+    }
   }
-  return { body, texts, truncated: generic && String(s.kind).length > 9 };
+  // Truncated: the caption lines, joined, are not the whole kind name -- or
+  // a line is wider than the 52px box it is drawn in (checked from the text,
+  // not trusted from the helper that sized it).
+  const lines = generic ? kindCaption(s.kind) : [];
+  const cut = generic && lines.map(l => l.text).join('') !== String(s.kind);
+  const overflow = lines.some(l => l.text.length * l.size * CHAR_W > 52);
+  return { body, texts, truncated: generic && (cut || overflow) };
 }
 
 export function scoreSchematic(proj) {

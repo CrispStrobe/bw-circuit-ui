@@ -209,6 +209,42 @@ matching corpus circuit as their fixture, and that circuit lost its material
 when the GND trunk became ports. They now walk the corpus until a circuit has
 the material. A used-up example is not a weak detector, but it fails like one.
 
+### Stage 2, names that mean something
+
+| metric | stage 1 | stage 2 | |
+|---|---|---|---|
+| defect-free drawings | 254 | **831** | |
+| autoNames | 17,538 | 3,372 | the rest are nets with only lead names (`a`, `anode`) |
+| textOnCopper | 1,962 | 31 | |
+| truncated | 1,306 | 0 | |
+| crossings | 4,012 | 4,001 | |
+| **textOnText** | 0 | **13** | **a trade**: 10 of them in `pc114-alu-flags` |
+| **islands** | 6,714 | **6,721** | **+7, a trade** |
+| **brokenPairs** | 3,244 | **3,246** | **+2, a trade** |
+
+What changed:
+- **Net names from pins.** Protocol/function names (`SDA`, `CLK`, `Q3`)
+  first, then port names (`D13`, `P1.0`), then single letters. Lead names
+  (`a`, `anode`, `collector`) are never used. A name two nets would share is
+  qualified by its part (`xor_hi.2Y`), not suffixed into what looks like a
+  different pin (`2Y2`).
+- **Net labels avoid other labels' text and symbols' own text.** Longer names
+  first produced 122 text-on-text overlaps. Checking text against text brings
+  that to 13, all in dense label sheets with columns 150 px apart.
+- **Routes do not avoid part names.** Tried and reverted: it cost 773 islands
+  and 743 broken pairs, losing wires to save words. Instead, part names move
+  **after** routing to the first clear spot (above, sideways, below, beside),
+  carried as `symbol.labelAt` and drawn by both renderers.
+- **Full kind captions.** Shrunk to fit the box, wrapped once below 4.5 px,
+  never cut (`kindCaption`, shared by both renderers). The scorer checks the
+  width independently instead of trusting the helper.
+
+The rises: longer label texts reserve bigger boxes, so a few later routes
+fall back to labels (islands, brokenPairs). Qualified names in dense sheets
+are long enough to meet across a column gap (textOnText). Both live in the
+grid placement that stage 4 replaces. Truth (O1) unchanged: every class 0,
+Q2 at its ratchet.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
