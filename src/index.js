@@ -82,6 +82,9 @@ export { svgToPngBlob, svgStringToPngBlob, serializeSvgStandalone, exportSvgAsPn
 export {
   IMPORT_FORMATS, importCircuit, getSupportedFormats, parseLtspiceAscDocument, parseLtspiceAsy,
 } from './importers/index.js';
+export {
+  importSpiceDeckToCircuit, exportCircuitToSpiceDeck, parseSpiceDeckValue, formatSpiceDeckValue,
+} from './model/spice-deck-io.js';
 
 // Machine extraction (wired-bus → bootable config)
 export { extractMachine } from './model/machine-extract.js';
