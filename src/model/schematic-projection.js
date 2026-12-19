@@ -240,7 +240,12 @@ export function projectSchematic(parts, nets) {
       // Ties go to a source, then to the lower id: a battery loop is drawn
       // the textbook way, source on the left and the chain to its right.
       const src = SOURCE_KINDS.has(p.kind) || p.kind === 'battery';
-      if (!hub || n > hub.n || (n === hub.n && (src && !hub.src || (src === hub.src && p.id < hub.p.id)))) hub = {p, n, src};
+      // Next tie-break: the part that declares more terminals (an Arduino
+      // over a 4-pin I2C display wired to the same four nets).
+      const decl = declaredAndWired(p).length;
+      const better = !hub || n > hub.n || (n === hub.n && (src !== hub.src ? src
+        : decl !== hub.decl ? decl > hub.decl : p.id < hub.p.id));
+      if (better) hub = {p, n, src, decl};
     }
     if (hub) {
       hubPlaced = true;
@@ -306,7 +311,12 @@ export function projectSchematic(parts, nets) {
           const ts = connectedTerms(p);
           if (ts.length === 2) {
             const from = parent.get(p.id) ?? h.id;
-            const facing = ts.findIndex(name => (netPins.get(findPinNet(nets, p.id, name)) ?? []).some(t => t.part === from));
+            // The lead on the SIGNAL net shared with the parent: both leads
+            // of an LDR can meet the hub, one of them on its supply rail.
+            const facing = ts.findIndex(name => {
+              const netId = findPinNet(nets, p.id, name);
+              return !isSupplyLike(netId) && (netPins.get(netId) ?? []).some(t => t.part === from);
+            });
             const want = attach.get(p.id).side === 'right' ? 0 : 1; // index of the lead on the hub side
             if (facing >= 0 && facing !== want) flipped.add(p.id);
           }

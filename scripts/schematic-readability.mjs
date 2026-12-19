@@ -12,7 +12,8 @@
  * Every metric is a COUNT of a nameable defect, not a weighted aesthetic
  * score, so a regression points at drawings and a reviewer can check it:
  *
- *   islands        non-power symbol whose every connection is a label (no copper)
+ *   islands        non-power symbol whose every connection is a label (no copper);
+ *                  pins on power-port nets do not count, a port is a connection
  *   lonePower      vcc/gnd symbol whose only pin carries a label (VCC—[VCC])
  *   brokenPairs    net of exactly two pins drawn as labels, not one wire
  *   railLabels     text labels on a supply/ground net (power PORTS do not count:
@@ -159,8 +160,12 @@ export function scoreSchematic(proj) {
   for (const s of syms) if (POWER_KINDS.has(s.kind)) for (const p of s.pins || []) if (p.netId) powerNets.add(p.netId);
   for (const l of proj.netLabels) if (l.port) powerNets.add(l.netId);
 
+  // A pin on a net drawn as power ports IS connected, by convention: a lone
+  // MCU whose only joined pins are gnd and gnd2 is not an island.
+  const portNets = new Set(proj.netLabels.filter(l => l.port).map(l => l.netId));
   for (const s of syms) {
-    const live = (s.pins || []).filter(p => p.netId && (pinsByNet.get(p.netId) || []).length >= 2);
+    const live = (s.pins || []).filter(p => p.netId && !portNets.has(p.netId) &&
+      (pinsByNet.get(p.netId) || []).length >= 2);
     if (live.length === 0) continue;
     const anyCopper = live.some(pinHasCopper);
     if (anyCopper) continue;

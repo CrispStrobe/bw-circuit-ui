@@ -651,19 +651,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
 
   test('MUTATION: sliding one net onto another\'s x turns class N red', () => {
     const near = (a, b) => Math.abs(a - b) < 0.75;
+    // The segment that MOVES must be a stored one: a trunk's ref is
+    // synthesised from x/y1/y2, and moving it moves nothing. Hub placement
+    // (stage 4) made the first matching circuit's movable pair a trunk.
+    const stored = (p, x) => (p.wires || []).some(w => (w.segments || w.stubs || []).some(([q]) => q === x.a));
     const { proj, id } = findProjection(p => {
       const vs = segmentRefsOf(p).filter(x => near(x.a.x, x.b.x) && Math.abs(x.a.y - x.b.y) > 20);
-      return vs.some(a => vs.some(b => b.netId !== a.netId &&
+      return vs.some(a => vs.some(b => b.netId !== a.netId && stored(p, b) &&
         Math.min(Math.max(a.a.y, a.b.y), Math.max(b.a.y, b.b.y)) -
         Math.max(Math.min(a.a.y, a.b.y), Math.min(b.a.y, b.b.y)) > 8));
     }, 'two different nets running vertically over a shared span');
     console.log(`  class N mutation fixture: ${id}`);
     assert.equal(parallelMergeOf(proj).length, 0, 'fixture must be clean before mutation');
     const vs = segmentRefsOf(proj).filter(x => near(x.a.x, x.b.x) && Math.abs(x.a.y - x.b.y) > 20);
-    const a = vs.find(x => vs.some(y => y.netId !== x.netId &&
+    const a = vs.find(x => vs.some(y => y.netId !== x.netId && stored(proj, y) &&
       Math.min(Math.max(x.a.y, x.b.y), Math.max(y.a.y, y.b.y)) -
       Math.max(Math.min(x.a.y, x.b.y), Math.min(y.a.y, y.b.y)) > 8));
-    const b = vs.find(y => y.netId !== a.netId &&
+    const b = vs.find(y => y.netId !== a.netId && stored(proj, y) &&
       Math.min(Math.max(a.a.y, a.b.y), Math.max(y.a.y, y.b.y)) -
       Math.max(Math.min(a.a.y, a.b.y), Math.min(y.a.y, y.b.y)) > 8);
     const saved = { x1: b.a.x, x2: b.b.x };

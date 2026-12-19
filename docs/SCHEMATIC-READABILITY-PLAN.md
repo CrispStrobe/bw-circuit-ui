@@ -347,6 +347,47 @@ Truth (O1) unchanged: every class 0, Q2 at its ratchet. Goldens 12/12. The
 readability ratchet test was not registered in any npm script, so CI never
 ran it; `test-registration` caught that and it is now in `npm test`.
 
+### Stage 4b, a scorer correction and two placement fixes
+
+**Scorer correction first, measured on the unchanged stage-4 tree.** An
+island was "a symbol whose every connection is a label", and power ports
+counted as labels. So a lone MCU whose only joined pins were `gnd` and
+`gnd2` (both ports) scored as an island: a port IS the conventional
+connection. Pins on port nets no longer count. On the stage-4 tree: islands
+1,644 → 1,549, lonePower 86 → 59, defect-free 1,793 → 1,843. Nothing in
+the drawing changed; the ratchet moved because the ruler did.
+
+Then, with the corrected scorer:
+
+| metric | stage 4 (corrected scorer) | stage 4b | |
+|---|---|---|---|
+| defect-free drawings | 1,843 | **1,970** | |
+| islands | 1,549 | 1,131 | |
+| brokenPairs | 1,136 | 1,126 | |
+| autoNames | 1,033 | 1,022 | |
+| **crossings** | 461 | **514** | **+53, a trade** |
+| **leaderEndNear** | 29 | **31** | **+2, a trade** |
+| **textOnText** | 7 | **8** | **+1, a trade** |
+
+- **The turned lead is the one on the SIGNAL net.** An LDR from VCC to
+  `PB2` meets the hub on both leads (its `vcc` too), and the first match
+  turned the VCC lead toward the hub. The PB2 net then could not be routed
+  and became labels (`arduino-05-switch-case`, all three parts islands).
+- **Hub tie-break by declared terminals.** An I2C display and an Arduino
+  wired to the same four nets tied, and `LCD` sorted before `uno1`. The
+  part declaring more terminals now wins.
+
+The trades have one cause: about 400 more parts are now joined by copper
+instead of labels, and a few of those wires cross. The largest single rise
+is 3 (`lab-counter-timer`). Polar parts still cannot turn, so an
+active-low LED (cathode to the MCU) still loops round itself; mirroring a
+polar symbol needs all three renderers, a separate step.
+
+The class N mutation proof chose its fixture as the first corpus circuit
+with two nets running vertically over a shared span. After hub placement
+the segment it moved there was a trunk, whose ref is synthesised, so the
+mutation moved nothing. It now picks a stored segment.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
