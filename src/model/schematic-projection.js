@@ -40,6 +40,11 @@ const HUB_MIN_NEIGHBOURS = 1;
 // MIRRORED (placedShape), so the bar stays on the cathode lead.
 const FLIPPABLE = new Set(['resistor', 'ldr', 'ntc', 'capacitor', 'inductor', 'fuse', 'button', 'switch', 'crystal',
   'led', 'diode', 'zener', 'polarized_cap', 'buzzer', 'piezo', 'dc_motor']);
+const TREE_MAX_CROSSINGS = 1; // one crossing reads better than a net of labels (measured, stage 4e)
+// In a dense hub sheet a blocked two-pin net may cross one wire rather than
+// become two labels. Trunks stay crossing-free there: allowing them one cost
+// 78 crossings and a label over a body for 50 fewer islands (stage 4e).
+const STRICT_PAIR_CROSSINGS = 1;
 const PAIR_REACH = 2 * COL_W; // dense sheets: two-pin nets this close stay copper
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
@@ -376,13 +381,35 @@ export function projectSchematic(parts, nets) {
       const colOf = (p) => hubCol + (attach.get(p.id).side === 'left' ? -1 : 1) * depth.get(p.id);
       const newCol = new Map([[h.id, hubCol]]);
       const newY = new Map([[h.id, hubY]]);
-      const cursor = new Map(); // column -> next free top y
-      cursor.set(hubCol, hubY + halfHeight(h) + SYMBOL_GAP_Y);
+      // Each column keeps its occupied spans. A part goes to the free spot
+      // CLOSEST to its target height, above or below, not merely under the
+      // last part placed: with a top-down cursor, a resistor whose LED sat
+      // half-way down a busy sheet landed a screen below it and the pair
+      // became two labels (pc109: led_addr0 / rla0).
+      const used = new Map(); // column -> [[top, bottom]] incl. the gap
+      const occupy = (col, top, bottom) => {
+        if (!used.has(col)) used.set(col, []);
+        used.get(col).push([top, bottom]);
+      };
+      occupy(hubCol, hubY - halfHeight(h) - SYMBOL_GAP_Y / 2, hubY + halfHeight(h) + SYMBOL_GAP_Y / 2);
+      const freeAt = (col, y, half) => (used.get(col) ?? []).every(([t, b]) =>
+        y + half + SYMBOL_GAP_Y / 2 <= t || y - half - SYMBOL_GAP_Y / 2 >= b);
       const place = (p, col, target) => {
         const half = halfHeight(p);
-        const y = Math.max(target, (cursor.get(col) ?? MARGIN_Y) + half);
+        const lo = MARGIN_Y + half;
+        const want = Math.max(lo, target);
+        let y = want;
+        if (!freeAt(col, y, half)) {
+          // candidates: just above or just below each occupied span
+          const cands = [];
+          for (const [t, b] of used.get(col) ?? []) {
+            cands.push(t - SYMBOL_GAP_Y / 2 - half, b + SYMBOL_GAP_Y / 2 + half);
+          }
+          y = cands.filter(c => c >= lo && freeAt(col, c, half))
+            .sort((a, b) => Math.abs(a - want) - Math.abs(b - want) || a - b)[0];
+        }
         newCol.set(p.id, col); newY.set(p.id, y);
-        cursor.set(col, y + half + SYMBOL_GAP_Y);
+        occupy(col, y - half - SYMBOL_GAP_Y / 2, y + half + SYMBOL_GAP_Y / 2);
       };
       const order = [...reached].sort((a, b) => depth.get(a.id) - depth.get(b.id) ||
         attach.get(a.id).y - attach.get(b.id).y || a.id.localeCompare(b.id));
@@ -1226,6 +1253,7 @@ export function projectSchematic(parts, nets) {
     const legs = [];
     const degree = new Map(pins.map(p => [p, 0]));
     const own = [];
+    let crossed = 0;
     const meetsOwn = (segs, from, to) => segs.some(([a, b]) => own.some(([c, d]) => {
       const lo = (u, v, k) => Math.min(u[k], v[k]), hi = (u, v, k) => Math.max(u[k], v[k]);
       const overlap = lo(a, b, 'x') <= hi(c, d, 'x') && lo(c, d, 'x') <= hi(a, b, 'x') &&
@@ -1242,7 +1270,9 @@ export function projectSchematic(parts, nets) {
         if (!best || dist < best.dist) best = {q, t, dist};
       }
       const segs = obstacleRoute(best.t, best.q, r.netId);
-      if (!segs || segs.crossings > 0 || meetsOwn(segs, best.t, best.q)) return null;
+      if (!segs || meetsOwn(segs, best.t, best.q)) return null;
+      crossed += segs.crossings;
+      if (crossed > TREE_MAX_CROSSINGS) return null;
       legs.push(segs);
       own.push(...segs);
       degree.set(best.t, degree.get(best.t) + 1);
@@ -1393,7 +1423,7 @@ export function projectSchematic(parts, nets) {
     }
     if (r.pins.length === 2) {
       const segments = obstacleRoute(r.pins[0], r.pins[1], r.netId);
-      if (segments && !(strictTrunks && segments.crossings > 0)) {
+      if (segments && !(strictTrunks && segments.crossings > STRICT_PAIR_CROSSINGS)) {
         const detour = {netId: r.netId, segments};
         wires.push(detour);
         registerRoute(detour);

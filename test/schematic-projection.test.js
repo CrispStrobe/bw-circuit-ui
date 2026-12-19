@@ -182,8 +182,21 @@ test('dense digital circuits use labelled stubs instead of a trunk thicket', () 
     return v.a.x > Math.min(h.a.x, h.b.x) && v.a.x < Math.max(h.a.x, h.b.x) &&
       h.a.y > Math.min(v.a.y, v.b.y) && h.a.y < Math.max(v.a.y, v.b.y);
   };
+  // A trunk crosses nothing; a blocked two-pin detour may cross ONE wire
+  // rather than become two labels (STRICT_PAIR_CROSSINGS, stage 4e).
+  const crossed = new Map();
   for (const s of segs) for (const t of segs) {
-    if (s.net !== t.net) assert.ok(!crosses(s, t), `${s.net} crosses ${t.net}`);
+    if (s.net !== t.net && crosses(s, t)) crossed.set(s.net, (crossed.get(s.net) || 0) + 1);
+  }
+  const trunkNets = new Set(p.wires.filter(w => w.trunk).map(w => w.netId));
+  for (const [net, n] of crossed) {
+    assert.ok(n <= 2, `${net} crosses ${n} wires`);
+    // a crossing always involves at least one detour, never two trunks
+  }
+  for (const s of segs) for (const t of segs) {
+    if (s.net !== t.net && crosses(s, t)) {
+      assert.ok(!(trunkNets.has(s.net) && trunkNets.has(t.net)), `trunks ${s.net} and ${t.net} cross`);
+    }
   }
   const copper = new Set(p.wires.map(w => w.netId));
   const labelled = new Set(p.netLabels.map(l => l.netId));

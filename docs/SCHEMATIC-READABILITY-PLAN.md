@@ -463,6 +463,39 @@ cannot hold both. The goldens draw their own `pinLayout`, so they still pass
 unchanged (12/12) and did not need redrawing. The L, M mutation fixtures now
 only use stored segments.
 
+### Stage 4e, fewer nets drawn as labels
+
+| metric | stage 4d | stage 4e | |
+|---|---|---|---|
+| defect-free drawings | 2,081 | **2,117** | |
+| islands | 991 | 748 | |
+| brokenPairs | 1,002 | 820 | |
+| autoNames | 731 | 616 | |
+| railLabels | 201 | 172 | |
+| lonePower | 47 | 39 | |
+| textOnCopper | 5 | 4 | |
+| textOnText | 19 | 17 | |
+| **crossings** | 409 | **547** | **+138, a trade**: labels became wires that cross one other wire |
+| **leaderEndNear** | 9 | **12** | **+3, a trade** |
+
+Three changes, each measured alone (defect-free / islands / crossings):
+- **A detour tree may cross one wire** (it crossed none before): 2,107 /
+  803 / 492. Two crossings: same defect-free, text-on-text 19 → 31, so 1.
+- **In a dense hub sheet a blocked two-pin net may cross one wire**: 2,124
+  / 753 / 584. Allowing trunks there one crossing as well gained 50 islands
+  for 78 crossings and a label over a body (class X), so trunks stay clean.
+- **A part goes to the free spot nearest its target height**, above or below,
+  not only under the last part in its column. In `pc109` every
+  `led_addrN` / `rlaN` and `led_tN` / `rltN` pair now sits side by side and
+  is drawn as one wire; before, the resistors were stacked a screen below
+  and joined by labels. 2,117 / 748 / 547: crossings and every label count
+  fall, autoNames rises 25 and defect-free falls 7 against the step before.
+
+The judgement behind the crossing trade: a net drawn as copper with one
+crossing is read by following a line; the same net as labels must be read
+by matching text across the sheet. Both count as defects here, one each for
+a crossing and one or more for labels, so the totals cannot settle it alone.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
