@@ -146,8 +146,19 @@ export function projectSchematic(parts, nets) {
     });
     return used.length ? used : all.slice(0, 2);
   };
+  // A generic box splits its pins in terminal order, first half left. The
+  // hub may instead get an explicit side and row per pin (pinSides), chosen
+  // so each pin faces the parts it connects to.
+  const pinSides = new Map(); // partId -> Map(terminal -> {side, index}), plus .perSide
+  const boxPerSide = (p, terms = connectedTerms(p)) => pinSides.get(p.id)?.perSide ?? Math.ceil(terms.length / 2);
+  const boxSlot = (p, name, i, terms) => {
+    const own = pinSides.get(p.id);
+    const perSide = boxPerSide(p, terms);
+    if (own?.has(name)) { const {side, index} = own.get(name); return {side, offset: index - (perSide - 1) / 2}; }
+    return {side: i < perSide ? 'left' : 'right', offset: (i % perSide) - (perSide - 1) / 2};
+  };
   const halfHeight = p => {
-    const perSide = Math.max(1, Math.ceil(connectedTerms(p).length / 2));
+    const perSide = Math.max(1, boxPerSide(p));
     return Math.max(20, ((perSide - 1) * PIN_PITCH) / 2 + 16);
   };
   const rowOf = new Map();
@@ -213,6 +224,76 @@ export function projectSchematic(parts, nets) {
     }
   }
 
+  // The hub's pins face their parts. Sub-circuits hanging off the hub (parts
+  // joined to each other by signal nets, not through the hub) keep all their
+  // hub pins on ONE side, largest first onto the emptier side; a supply pin
+  // goes top (VCC) or bottom (GND) of the emptier side, where its port glyph
+  // points away from the box. Within a side, original terminal order.
+  const assignHubSides = (h, terms) => {
+    const supplyOf = (netId) => {
+      const pins = netPins.get(netId) ?? [];
+      if (pins.some(t => partById.get(t.part)?.kind === 'gnd' || /^(gnd\d*|vss)$/i.test(t.terminal))) return 'gnd';
+      if (pins.some(t => partById.get(t.part)?.kind === 'vcc' || /^(vcc|vdd|5v|3v3)$/i.test(t.terminal))) return 'vcc';
+      // A battery's + rail is the supply too: its pin belongs on top, with
+      // the source hanging off it, not inside a signal group.
+      const src = (t) => SOURCE_KINDS.has(partById.get(t.part)?.kind) || partById.get(t.part)?.kind === 'battery';
+      if (pins.some(t => src(t) && /^(pos|plus|\+|p)$/i.test(t.terminal))) return 'vcc';
+      if (pins.some(t => src(t) && /^(neg|minus|-|n)$/i.test(t.terminal))) return 'gnd';
+      return null;
+    };
+    const comp = new Map();
+    const signalNeighbours = (id) => {
+      const out = [];
+      for (const netId of partNets.get(id) ?? []) {
+        if (supplyOf(netId)) continue;
+        for (const t of netPins.get(netId) ?? []) if (t.part !== id && t.part !== h.id) out.push(t.part);
+      }
+      return out;
+    };
+    for (const p of electrical) {
+      if (p.id === h.id || comp.has(p.id) || PORT_KINDS.has(p.kind)) continue;
+      const stack = [p.id]; comp.set(p.id, p.id);
+      while (stack.length) for (const n of signalNeighbours(stack.pop())) {
+        if (!comp.has(n) && !PORT_KINDS.has(partById.get(n)?.kind)) { comp.set(n, p.id); stack.push(n); }
+      }
+    }
+    const groups = new Map(); // key -> terms
+    const vcc = [], gnd = [];
+    terms.forEach(name => {
+      const netId = findPinNet(nets, h.id, name);
+      const sup = netId ? supplyOf(netId) : null;
+      if (sup === 'vcc') { vcc.push(name); return; }
+      if (sup === 'gnd') { gnd.push(name); return; }
+      const other = (netPins.get(netId) ?? []).find(t => t.part !== h.id && comp.has(t.part));
+      const key = other ? comp.get(other.part) : `pin:${name}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(name);
+    });
+    const left = [], right = [];
+    const order = [...groups.values()].sort((a, b) => b.length - a.length || terms.indexOf(a[0]) - terms.indexOf(b[0]));
+    for (const g of order) (left.length <= right.length ? left : right).push(...g);
+    const byTerm = (a, b) => terms.indexOf(a) - terms.indexOf(b);
+    // keep each side in original order, groups contiguous by first terminal
+    const sortSide = (side) => {
+      const gs = order.filter(g => side.includes(g[0])).sort((a, b) => byTerm(a[0], b[0]));
+      return gs.flat();
+    };
+    const L = sortSide(left), R = sortSide(right);
+    for (const name of vcc) (L.length <= R.length ? L : R).unshift(name);
+    for (const name of gnd) (L.length <= R.length ? L : R).push(name);
+    // Facing pin names share one row of the box: at the smallest pin-name
+    // size a row holds 16 characters (see pinNameSize). A pair longer than
+    // that (555: threshold + discharge) moves the right one down a row.
+    for (let i = 0; i < Math.min(L.length, R.length); i++) {
+      if (L[i] != null && R[i] != null && String(L[i]).length + String(R[i]).length > 16) R.splice(i, 0, null);
+    }
+    const m = new Map();
+    L.forEach((name, index) => { if (name != null) m.set(name, {side: 'left', index}); });
+    R.forEach((name, index) => { if (name != null) m.set(name, {side: 'right', index}); });
+    m.perSide = Math.max(1, L.length, R.length);
+    pinSides.set(h.id, m);
+  };
+
   // ── Placement by topology: hub and spokes ────────────────────────────────
   // Most shipped circuits are one MCU (or one big IC) with peripherals hung
   // off its pins. The rank grid above cannot spread that star: every
@@ -254,14 +335,14 @@ export function projectSchematic(parts, nets) {
       hubPlaced = true;
       const h = hub.p;
       const terms = connectedTerms(h);
-      const perSide = Math.ceil(terms.length / 2);
+      if (!hub.src && terms.length > 2 && !shapeFor(h.kind, h.params ?? {})) assignHubSides(h, terms);
       const hubY = MARGIN_Y + halfHeight(h);
       const pinOf = new Map(); // net -> {side, y} of the hub's first pin on it
       terms.forEach((name, i) => {
         const netId = findPinNet(nets, h.id, name);
         if (!netId || pinOf.has(netId)) return;
-        const side = terms.length <= 2 ? (i === 0 ? 'left' : 'right') : (i < perSide ? 'left' : 'right');
-        const offset = terms.length <= 2 ? 0 : (i % perSide) - (perSide - 1) / 2;
+        const slot = terms.length <= 2 ? {side: i === 0 ? 'left' : 'right', offset: 0} : boxSlot(h, name, i, terms);
+        const {side, offset} = slot;
         // A source hub keeps the textbook convention: source on the left,
         // everything to its right. Measured cost against no source rule:
         // 8 fewer defect-free drawings, 14 more crossings (ledger, stage 4).
@@ -414,7 +495,7 @@ export function projectSchematic(parts, nets) {
     // ONE definition of "which terminals get pins", shared with halfHeight
     // above. It used to be written twice; two copies of a rule are two rules.
     const terms = connectedTerms(p);
-    const perSide = Math.ceil(terms.length / 2);
+    const perSide = boxPerSide(p, terms);
     const art = flipped.has(p.id) ? mirrorShape(shapeFor(p.kind, p.params ?? {})) : shapeFor(p.kind, p.params ?? {});
     const layOut = (useAnchors) => terms.map((name, i) => {
       const anchor = useAnchors ? art?.anchors?.[String(name).toLowerCase()] : null;
@@ -432,8 +513,7 @@ export function projectSchematic(parts, nets) {
         side = (i === 0) !== flipped.has(p.id) ? 'left' : 'right';
         offset = 0;
       } else {
-        side = i < perSide ? 'left' : 'right';
-        offset = (i % perSide) - (perSide - 1) / 2;
+        ({side, offset} = boxSlot(p, name, i, terms));
       }
       const netId = findPinNet(nets, p.id, name);
       return {
@@ -458,7 +538,7 @@ export function projectSchematic(parts, nets) {
     symbols.push({
       id: p.id, kind: p.kind, label: p.declName || p.id,
       params: p.params ?? {}, col, row, x, y, pins,
-      pinsPerSide: perSide, generic, ...(flipped.has(p.id) ? {flipped: true} : {}),
+      pinsPerSide: perSide, generic, ...(pinSides.has(p.id) ? {pinLayout: true} : {}), ...(flipped.has(p.id) ? {flipped: true} : {}),
       pinNameSize: generic ? pinNameSize(pins) : PIN_NAME_SIZE,
     });
   }
@@ -747,9 +827,9 @@ export function projectSchematic(parts, nets) {
       [false, false, true], [true, false, true], [true, true, true]]) {
       for (const dir of [primary, ...AROUND]) {
         if (chosen) break;
-        for (const nudge of [...LABEL_NUDGES, -18, 18, -27, 27]) {
+        for (const nudge of [...LABEL_NUDGES, -18, 18, -27, 27, -36, 36, -45, 45]) {
           if (chosen) break;
-          for (const l of [...LEADER_LENGTHS, 26, 30, 36, 44, 52]) {
+          for (const l of [...LEADER_LENGTHS, 26, 30, 36, 44, 52, 62, 74]) {
             if (!leaderClear(dir, l)) continue;
             if (!endOk && endNearForeign({x: pin.x + dir[0] * l, y: pin.y + dir[1] * l}, r.netId)) continue;
             const b = textBox(l, nudge, dir);
@@ -885,17 +965,22 @@ export function projectSchematic(parts, nets) {
    * Bucketed like the segment queries beside it; a text box is a handful of
    * rows and a few dozen columns, so this stays cheap at 22,000 labels.
    */
+  // Text needs air, not just no overlap: a label 0.3 px from a trunk reads
+  // as sitting on it (pc118: three labels against one bus trunk). A stroke
+  // is 1.6 px wide, so keep TEXT_CLEAR from a conductor's centre line.
+  const TEXT_CLEAR = 1.5;
   const boxTouchesForeignConductor = (bx1, by1, bx2, by2, netId) => {
-    for (let k = Math.floor(by1) - 1; k <= Math.ceil(by2) + 1; k++) {
+    const c = Math.max(TOUCH, TEXT_CLEAR);
+    for (let k = Math.floor(by1 - c) - 1; k <= Math.ceil(by2 + c) + 1; k++) {
       for (const seg of hByY.get(k) || []) {
         if (seg.netId === netId) continue;
-        if (seg.x1 <= bx2 && bx1 <= seg.x2 && seg.y1 >= by1 - TOUCH && seg.y1 <= by2 + TOUCH) return true;
+        if (seg.x1 <= bx2 + c && bx1 - c <= seg.x2 && seg.y1 >= by1 - c && seg.y1 <= by2 + c) return true;
       }
     }
-    for (let k = Math.floor(bx1) - 1; k <= Math.ceil(bx2) + 1; k++) {
+    for (let k = Math.floor(bx1 - c) - 1; k <= Math.ceil(bx2 + c) + 1; k++) {
       for (const seg of vByX.get(k) || []) {
         if (seg.netId === netId) continue;
-        if (seg.y1 <= by2 && by1 <= seg.y2 && seg.x1 >= bx1 - TOUCH && seg.x1 <= bx2 + TOUCH) return true;
+        if (seg.y1 <= by2 + c && by1 - c <= seg.y2 && seg.x1 >= bx1 - c && seg.x1 <= bx2 + c) return true;
       }
     }
     return false;

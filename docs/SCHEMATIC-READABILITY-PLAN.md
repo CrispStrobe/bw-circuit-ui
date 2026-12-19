@@ -426,6 +426,43 @@ for it: class R needed another net's real vertical run (the first fixture's
 "vertical" was a zero-length trunk, two pins on one row) and the dot's own
 net taken from the junction, not from `segments`.
 
+### Stage 4d, the hub's pins face their parts
+
+| metric | stage 4c | stage 4d | |
+|---|---|---|---|
+| defect-free drawings | 2,027 | **2,081** | |
+| islands | 1,007 | 991 | |
+| brokenPairs | 1,051 | 1,002 | |
+| autoNames | 819 | 731 | |
+| railLabels | 212 | 201 | |
+| crossings | 426 | 409 | |
+| lonePower | 50 | 47 | |
+| leaderEndNear | 18 | 9 | |
+| **textOnCopper** | 1 | **5** | **+4, a trade** |
+| **textOnText** | 10 | **19** | **+9, a trade**: 12 of them in `60-retro-console` and `61-console-pong` |
+
+- **Pin sides chosen for the hub** (generic box only, never a source). The
+  hub's signal pins are grouped by the sub-circuit they lead to (parts joined
+  by signal nets, not through the hub); groups go largest first onto the
+  emptier side, in terminal order within a side. Supply pins go to the top
+  (VCC, and a battery's +) or the bottom (GND, a battery's −) of the emptier
+  side, where the port glyph points away from the box. Measured first without
+  the battery rule: rail labels rose 212 → 233 because a battery's + pin was
+  grouped as a signal; with it, 201.
+- **Facing pin names that cannot share a row** (more than 16 characters at
+  the smallest pin-name size, 555 `threshold` + `discharge`) move the right
+  one down a row. The first run put that pair face to face (class V, 1).
+- **Labels search further** (nudges to ±45, leaders to 74 px). Three labels
+  fell through to a body (class X) in dense chip sheets without it.
+- **Label text keeps 1.5 px from foreign copper**, not 0.75: a label 0.3 px
+  from a bus trunk (`pc118`) reads as on it.
+
+The trades: two console sheets put a column of long labels (`dis2.COL5`) on
+the MCU's left face, opposite the displays' own labels, in a 90 px gap that
+cannot hold both. The goldens draw their own `pinLayout`, so they still pass
+unchanged (12/12) and did not need redrawing. The L, M mutation fixtures now
+only use stored segments.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).

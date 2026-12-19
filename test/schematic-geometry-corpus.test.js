@@ -624,7 +624,10 @@ describe('schematic geometry across the whole shipped corpus', () => {
         resetIds();
         const loaded = Circuit.fromJSON(JSON.parse(readFileSync(f.path, 'utf-8')));
         const proj = projectSchematic(loaded.parts, loaded.resolvedNets || []);
-        const segs = segmentRefsOf(proj);
+        // Mutations move these refs, so both must be STORED geometry: a
+        // trunk's ref is synthesised from x/y1/y2 and moving it moves nothing.
+        const stored = new Set((proj.wires || []).flatMap(w => (w.segments || w.stubs || []).map(([a]) => a)));
+        const segs = segmentRefsOf(proj).filter(x => stored.has(x.a));
         const hs = segs.filter(x => near(x.a.y, x.b.y) && !near(x.a.x, x.b.x));
         const vs = segs.filter(x => near(x.a.x, x.b.x) && !near(x.a.y, x.b.y));
         for (const h of hs) {
