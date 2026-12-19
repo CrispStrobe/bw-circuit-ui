@@ -482,3 +482,107 @@ export function artReachesPins (art, localPins) {
   if (!copper.length) return false;
   return localPins.every((p) => copper.some((seg) => pointToSegment(p.x, p.y, seg[0], seg[1]) <= REACH));
 }
+
+/**
+ * A power port's glyph at the free end of its leader, as sheet-coordinate
+ * segments [x1, y1, x2, y2]. ONE definition for both renderers (the SVG
+ * exporter and SchematicPanel), so the two never draw different supplies.
+ * Ground points down (three shrinking bars); supply points up (one bar).
+ * Orientation is fixed regardless of the leader's direction, which is the
+ * convention: a reader finds ground by looking down.
+ */
+export function portGlyph(label) {
+  const x = label.x2, y = label.y2;
+  if (label.port === 'gnd') {
+    // Sized for the 18px pin pitch: a ground port above a supply port on
+    // the next pin leaves 7px between the two glyphs, so they read as two.
+    return [[x, y, x, y + 3], [x - 5, y + 3, x + 5, y + 3], [x - 3, y + 5, x + 3, y + 5], [x - 1, y + 7, x + 1, y + 7]];
+  }
+  if (label.port === 'vcc') {
+    return [[x, y, x, y - 4], [x - 5, y - 4, x + 5, y - 4]];
+  }
+  return [];
+}
+
+/** A port whose text adds nothing to its glyph draws no text. */
+export function portShowsText(label) {
+  return !(label.port === 'gnd' && label.text === 'GND');
+}
+
+/**
+ * The kind caption inside a generic box: the WHOLE kind name, shrunk to fit
+ * the 52px box (48px usable), never cut. Cutting to 9 characters drew
+ * `arduino_n` and `char_lcd_` (1,306 captions over 1,144 circuits at the
+ * pinned corpus). Below the 4.5px floor the name wraps once at the
+ * underscore nearest its middle. Returns lines as {text, size, dy}, dy
+ * relative to the box top. ONE definition for the SVG exporter and the panel.
+ */
+export function kindCaption(kind) {
+  const text = String(kind ?? '');
+  const ADV = 0.6, WIDTH = 48, MAX = 7, MIN = 4.5;
+  const fit = (s) => Math.min(MAX, WIDTH / (ADV * Math.max(1, s.length)));
+  if (fit(text) >= MIN) return [{ text, size: +fit(text).toFixed(2), dy: 9 }];
+  const cuts = [...text.matchAll(/_/g)].map(m => m.index);
+  const mid = text.length / 2;
+  const at = cuts.length ? cuts.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a))
+    : Math.ceil(mid);
+  const one = text.slice(0, at + (cuts.length ? 1 : 0)), two = text.slice(at + (cuts.length ? 1 : 0));
+  const size = +Math.max(3.5, Math.min(fit(one), fit(two))).toFixed(2);
+  return [{ text: one, size, dy: 7 }, { text: two, size, dy: 7 + size + 0.5 }];
+}
+
+// ── Mirrored placement ──────────────────────────────────────────────────────
+// The projection may turn a two-terminal part end for end so the lead that
+// faces its neighbour points at it (stage 4). A symmetric part looks the same
+// either way; a POLAR one does not, so the artwork itself is mirrored about
+// x = 0: an LED drawn cathode-left still has its bar on the cathode lead.
+
+const PATH_ARGS = { M: 2, L: 2, T: 2, Q: 4, C: 6, S: 4, A: 7, H: 1, V: 1, Z: 0 };
+
+/** An absolute-command SVG path, mirrored about x = 0. */
+export function mirrorPath (d) {
+  const t = String(d).trim().split(/[\s,]+/).filter(Boolean);
+  const out = [];
+  let i = 0;
+  let cmd = null;
+  while (i < t.length) {
+    if (/^[A-Za-z]$/.test(t[i])) {
+      cmd = t[i++];
+      if (cmd !== cmd.toUpperCase()) throw new Error(`mirrorPath: relative command ${cmd} in "${d}"`);
+      if (!(cmd in PATH_ARGS)) throw new Error(`mirrorPath: unsupported command ${cmd} in "${d}"`);
+      out.push(cmd);
+      if (cmd === 'Z') continue;
+    }
+    const n = PATH_ARGS[cmd];
+    const a = t.slice(i, i + n).map(Number);
+    i += n;
+    if (cmd === 'A') { a[2] = -a[2]; a[4] = a[4] ? 0 : 1; a[5] = -a[5]; }
+    else if (cmd === 'H') a[0] = -a[0];
+    else if (cmd !== 'V') for (let k = 0; k < a.length; k += 2) a[k] = -a[k];
+    out.push(...a.map(v => (Object.is(v, -0) ? 0 : v)));
+  }
+  return out.join(' ');
+}
+
+const SIDE_MIRROR = { left: 'right', right: 'left' };
+
+/** A shape mirrored about x = 0; texts move but read the right way round. */
+export function mirrorShape (art) {
+  if (!art) return art;
+  const flipX = (x) => (x === 0 ? 0 : -x);
+  const out = { ...art };
+  out.paths = (art.paths || []).map(p => typeof p === 'string' ? mirrorPath(p) : { ...p, d: mirrorPath(p.d) });
+  if (art.circles) out.circles = art.circles.map(c => ({ ...c, cx: flipX(c.cx) }));
+  if (art.texts) out.texts = art.texts.map(t => ({ ...t, x: flipX(t.x) }));
+  if (art.anchors) {
+    out.anchors = Object.fromEntries(Object.entries(art.anchors)
+      .map(([k, a]) => [k, { ...a, x: flipX(a.x), side: SIDE_MIRROR[a.side] ?? a.side }]));
+  }
+  return out;
+}
+
+/** The artwork a PLACED symbol draws: its kind's shape, mirrored if flipped. */
+export function placedShape (sym) {
+  const art = shapeFor(sym.kind, sym.params || {});
+  return sym.flipped ? mirrorShape(art) : art;
+}

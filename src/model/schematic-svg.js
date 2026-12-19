@@ -15,7 +15,7 @@
 import { wireEndpoint, isBoardEndpoint } from './wire-endpoints.js';
 
 import { projectSchematic } from './schematic-projection.js';
-import { shapeFor } from './schematic-symbols.js';
+import { shapeFor, placedShape, portGlyph, portShowsText, kindCaption } from './schematic-symbols.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -144,16 +144,19 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
     out.push('<circle cx="' + j.x + '" cy="' + j.y + '" r="2.4" fill="' + STROKE + '"/>');
   }
   for (const label of p.netLabels || []) {
+    const glyph = portGlyph(label).map(([x1, y1, x2, y2]) => '<line x1="' + x1 + '" y1="' + y1
+      + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + STROKE + '" stroke-width="1.2"/>').join('');
+    const text = portShowsText(label)
+      ? '<text x="' + label.x + '" y="' + label.y + '" text-anchor="' + label.anchor
+        + '" font-size="6.5" font-family="monospace" fill="' + LABEL + '">' + esc(label.text) + '</text>'
+      : '';
     out.push('<g><line x1="' + label.x1 + '" y1="' + label.y1 + '" x2="' + label.x2
-      + '" y2="' + label.y2 + '" stroke="' + STROKE + '" stroke-width="1.2"/>'
-      + '<text x="' + label.x + '" y="' + label.y + '" text-anchor="' + label.anchor
-      + '" font-size="6.5" font-family="monospace" fill="' + LABEL + '">'
-      + esc(label.text) + '</text></g>');
+      + '" y2="' + label.y2 + '" stroke="' + STROKE + '" stroke-width="1.2"/>' + glyph + text + '</g>');
   }
   for (const s of p.symbols || []) {
     // `s.generic` is the projection's ruling that this kind's artwork does
     // not reach this instance's pins; see artReachesPins.
-    const art = s.generic ? null : shapeFor(s.kind, s.params || {});
+    const art = s.generic ? null : placedShape(s);
     let labelY = -24;
     const bits = [];
     if (art) {
@@ -204,11 +207,14 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
           + LABEL + '" stroke="none">'
           + esc(pin.name) + '</text>');
       }
-      bits.push('<text x="0" y="' + (-halfH + 9) + '" text-anchor="middle" font-size="7" '
-        + 'font-family="monospace" fill="' + STROKE + '" stroke="none">'
-        + esc(String(s.kind).slice(0, 9)) + '</text>');
+      for (const line of kindCaption(s.kind)) {
+        bits.push('<text x="0" y="' + (-halfH + line.dy) + '" text-anchor="middle" font-size="' + line.size + '" '
+          + 'font-family="monospace" fill="' + STROKE + '" stroke="none">' + esc(line.text) + '</text>');
+      }
     }
-    bits.push('<text x="0" y="' + labelY + '" text-anchor="middle" font-size="9" font-family="monospace" fill="'
+    // The projection moves a name off copper (s.labelAt); else the default.
+    const nameX = s.labelAt ? s.labelAt.dx : 0, nameY = s.labelAt ? s.labelAt.dy : labelY;
+    bits.push('<text x="' + nameX + '" y="' + nameY + '" text-anchor="middle" font-size="9" font-family="monospace" fill="'
       + LABEL + '" stroke="none">' + esc(s.label || '') + '</text>');
     out.push('<g transform="translate(' + s.x + ' ' + s.y + ')" stroke="' + STROKE
       + '" stroke-width="1.6" fill="none" stroke-linecap="round">' + bits.join('') + '</g>');

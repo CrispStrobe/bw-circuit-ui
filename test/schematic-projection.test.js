@@ -25,8 +25,13 @@ test('projection: symbols for electrical parts, breadboard excluded', () => {
   const c = buildSeated();
   const proj = projectSchematic(c.parts, c.board.getNets());
   const kinds = proj.symbols.map(s => s.kind).sort();
-  // Implicit GND symbol is projected when no explicit GND part exists.
-  assert.deepEqual(kinds, ['gnd', 'led', 'resistor', 'vsource']);
+  // With no explicit GND part, the source's negative terminal is still the
+  // reference node, and the drawing must say so: as a ground PORT on that
+  // net, not as a separate symbol (docs/SCHEMATIC-READABILITY-PLAN.md).
+  assert.deepEqual(kinds, ['led', 'resistor', 'vsource']);
+  const negNet = proj.symbols.find(s => s.kind === 'vsource').pins.find(p => p.name === 'neg').netId;
+  assert.ok(proj.netLabels.some(l => l.port === 'gnd' && l.netId === negNet),
+    'the reference node carries a ground port');
   assert.ok(!proj.symbols.some(s => s.kind === 'breadboard'));
   // The source anchors the left.
   const src = proj.symbols.find(s => s.kind === 'vsource');
@@ -165,9 +170,27 @@ test('dense digital circuits use labelled stubs instead of a trunk thicket', () 
     ]});
   }
   const p = projectSchematic(parts, nets);
-  assert.equal(p.labelledRouting, true);
-  assert.equal(p.wires.length, 0);
-  assert.ok(p.netLabels.length >= 40);
+  // Stage 4: the 20-pin part is a hub, each chip hangs at its pin, and a
+  // dense hub sheet keeps a wire only where it crosses nothing (no thicket);
+  // anything else is labelled. Every net is drawn one way, never both.
+  assert.equal(p.labelledRouting, false);
+  const segs = p.wires.flatMap(w => (w.segments ?? [[{x: w.trunk.x, y: w.trunk.y1}, {x: w.trunk.x, y: w.trunk.y2}], ...w.stubs])
+    .map(([a, b]) => ({net: w.netId, a, b})));
+  const crosses = (s, t) => {
+    const h = s.a.y === s.b.y ? s : t, v = s.a.y === s.b.y ? t : s;
+    if (h.a.y !== h.b.y || v.a.x !== v.b.x) return false;
+    return v.a.x > Math.min(h.a.x, h.b.x) && v.a.x < Math.max(h.a.x, h.b.x) &&
+      h.a.y > Math.min(v.a.y, v.b.y) && h.a.y < Math.max(v.a.y, v.b.y);
+  };
+  for (const s of segs) for (const t of segs) {
+    if (s.net !== t.net) assert.ok(!crosses(s, t), `${s.net} crosses ${t.net}`);
+  }
+  const copper = new Set(p.wires.map(w => w.netId));
+  const labelled = new Set(p.netLabels.map(l => l.netId));
+  for (let i = 0; i < 20; i++) {
+    const id = `bus${i}`;
+    assert.ok(copper.has(id) !== labelled.has(id), `${id} drawn exactly one way`);
+  }
 });
 
 test('tall multi-pin packages never overlap vertically in a column', () => {
@@ -182,10 +205,16 @@ test('tall multi-pin packages never overlap vertically in a column', () => {
   }
   parts.push({id: 'sink', kind: 'mcu', terminals: nets.map(n => n.id)});
   const p = projectSchematic(parts, nets);
+  // `sink` is a hub (stage 4), so the chips may sit on either side of it;
+  // the rule is about chips sharing a column.
   const chips = p.symbols.filter(s => s.id.startsWith('ic')).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < chips.length; i++) {
-    const a = chips[i - 1], b = chips[i];
-    assert.ok(b.y - a.y >= 190, `${a.id} and ${b.id} are vertically separated`);
+  const columns = Map.groupBy(chips, s => s.x);
+  assert.ok([...columns.values()].some(c => c.length > 1), 'the fixture stacks chips in one column');
+  for (const col of columns.values()) {
+    for (let i = 1; i < col.length; i++) {
+      const a = col[i - 1], b = col[i];
+      assert.ok(b.y - a.y >= 190, `${a.id} and ${b.id} are vertically separated`);
+    }
   }
 });
 

@@ -9,7 +9,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { projectSchematic } from '../model/schematic-projection.js';
-import { shapeFor } from '../model/schematic-symbols.js';
+import { shapeFor, placedShape, portGlyph, portShowsText, kindCaption } from '../model/schematic-symbols.js';
 import { classifyWheel } from '../interaction/transform.js';
 import { renderSchematicSvg } from '../model/schematic-svg.js';
 import { downloadText, downloadBlob } from '../model/exporters/download.js';
@@ -25,7 +25,8 @@ function Symbol({ s }) {
     <g transform={`translate(${x} ${y})`} stroke={STROKE} strokeWidth={1.6}
       fill="none" strokeLinecap="round">
       {children}
-      <text x={0} y={labelY} textAnchor="middle" fill={LABEL} fontSize={9}
+      <text x={s.labelAt ? s.labelAt.dx : 0} y={s.labelAt ? s.labelAt.dy : labelY}
+        textAnchor="middle" fill={LABEL} fontSize={9}
         fontFamily="monospace" stroke="none">{s.label}</text>
     </g>
   );
@@ -36,7 +37,7 @@ function Symbol({ s }) {
   // `s.generic`: the projection ruled this kind's artwork does not reach
   // this instance's pins, so the labelled box — which draws a lead to every
   // pin by construction — is the honest symbol. See artReachesPins.
-  const art = s.generic ? null : shapeFor(kind, params || {});
+  const art = s.generic ? null : placedShape(s);
   if (art) {
     const val = art.value === 'ohms' ? (params.ohms != null ? fmtOhms(params.ohms) : '')
       : art.value === 'farads' ? (params.farads != null ? fmtFarads(params.farads) : '')
@@ -87,8 +88,10 @@ function Symbol({ s }) {
         </g>
       );
     })}
-    <text x={0} y={-halfH + 9} textAnchor="middle" fill={STROKE} fontSize={7}
-      fontFamily="monospace" stroke="none">{kind.slice(0, 9)}</text>
+    {kindCaption(kind).map((line, i) => (
+      <text key={`cap${i}`} x={0} y={-halfH + line.dy} textAnchor="middle" fill={STROKE}
+        fontSize={line.size} fontFamily="monospace" stroke="none">{line.text}</text>
+    ))}
   </>, Math.min(-24, -halfH - 6));
 }
 
@@ -336,8 +339,13 @@ export function SchematicPanel({ parts, nets, lang = 'en' }) {
         <g key={`${label.netId}-${i}`}>
           <line x1={label.x1} y1={label.y1} x2={label.x2} y2={label.y2}
             stroke="#3d5a75" strokeWidth={1.2} />
-          <text x={label.x} y={label.y} textAnchor={label.anchor}
-            fill="#64748b" fontSize={6.5} fontFamily="monospace">{label.text}</text>
+          {portGlyph(label).map(([x1, y1, x2, y2], k) => (
+            <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3d5a75" strokeWidth={1.2} />
+          ))}
+          {portShowsText(label) && (
+            <text x={label.x} y={label.y} textAnchor={label.anchor}
+              fill="#64748b" fontSize={6.5} fontFamily="monospace">{label.text}</text>
+          )}
         </g>
       ))}
       {proj.symbols.map(s => <Symbol key={s.id} s={s} />)}

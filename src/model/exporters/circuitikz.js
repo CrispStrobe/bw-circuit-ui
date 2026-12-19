@@ -12,6 +12,7 @@
 
 import { projectSchematic } from '../schematic-projection.js';
 import { netsFromWires } from '../schematic-svg.js';
+import { portShowsText } from '../schematic-symbols.js';
 
 const SCALE = 30;
 const INFRASTRUCTURE = new Set([
@@ -127,6 +128,10 @@ export function toCircuitikz(circuit, opts = {}) {
   }
   for (const label of projection.netLabels || []) {
     body.push(`\\draw ${point(label.x1, label.y1)} -- ${point(label.x2, label.y2)};`);
+    // A power port is circuitikz's own ground/vcc node at the leader's end,
+    // the same convention the SVG and panel draw (schematic-symbols portGlyph).
+    if (label.port) body.push(`\\draw ${point(label.x2, label.y2)} node[${label.port === 'gnd' ? 'ground' : 'vcc'}]{};`);
+    if (!portShowsText(label)) continue;
     const anchor = label.anchor === 'end' ? 'east' : label.anchor === 'start' ? 'west' : 'center';
     body.push(`\\node[font=\\tiny,anchor=${anchor}] at ${point(label.x, label.y)} `
       + `{${escapeTex(label.text)}};`);

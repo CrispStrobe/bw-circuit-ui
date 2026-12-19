@@ -1,0 +1,69 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "01-blink/circuit.arduino-uno.json",
+    "sha256": "087aa3630ba2d6cdd4af310e38147cb3ecc71ded7bfc08d6d6dc6ae752c0e9b0"
+  },
+  "stratum": 2,
+  "why": "The first example of the curriculum and the simplest MCU circuit: one pin driving a resistor and an LED to ground. 01-blink has no plain circuit.json; arduino-uno is the most common variant. Auto-layout today: 3 labels, GND symbol isolated.",
+  "sheet": {"x": 80, "y": 140, "width": 250, "height": 240},
+  "symbols": [
+    {
+      "id": "uno1",
+      "kind": "arduino_uno",
+      "x": 150,
+      "y": 200,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["5v",null, "gnd2"],
+        "right": [null, "d13",null]
+      },
+      "pins": [
+        {"name": "5v", "x": 120, "y": 182},
+        {"name": "gnd2", "x": 120, "y": 218},
+        {"name": "d13", "x": 180, "y": 200}
+      ]
+    },
+    {
+      "id": "R_led1",
+      "kind": "resistor",
+      "x": 240,
+      "y": 240,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 240, "y": 210},
+        {"name": "b", "x": 240, "y": 270}
+      ]
+    },
+    {
+      "id": "LED_led1",
+      "kind": "led",
+      "x": 240,
+      "y": 310,
+      "rot": 90,
+      "pins": [
+        {"name": "anode", "x": 240, "y": 280},
+        {"name": "cathode", "x": 240, "y": 340}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "VCC", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "GND", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t3", "points": [[180, 200], [240, 200], [240, 210]]},
+    {"netId": "bb1:n-col-t7", "points": [[240, 270], [240, 280]]},
+    {"netId": "net-lgc-4", "points": [[120, 182], [105, 182]]},
+    {"netId": "bb1:rail-b-", "points": [[120, 218], [105, 218]]}
+  ],
+  "junctions": [],
+  "powerPorts": [
+    {"kind": "vcc", "name": "5V", "x": 105, "y": 182, "rot": 0, "netId": "net-lgc-4"},
+    {"kind": "gnd", "name": "GND", "x": 105, "y": 218, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "gnd", "name": "GND", "x": 240, "y": 340, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "Uno as a box with its supply pins on the left (5V above GND) and the one signal pin D13 on the right, pins re-ordered with pinLayout (the app's order is d13, 5v | gnd2). The LED string hangs vertically from D13: wire right, then R and LED collinear down the same column to a local GND port, anode up. Supply pins get short stubs so the port glyphs clear the box. The supply port is named 5V (the pin's name) rather than VCC."
+}

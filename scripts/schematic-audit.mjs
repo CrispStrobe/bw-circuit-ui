@@ -23,7 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 await import(path.join(here, '..', 'test', '_setup.js'));
 const { Circuit, resetIds } = await import(path.join(here, '..', 'src', 'model', 'circuit.js'));
 const { projectSchematic } = await import(path.join(here, '..', 'src', 'model', 'schematic-projection.js'));
-const { shapeFor } = await import(path.join(here, '..', 'src', 'model', 'schematic-symbols.js'));
+const { shapeFor, portGlyph } = await import(path.join(here, '..', 'src', 'model', 'schematic-symbols.js'));
 
 const INFRA_KINDS = new Set([
     'breadboard', 'breadboard_full', 'breadboard_half', 'breadboard_mini', 'meter',
@@ -355,6 +355,24 @@ function missingPins (projection, nets, parts, idx) {
 function labelLeaderContact (projection) {
     const segs = segmentsOf(projection);
     const out = [];
+    // A power port's glyph (ground bars, supply bar) is drawn ink with no
+    // crossing convention: ANY foreign conductor meeting it, crossing included,
+    // reads as a connection to that supply. Stricter than the leader rule.
+    for (const l of projection.netLabels || []) {
+        if (!l.port) continue;
+        for (const [x1, y1, x2, y2] of portGlyph(l)) {
+            const gx1 = Math.min(x1, x2) - 0.5, gx2 = Math.max(x1, x2) + 0.5;
+            const gy1 = Math.min(y1, y2) - 0.5, gy2 = Math.max(y1, y2) + 0.5;
+            for (const s of segs) {
+                if (s.netId === l.netId) continue;
+                const sx1 = Math.min(s.a.x, s.b.x), sx2 = Math.max(s.a.x, s.b.x);
+                const sy1 = Math.min(s.a.y, s.b.y), sy2 = Math.max(s.a.y, s.b.y);
+                if (sx1 <= gx2 && gx1 <= sx2 && sy1 <= gy2 && gy1 <= sy2) {
+                    out.push({ label: l.text, net: l.netId, other: s.netId, glyph: l.port, x: x1, y: y1 });
+                }
+            }
+        }
+    }
     for (const l of projection.netLabels || []) {
         const la = { x: l.x1, y: l.y1 }, lb = { x: l.x2, y: l.y2 };
         const lead = { netId: l.netId, a: la, b: lb };
@@ -485,7 +503,11 @@ function dSegments (d) {
 function symbolCopper (sym) {
     const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
     const out = [];
-    const push = (a, b) => out.push([{x: a.x + sym.x, y: a.y + sym.y}, {x: b.x + sym.x, y: b.y + sym.y}]);
+    // A placement-flipped part is drawn mirrored about its own x = 0. Done
+    // HERE on the parsed strokes, not by calling the fix's mirrorShape, so a
+    // mirroring bug cannot be shared by the drawing and its check.
+    const m = sym.flipped && art ? -1 : 1;
+    const push = (a, b) => out.push([{x: m * a.x + sym.x, y: a.y + sym.y}, {x: m * b.x + sym.x, y: b.y + sym.y}]);
     if (art) {
         for (const p of art.paths || []) for (const [a, b] of dSegments(typeof p === 'string' ? p : p.d)) push(a, b);
         for (const c of art.circles || []) {
@@ -689,7 +711,7 @@ function textRuns (projection) {
         const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
         push(sym.x, sym.y - 24, sym.label, 9, 'middle', 'symlabel');
         if (art) {
-            for (const t of art.texts || []) push(sym.x + t.x, sym.y + t.y, t.s, t.size || 8, 'middle', 'glyph');
+            for (const t of art.texts || []) push(sym.x + (sym.flipped ? -t.x : t.x), sym.y + t.y, t.s, t.size || 8, 'middle', 'glyph');
             const p = sym.params || {};
             const v = art.value === 'ohms' && p.ohms != null ? 'ohm'
                 : art.value === 'farads' && p.farads != null ? 'farad'
@@ -830,6 +852,39 @@ function labelTextOnBody (projection) {
     return out;
 }
 
+/**
+ * CLASS Y — a polar part drawn backwards.
+ *
+ * Placement may turn a two-terminal part end for end (stage 4) and draw its
+ * artwork mirrored. For a resistor that changes nothing a reader can see;
+ * for an LED, diode or electrolytic it decides which lead carries the bar or
+ * the `+`. A drawing whose anode PIN sits on the cathode END of its art
+ * shows current flowing the wrong way, and no other class can see it: the
+ * pin is on copper (Q), on the right net (T), and every wire still meets it.
+ *
+ * The positive end is read from the symbol TABLE as written (unmirrored art
+ * puts it at x = -30 for every kind below), then moved by this check's own
+ * reading of `flipped`. A flag that disagrees with the pins turns this red.
+ */
+const POLAR_POSITIVE_X = { led: -30, diode: -30, zener: -30, polarized_cap: -30 };
+const POSITIVE_PIN = /^(anode|pos|plus|p|\+)$/i;
+const NEGATIVE_PIN = /^(cathode|neg|minus|n|-)$/i;
+function polarityReversed (projection) {
+    const out = [];
+    for (const sym of projection.symbols || []) {
+        const end = POLAR_POSITIVE_X[sym.kind];
+        if (end == null || sym.generic) continue;
+        const posX = sym.x + (sym.flipped ? -end : end);
+        const negX = sym.x - (sym.flipped ? -end : end);
+        for (const pin of sym.pins || []) {
+            const want = POSITIVE_PIN.test(pin.name) ? posX : NEGATIVE_PIN.test(pin.name) ? negX : null;
+            if (want != null && Math.abs(pin.x - want) > 1) out.push({ id: sym.id, kind: sym.kind, pin: pin.name });
+        }
+    }
+    return out;
+}
+export function polarityReversedOf (projection) { return polarityReversed(projection); }
+
 /** The body box both renderers draw, mirroring bodyBounds in the projection. */
 function bodyBoxOf (sym) {
     const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
@@ -905,8 +960,26 @@ export function analyse (file) {
 
     // Parts present and electrical in the file, absent from the artwork.
     const drawn = new Set(proj.symbols.map((s) => s.id));
+    // A supply or ground post is drawn as the power PORTS on its net, the
+    // schematic convention (docs/SCHEMATIC-READABILITY-PLAN.md, stage 1). It
+    // is drawn iff a port of the matching kind sits on its net, or nothing
+    // else on that net is drawn (an unconnected part MAY be omitted, §1).
+    const portKindsOn = new Map();
+    for (const l of proj.netLabels || []) {
+        if (!l.port) continue;
+        if (!portKindsOn.has(l.netId)) portKindsOn.set(l.netId, new Set());
+        portKindsOn.get(l.netId).add(l.port);
+    }
+    const drawnPins = new Set();
+    for (const sym of proj.symbols || []) for (const pin of sym.pins || []) if (pin.netId) drawnPins.add(pin.netId);
+    const drawnAsPorts = (p) => {
+        if (p.kind !== 'vcc' && p.kind !== 'gnd') return false;
+        const mine = nets.filter((n) => n.terminals.some((t) => t.part === p.id));
+        if (mine.length === 0) return true;
+        return mine.every((n) => portKindsOn.get(n.id)?.has(p.kind) || !drawnPins.has(n.id));
+    };
     const droppedParts = loaded.parts
-        .filter((p) => !INFRA_KINDS.has(p.kind) && !drawn.has(p.id))
+        .filter((p) => !INFRA_KINDS.has(p.kind) && !drawn.has(p.id) && !drawnAsPorts(p))
         .map((p) => `${p.id}:${p.kind}`);
 
     // Solver nets with >=2 VISIBLE terminals that got neither copper nor label.
@@ -928,6 +1001,7 @@ export function analyse (file) {
     const segs = segmentsOf(proj);
     return {
         orphanPins: orphanPins(proj),
+        polarityReversed: polarityReversed(proj),
         orphanLeads: orphanLeads(proj),
         fatJunctions: fatJunctions(proj, segs),
         symbolContact: symbolContact(proj, segs),
@@ -1010,6 +1084,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         ['V two pin NAMES overlapping (ratchet)', (r) => r.pinNameCollisions.length],
         ['W a net label TEXT on foreign copper', (r) => r.labelTextOnCopper.length],
         ['X a net label TEXT over a symbol body (ratchet)', (r) => r.labelTextOnBody.length],
+        ['Y polar part drawn backwards', (r) => r.polarityReversed.length],
     ];
     if (process.argv.includes('--json')) {
         console.log(JSON.stringify({ root, discovered: files.length, errored, rows }, null, 1));
@@ -1026,14 +1101,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             r.foreignCrossWithDot.length + r.invents.length + r.wireThroughPin.length + r.unresolvedPins.length +
             r.foreignTees.length + r.foreignCorners.length + r.parallelMerge.length + r.missingPins.length +
             r.leaderContact.length + r.orphanPins.length + r.fatJunctions.length +
-            r.symbolContact.length + r.pinNetDisagreement.length;
+            r.symbolContact.length + r.pinNetDisagreement.length + r.polarityReversed.length;
         for (const r of ok.filter((r) => score(r) > 0).sort((a, b) => score(b) - score(a)).slice(0, 15)) {
             console.log(`  ${String(score(r)).padStart(5)}  ${r.id}  ` +
                 `[A=${r.drops.length} B=${r.invents.length} C=${r.unresolvedPins.length} D=${r.droppedParts.length} ` +
                 `E=${r.undrawnNets.length} F=${r.foreignCrossWithDot.length} I=${r.wireThroughPin.length} ` +
                 `L=${r.foreignTees.length} M=${r.foreignCorners.length} N=${r.parallelMerge.length} ` +
                 `O=${r.missingPins.length} P=${r.leaderContact.length} Q=${r.orphanPins.length} ` +
-                `R=${r.fatJunctions.length} S=${r.symbolContact.length} T=${r.pinNetDisagreement.length}]`);
+                `R=${r.fatJunctions.length} S=${r.symbolContact.length} T=${r.pinNetDisagreement.length} ` +
+                `Y=${r.polarityReversed.length}]`);
         }
         if (errored) {
             console.log('\nErrored:');

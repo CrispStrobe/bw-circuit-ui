@@ -1,0 +1,212 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "arduino-05-arrays/circuit.json",
+    "sha256": "1f03f8e4e0e195bdcd0e01914a3751479934a9218bf581d905e14386dc05df1d"
+  },
+  "stratum": 3,
+  "why": "Six identical LED+resistor chains on consecutive pins (Arduino 'Arrays' example), plain circuit.json. In CONTACT_WORST of the audit; the LED bank is the shape a hub-and-spoke placement must get right. Auto-layout today: 12 labels.",
+  "sheet": {"x": 80, "y": 60, "width": 350, "height": 390},
+  "symbols": [
+    {
+      "id": "board",
+      "kind": "arduino_uno",
+      "x": 150,
+      "y": 250,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["5v",null,null,null,null,null,null,null,null,null,null,null,null,null,null, "gnd"],
+        "right": ["d2",null,null, "d3",null,null, "d4",null,null, "d5",null,null, "d6",null,null, "d7"]
+      },
+      "pins": [
+        {"name": "5v", "x": 120, "y": 115},
+        {"name": "gnd", "x": 120, "y": 385},
+        {"name": "d2", "x": 180, "y": 115},
+        {"name": "d3", "x": 180, "y": 169},
+        {"name": "d4", "x": 180, "y": 223},
+        {"name": "d5", "x": 180, "y": 277},
+        {"name": "d6", "x": 180, "y": 331},
+        {"name": "d7", "x": 180, "y": 385}
+      ]
+    },
+    {
+      "id": "r2",
+      "kind": "resistor",
+      "x": 240,
+      "y": 115,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 115},
+        {"name": "b", "x": 270, "y": 115}
+      ]
+    },
+    {
+      "id": "led2",
+      "kind": "led",
+      "x": 330,
+      "y": 115,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 115},
+        {"name": "cathode", "x": 360, "y": 115}
+      ]
+    },
+    {
+      "id": "r3",
+      "kind": "resistor",
+      "x": 240,
+      "y": 169,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 169},
+        {"name": "b", "x": 270, "y": 169}
+      ]
+    },
+    {
+      "id": "led3",
+      "kind": "led",
+      "x": 330,
+      "y": 169,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 169},
+        {"name": "cathode", "x": 360, "y": 169}
+      ]
+    },
+    {
+      "id": "r4",
+      "kind": "resistor",
+      "x": 240,
+      "y": 223,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 223},
+        {"name": "b", "x": 270, "y": 223}
+      ]
+    },
+    {
+      "id": "led4",
+      "kind": "led",
+      "x": 330,
+      "y": 223,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 223},
+        {"name": "cathode", "x": 360, "y": 223}
+      ]
+    },
+    {
+      "id": "r5",
+      "kind": "resistor",
+      "x": 240,
+      "y": 277,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 277},
+        {"name": "b", "x": 270, "y": 277}
+      ]
+    },
+    {
+      "id": "led5",
+      "kind": "led",
+      "x": 330,
+      "y": 277,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 277},
+        {"name": "cathode", "x": 360, "y": 277}
+      ]
+    },
+    {
+      "id": "r6",
+      "kind": "resistor",
+      "x": 240,
+      "y": 331,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 331},
+        {"name": "b", "x": 270, "y": 331}
+      ]
+    },
+    {
+      "id": "led6",
+      "kind": "led",
+      "x": 330,
+      "y": 331,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 331},
+        {"name": "cathode", "x": 360, "y": 331}
+      ]
+    },
+    {
+      "id": "r7",
+      "kind": "resistor",
+      "x": 240,
+      "y": 385,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 210, "y": 385},
+        {"name": "b", "x": 270, "y": 385}
+      ]
+    },
+    {
+      "id": "led7",
+      "kind": "led",
+      "x": 330,
+      "y": 385,
+      "rot": 0,
+      "pins": [
+        {"name": "anode", "x": 300, "y": 385},
+        {"name": "cathode", "x": 360, "y": 385}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t3", "points": [[180, 115], [210, 115]]},
+    {"netId": "bb1:n-col-t39", "points": [[270, 115], [300, 115]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 115], [400, 115], [400, 415]]},
+    {"netId": "bb1:n-col-t9", "points": [[180, 169], [210, 169]]},
+    {"netId": "bb1:n-col-t13", "points": [[270, 169], [300, 169]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 169], [400, 169]]},
+    {"netId": "bb1:n-col-t15", "points": [[180, 223], [210, 223]]},
+    {"netId": "bb1:n-col-t19", "points": [[270, 223], [300, 223]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 223], [400, 223]]},
+    {"netId": "bb1:n-col-t21", "points": [[180, 277], [210, 277]]},
+    {"netId": "bb1:n-col-t25", "points": [[270, 277], [300, 277]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 277], [400, 277]]},
+    {"netId": "bb1:n-col-t27", "points": [[180, 331], [210, 331]]},
+    {"netId": "bb1:n-col-t31", "points": [[270, 331], [300, 331]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 331], [400, 331]]},
+    {"netId": "bb1:n-col-t33", "points": [[180, 385], [210, 385]]},
+    {"netId": "bb1:n-col-t37", "points": [[270, 385], [300, 385]]},
+    {"netId": "bb1:rail-b-", "points": [[360, 385], [400, 385]]},
+    {"netId": "net-lgc-14", "points": [[120, 115], [105, 115]]},
+    {"netId": "bb1:rail-b-", "points": [[120, 385], [105, 385]]}
+  ],
+  "junctions": [
+    {"x": 400, "y": 169, "netId": "bb1:rail-b-"},
+    {"x": 400, "y": 223, "netId": "bb1:rail-b-"},
+    {"x": 400, "y": 277, "netId": "bb1:rail-b-"},
+    {"x": 400, "y": 331, "netId": "bb1:rail-b-"},
+    {"x": 400, "y": 385, "netId": "bb1:rail-b-"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "5V", "x": 105, "y": 115, "rot": 0, "netId": "net-lgc-14"},
+    {"kind": "gnd", "name": "GND", "x": 105, "y": 385, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "gnd", "name": "GND", "x": 400, "y": 415, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "Each output pin drives one horizontal row: pin -> resistor -> LED (anode left), rows in pin order D2..D7 top to bottom, so no wire crosses. The six cathodes join a vertical common-return bus on the right with a junction dot per row and ONE GND port at its foot, the way a person draws a bank with a shared return; per-row GND ports would also be acceptable. Uno pins re-ordered with pinLayout onto a 54px row pitch (two empty 18px slots between outputs) so LED captions and resistor captions do not collide; the box is therefore tall. 5V and GND pins at the top and bottom of the left side with stubbed ports. The rows are horizontal rather than vertical strings because six vertical strings fed from one side of a box force either crossings or a reversed pin order."
+}

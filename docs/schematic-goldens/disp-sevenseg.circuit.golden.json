@@ -1,0 +1,171 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "disp-sevenseg/circuit.json",
+    "sha256": "e7fd95cefb9f5f069d4e64399d47e599d9b982d64d92820ab364cd3c8ee48589"
+  },
+  "stratum": 3,
+  "why": "Seven-segment display driven through seven series resistors: the canonical 'segment bank' (16 nets, 7 parallel identical two-pin chains). Plain circuit.json exists (generic mcu). In ART_FIT_WORST: the app's 7-seg art cannot reach 8 pins, so it falls back to a box. Auto-layout today: 11 labels.",
+  "sheet": {"x": 80, "y": 70, "width": 410, "height": 330},
+  "symbols": [
+    {
+      "id": "mcu1",
+      "kind": "mcu",
+      "x": 150,
+      "y": 240,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["VCC",null,null,null,null,null,null,null,null,null,null,null, "GND"],
+        "right": ["P1.0",null, "P1.1",null, "P1.2",null, "P1.3",null, "P1.4",null, "P1.5",null, "P1.6"]
+      },
+      "pins": [
+        {"name": "VCC", "x": 120, "y": 132},
+        {"name": "GND", "x": 120, "y": 348},
+        {"name": "P1.0", "x": 180, "y": 132},
+        {"name": "P1.1", "x": 180, "y": 168},
+        {"name": "P1.2", "x": 180, "y": 204},
+        {"name": "P1.3", "x": 180, "y": 240},
+        {"name": "P1.4", "x": 180, "y": 276},
+        {"name": "P1.5", "x": 180, "y": 312},
+        {"name": "P1.6", "x": 180, "y": 348}
+      ]
+    },
+    {
+      "id": "dis1",
+      "kind": "seven_segment",
+      "x": 400,
+      "y": 240,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["a",null, "b",null, "c",null, "d",null, "e",null, "f",null, "g"],
+        "right": [null,null,null,null,null,null,null,null,null,null,null,null, "common"]
+      },
+      "pins": [
+        {"name": "a", "x": 370, "y": 132},
+        {"name": "b", "x": 370, "y": 168},
+        {"name": "c", "x": 370, "y": 204},
+        {"name": "d", "x": 370, "y": 240},
+        {"name": "e", "x": 370, "y": 276},
+        {"name": "f", "x": 370, "y": 312},
+        {"name": "g", "x": 370, "y": 348},
+        {"name": "common", "x": 430, "y": 348}
+      ]
+    },
+    {
+      "id": "r_a",
+      "kind": "resistor",
+      "x": 275,
+      "y": 132,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 132},
+        {"name": "b", "x": 305, "y": 132}
+      ]
+    },
+    {
+      "id": "r_b",
+      "kind": "resistor",
+      "x": 275,
+      "y": 168,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 168},
+        {"name": "b", "x": 305, "y": 168}
+      ]
+    },
+    {
+      "id": "r_c",
+      "kind": "resistor",
+      "x": 275,
+      "y": 204,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 204},
+        {"name": "b", "x": 305, "y": 204}
+      ]
+    },
+    {
+      "id": "r_d",
+      "kind": "resistor",
+      "x": 275,
+      "y": 240,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 240},
+        {"name": "b", "x": 305, "y": 240}
+      ]
+    },
+    {
+      "id": "r_e",
+      "kind": "resistor",
+      "x": 275,
+      "y": 276,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 276},
+        {"name": "b", "x": 305, "y": 276}
+      ]
+    },
+    {
+      "id": "r_f",
+      "kind": "resistor",
+      "x": 275,
+      "y": 312,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 312},
+        {"name": "b", "x": 305, "y": 312}
+      ]
+    },
+    {
+      "id": "r_g",
+      "kind": "resistor",
+      "x": 275,
+      "y": 348,
+      "rot": 0,
+      "textSide": "compact",
+      "pins": [
+        {"name": "a", "x": 245, "y": 348},
+        {"name": "b", "x": 305, "y": 348}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "net-lgc-3", "points": [[180, 132], [245, 132]]},
+    {"netId": "net-lgc-4", "points": [[305, 132], [370, 132]]},
+    {"netId": "net-lgc-5", "points": [[180, 168], [245, 168]]},
+    {"netId": "net-lgc-6", "points": [[305, 168], [370, 168]]},
+    {"netId": "net-lgc-7", "points": [[180, 204], [245, 204]]},
+    {"netId": "net-lgc-8", "points": [[305, 204], [370, 204]]},
+    {"netId": "net-lgc-9", "points": [[180, 240], [245, 240]]},
+    {"netId": "net-lgc-10", "points": [[305, 240], [370, 240]]},
+    {"netId": "net-lgc-11", "points": [[180, 276], [245, 276]]},
+    {"netId": "net-lgc-12", "points": [[305, 276], [370, 276]]},
+    {"netId": "net-lgc-13", "points": [[180, 312], [245, 312]]},
+    {"netId": "net-lgc-14", "points": [[305, 312], [370, 312]]},
+    {"netId": "net-lgc-15", "points": [[180, 348], [245, 348]]},
+    {"netId": "net-lgc-16", "points": [[305, 348], [370, 348]]},
+    {"netId": "net-lgc-1", "points": [[120, 132], [105, 132]]},
+    {"netId": "net-lgc-2", "points": [[120, 348], [105, 348]]},
+    {"netId": "net-lgc-2", "points": [[430, 348], [445, 348]]}
+  ],
+  "junctions": [],
+  "powerPorts": [
+    {"kind": "vcc", "name": "VCC", "x": 105, "y": 132, "rot": 0, "netId": "net-lgc-1"},
+    {"kind": "gnd", "name": "GND", "x": 105, "y": 348, "rot": 0, "netId": "net-lgc-2"},
+    {"kind": "gnd", "name": "GND", "x": 445, "y": 348, "rot": 0, "netId": "net-lgc-2"}
+  ],
+  "netLabels": [],
+  "notes": "Three columns, signal flow left to right: MCU, a column of seven series resistors, the display. Each segment is one straight horizontal line P1.n -> R -> segment, rows in pin order a..g so nothing crosses. MCU and display pins re-ordered with pinLayout onto a 36px pitch (every other 18px slot left empty) so each resistor has room for a one-line 'name value' caption; this stretches both boxes, which a human would also do. Supply pins of the MCU at the top/bottom of its left side with stubbed ports; the display's common cathode goes to a local GND port at its lower right. The seven_segment is drawn as the app's generic box (its bespoke art cannot reach 8 pins)."
+}

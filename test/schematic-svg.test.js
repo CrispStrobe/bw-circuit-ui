@@ -10,7 +10,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { SYMBOLS, DRAWN_KINDS, ALIASES, shapeFor } from '../src/model/schematic-symbols.js';
+import { SYMBOLS, DRAWN_KINDS, ALIASES, shapeFor, mirrorPath, mirrorShape, placedShape, artCopper } from '../src/model/schematic-symbols.js';
 import { renderSchematicSvg, netsFromWires } from '../src/model/schematic-svg.js';
 import { importEagle } from '../src/importers/eagle.js';
 
@@ -36,7 +36,9 @@ describe('schematic symbol table', () => {
         // that could no longer fail. This one can: it fails if the panel
         // regrows a per-kind switch or stops importing the shared table.
         const panel = readFileSync(join(HERE, '..', 'src', 'components', 'SchematicPanel.jsx'), 'utf8');
-        assert.match(panel, /import \{ shapeFor \}/, 'panel must draw from the shared symbol table');
+        assert.match(panel, /import \{ shapeFor\b[^}]*\} from '\.\.\/model\/schematic-symbols\.js'/, 'panel must draw from the shared symbol table');
+        // Power ports are drawn from the same table's portGlyph, never redrawn locally.
+        assert.match(panel, /portGlyph\(label\)/, 'panel must draw power ports from the shared glyph');
         const cases = [...panel.matchAll(/case '([a-z0-9_]+)':/g)].map((m) => m[1]);
         assert.deepEqual(cases, [],
             `panel regrew a per-kind switch (${cases.join(', ')}) — artwork added there `
@@ -86,7 +88,9 @@ describe('headless SVG', () => {
     });
 
     test('draws every projected symbol', () => {
-        assert.equal(r.symbols, 5);
+        // R, C, D as symbols; the fixture's gnd and vcc parts are drawn as
+        // power ports on their nets (docs/SCHEMATIC-READABILITY-PLAN.md stage 1).
+        assert.equal(r.symbols, 3);
         assert.equal(r.generic, 0, 'this fixture is all passives — none should fall back to a box');
     });
 
@@ -137,5 +141,33 @@ describe('nets from wires', () => {
         assert.deepEqual(nets[0].terminals, [
             { part: 'R1', terminal: 'b' }, { part: 'D1', terminal: 'anode' },
         ]);
+    });
+});
+
+describe('mirrored placement (stage 4)', () => {
+    const norm = (d) => d.trim().split(/[\s,]+/).map(x => (isNaN(+x) ? x : String(+x))).join(' ');
+    test('every symbol path mirrors and mirrors back to itself', () => {
+        for (const k of Object.keys(SYMBOLS)) {
+            for (const p of SYMBOLS[k].paths) {
+                const d = typeof p === 'string' ? p : p.d;
+                assert.equal(norm(mirrorPath(mirrorPath(d))), norm(d), `${k}: ${d}`);
+            }
+        }
+    });
+    test('a mirrored LED puts its cathode bar on the other lead', () => {
+        const xs = (art) => artCopper(art).filter(([a, b]) => a.x === b.x && Math.abs(a.y - b.y) === 16).map(([a]) => a.x);
+        // the bar (x=8) and the triangle base (x=-8) are the two 16px verticals
+        assert.deepEqual(xs(shapeFor('led')).sort(), [-8, 8]);
+        const m = mirrorShape(shapeFor('led'));
+        assert.ok(m.paths.some(p => (typeof p === 'string' ? p : p.d) === 'M -8 -8 L -8 8'), 'bar moved to x=-8');
+        assert.deepEqual(placedShape({ kind: 'led', flipped: true }), m);
+        assert.deepEqual(placedShape({ kind: 'led' }), shapeFor('led'));
+    });
+    test('both renderers draw a placed symbol through placedShape', () => {
+        const panel = readFileSync(join(HERE, '..', 'src', 'components', 'SchematicPanel.jsx'), 'utf8');
+        const svg = readFileSync(join(HERE, '..', 'src', 'model', 'schematic-svg.js'), 'utf8');
+        for (const [name, src] of [['panel', panel], ['svg', svg]]) {
+            assert.match(src, /const art = s\.generic \? null : placedShape\(s\);/, `${name} must honour s.flipped`);
+        }
     });
 });

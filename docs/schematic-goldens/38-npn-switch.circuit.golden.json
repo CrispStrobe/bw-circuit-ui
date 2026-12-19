@@ -1,0 +1,87 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "38-npn-switch/circuit.json",
+    "sha256": "228411b40d7033b133b28a359848bb21f53d385b58d971eb83777aed237595d8"
+  },
+  "stratum": 1,
+  "why": "Pure analog low-side transistor switch: a supply-to-ground series loop (R, LED, C-E) plus a base drive chain (button, base resistor). Smallest circuit that exercises the vertical rail-to-ground string, a three-terminal part, and two power ports on one supply net. Auto-layout today: 3 labels, VCC/GND isolated.",
+  "sheet": {"x": 90, "y": 80, "width": 330, "height": 270},
+  "symbols": [
+    {
+      "id": "q1",
+      "kind": "npn",
+      "x": 300,
+      "y": 300,
+      "rot": 0,
+      "pins": [
+        {"name": "base", "x": 270, "y": 300},
+        {"name": "collector", "x": 330, "y": 288},
+        {"name": "emitter", "x": 330, "y": 312}
+      ]
+    },
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 330,
+      "y": 230,
+      "rot": 90,
+      "pins": [
+        {"name": "anode", "x": 330, "y": 200},
+        {"name": "cathode", "x": 330, "y": 260}
+      ]
+    },
+    {
+      "id": "r1",
+      "kind": "resistor",
+      "x": 330,
+      "y": 150,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 330, "y": 120},
+        {"name": "b", "x": 330, "y": 180}
+      ]
+    },
+    {
+      "id": "btn1",
+      "kind": "button",
+      "x": 150,
+      "y": 150,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 150, "y": 120},
+        {"name": "b", "x": 150, "y": 180}
+      ]
+    },
+    {
+      "id": "rb1",
+      "kind": "resistor",
+      "x": 210,
+      "y": 300,
+      "rot": 0,
+      "pins": [
+        {"name": "a", "x": 180, "y": 300},
+        {"name": "b", "x": 240, "y": 300}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t19", "points": [[330, 180], [330, 200]]},
+    {"netId": "bb1:n-col-t17", "points": [[330, 260], [330, 288]]},
+    {"netId": "bb1:n-col-b22", "points": [[150, 180], [150, 300], [180, 300]]},
+    {"netId": "bb1:n-col-t13", "points": [[240, 300], [270, 300]]}
+  ],
+  "junctions": [],
+  "powerPorts": [
+    {"kind": "vcc", "name": "VCC", "x": 330, "y": 120, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "vcc", "name": "VCC", "x": 150, "y": 120, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 330, "y": 312, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "Load loop drawn as one vertical column at x=330: VCC port, R1, LED (anode up, current flows down), Q1 collector, emitter to a local GND port. Base drive enters from the left: the push button hangs vertically from its own VCC port, its lower lead turns right into RB1, which runs horizontally into the base. Supply at the top, ground at the bottom, both as local ports; vcc1/gnd1 parts are not drawn as symbols. No crossings, no junctions needed (the supply net's two pins each carry their own port), no net labels."
+}

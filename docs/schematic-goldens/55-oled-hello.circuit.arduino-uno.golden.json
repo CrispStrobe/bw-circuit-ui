@@ -1,0 +1,99 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "55-oled-hello/circuit.arduino-uno.json",
+    "sha256": "7130c0933671a607d670bd1e5fa1c947f45d6da8db9e12f990eb8351fdeab2db"
+  },
+  "stratum": 4,
+  "why": "The minimal I2C module case: MCU + SSD1306 + two pull-ups, nothing else, so placement of the pull-up pair and of the module relative to A4/A5 is the whole test. Auto-layout today: 14 labels and zero copper. No plain circuit.json; arduino-uno variant.",
+  "sheet": {"x": 90, "y": 40, "width": 440, "height": 240},
+  "symbols": [
+    {
+      "id": "uno1",
+      "kind": "arduino_uno",
+      "x": 160,
+      "y": 200,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["5v",null,null,null, "gnd2"],
+        "right": [null, "a4",null, "a5",null]
+      },
+      "pins": [
+        {"name": "5v", "x": 130, "y": 164},
+        {"name": "gnd2", "x": 130, "y": 236},
+        {"name": "a4", "x": 190, "y": 182},
+        {"name": "a5", "x": 190, "y": 218}
+      ]
+    },
+    {
+      "id": "R_PU_scl",
+      "kind": "resistor",
+      "x": 250,
+      "y": 110,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 250, "y": 80},
+        {"name": "b", "x": 250, "y": 140}
+      ]
+    },
+    {
+      "id": "R_PU_sda",
+      "kind": "resistor",
+      "x": 320,
+      "y": 110,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 320, "y": 80},
+        {"name": "b", "x": 320, "y": 140}
+      ]
+    },
+    {
+      "id": "OLED",
+      "kind": "ssd1306",
+      "x": 440,
+      "y": 200,
+      "rot": 0,
+      "mirror": true,
+      "pinLayout": {
+        "left": ["vcc",null,null,null, "gnd"],
+        "right": [null, "sda",null, "scl",null]
+      },
+      "pins": [
+        {"name": "vcc", "x": 470, "y": 164},
+        {"name": "gnd", "x": 470, "y": 236},
+        {"name": "sda", "x": 410, "y": 182},
+        {"name": "scl", "x": 410, "y": 218}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "VCC", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "GND", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-t18", "points": [[190, 182], [410, 182]]},
+    {"netId": "bb1:n-col-t24", "points": [[190, 218], [410, 218]]},
+    {"netId": "bb1:n-col-t18", "points": [[320, 140], [320, 182]]},
+    {"netId": "bb1:n-col-t24", "points": [[250, 140], [250, 218]]},
+    {"netId": "bb1:rail-t+", "points": [[130, 164], [115, 164]]},
+    {"netId": "bb1:rail-b-", "points": [[130, 236], [115, 236]]},
+    {"netId": "bb1:rail-t+", "points": [[470, 164], [485, 164]]},
+    {"netId": "bb1:rail-b-", "points": [[470, 236], [485, 236]]}
+  ],
+  "junctions": [
+    {"x": 320, "y": 182, "netId": "bb1:n-col-t18"},
+    {"x": 250, "y": 218, "netId": "bb1:n-col-t24"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "5V", "x": 320, "y": 80, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "vcc", "name": "5V", "x": 250, "y": 80, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "vcc", "name": "5V", "x": 115, "y": 164, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 115, "y": 236, "rot": 0, "netId": "bb1:rail-b-"},
+    {"kind": "vcc", "name": "5V", "x": 485, "y": 164, "rot": 0, "netId": "bb1:rail-t+"},
+    {"kind": "gnd", "name": "GND", "x": 485, "y": 236, "rot": 0, "netId": "bb1:rail-b-"}
+  ],
+  "netLabels": [],
+  "notes": "MCU left, OLED right, SDA and SCL as two straight parallel lines. The OLED box is MIRRORED so its sda/scl pins face the MCU and its vcc/gnd face outward (its pinLayout lists them on the right before mirroring); mirror is a legal golden transform and the checker places pins through it. Pull-ups hang vertically from 5V ports between the two parts. Same unavoidable crossing as 74-ammeter, but ordered the other way round to show it: the SCL pull-up is LEFT (nearer the MCU) and still crosses SDA; one crossing, no dot. Supplies are local ports at every supply pin."
+}

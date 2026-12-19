@@ -119,7 +119,7 @@ import { analyse, discover, wireThroughForeignPinOf, crossingsOf, foreignContact
   orphanPinsOf, orphanLeadsOf, fatJunctionsOf, symbolContactOf,
   pinNetDisagreementOf, offPageOf, pinNameCollisionsOf,
   labelTextOnForeignCopperOf, textRunsOf, TEXT_MODEL,
-  labelTextOnBodyOf } from '../scripts/schematic-audit.mjs';
+  labelTextOnBodyOf, polarityReversedOf } from '../scripts/schematic-audit.mjs';
 import { Circuit, resetIds } from '../src/model/circuit.js';
 import { projectSchematic } from '../src/model/schematic-projection.js';
 import { corpusRoots } from './corpus-root.mjs';
@@ -544,6 +544,27 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
 
+  test('Y: no polar part is drawn backwards', () => {
+    const y = report('Y polar part drawn backwards', r => r.polarityReversed);
+    assert.deepEqual(y.map(r => r.id), [],
+      `${y.length} circuit(s) draw ${totalOf(r => r.polarityReversed)} polar pin(s) on the wrong end `
+      + 'of their art: an LED\'s anode wire meets the bar. Turned parts must be drawn mirrored '
+      + '(placedShape) and carry `flipped`.');
+  });
+
+  test('MUTATION: a turned LED that loses its mirror flag turns class Y red', () => {
+    const { proj, id } = findProjection(p => p.symbols.some(s => s.kind === 'led' && s.flipped),
+      'an LED the placement turned end for end');
+    console.log(`  class Y mutation fixture: ${id}`);
+    assert.equal(polarityReversedOf(proj).length, 0, 'fixture must be clean before mutation');
+    const led = proj.symbols.find(s => s.kind === 'led' && s.flipped);
+    delete led.flipped;                // pins stay where they are, the art now points the other way
+    assert.ok(polarityReversedOf(proj).length > 0,
+      `an LED drawn unmirrored over swapped pins in ${id} was NOT caught`);
+    led.flipped = true;
+    assert.equal(polarityReversedOf(proj).length, 0, 'restored');
+  });
+
   test('X: the label placer never escapes a wire by landing on a chip', () => {
     const x = report('X net label TEXT over a symbol body', r => r.labelTextOnBody);
     const byKind = new Map();
@@ -603,7 +624,10 @@ describe('schematic geometry across the whole shipped corpus', () => {
         resetIds();
         const loaded = Circuit.fromJSON(JSON.parse(readFileSync(f.path, 'utf-8')));
         const proj = projectSchematic(loaded.parts, loaded.resolvedNets || []);
-        const segs = segmentRefsOf(proj);
+        // Mutations move these refs, so both must be STORED geometry: a
+        // trunk's ref is synthesised from x/y1/y2 and moving it moves nothing.
+        const stored = new Set((proj.wires || []).flatMap(w => (w.segments || w.stubs || []).map(([a]) => a)));
+        const segs = segmentRefsOf(proj).filter(x => stored.has(x.a));
         const hs = segs.filter(x => near(x.a.y, x.b.y) && !near(x.a.x, x.b.x));
         const vs = segs.filter(x => near(x.a.x, x.b.x) && !near(x.a.y, x.b.y));
         for (const h of hs) {
@@ -651,19 +675,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
 
   test('MUTATION: sliding one net onto another\'s x turns class N red', () => {
     const near = (a, b) => Math.abs(a - b) < 0.75;
+    // The segment that MOVES must be a stored one: a trunk's ref is
+    // synthesised from x/y1/y2, and moving it moves nothing. Hub placement
+    // (stage 4) made the first matching circuit's movable pair a trunk.
+    const stored = (p, x) => (p.wires || []).some(w => (w.segments || w.stubs || []).some(([q]) => q === x.a));
     const { proj, id } = findProjection(p => {
       const vs = segmentRefsOf(p).filter(x => near(x.a.x, x.b.x) && Math.abs(x.a.y - x.b.y) > 20);
-      return vs.some(a => vs.some(b => b.netId !== a.netId &&
+      return vs.some(a => vs.some(b => b.netId !== a.netId && stored(p, b) &&
         Math.min(Math.max(a.a.y, a.b.y), Math.max(b.a.y, b.b.y)) -
         Math.max(Math.min(a.a.y, a.b.y), Math.min(b.a.y, b.b.y)) > 8));
     }, 'two different nets running vertically over a shared span');
     console.log(`  class N mutation fixture: ${id}`);
     assert.equal(parallelMergeOf(proj).length, 0, 'fixture must be clean before mutation');
     const vs = segmentRefsOf(proj).filter(x => near(x.a.x, x.b.x) && Math.abs(x.a.y - x.b.y) > 20);
-    const a = vs.find(x => vs.some(y => y.netId !== x.netId &&
+    const a = vs.find(x => vs.some(y => y.netId !== x.netId && stored(proj, y) &&
       Math.min(Math.max(x.a.y, x.b.y), Math.max(y.a.y, y.b.y)) -
       Math.max(Math.min(x.a.y, x.b.y), Math.min(y.a.y, y.b.y)) > 8));
-    const b = vs.find(y => y.netId !== a.netId &&
+    const b = vs.find(y => y.netId !== a.netId && stored(proj, y) &&
       Math.min(Math.max(a.a.y, a.b.y), Math.max(y.a.y, y.b.y)) -
       Math.max(Math.min(a.a.y, a.b.y), Math.min(y.a.y, y.b.y)) > 8);
     const saved = { x1: b.a.x, x2: b.b.x };
@@ -754,6 +782,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
    * fixture — has neither. Failing to find ANY such circuit is itself a
    * failure, because then the detector has never been exercised.
    */
+  // Every corpus projection satisfying `want`, lazily. A mutation proof
+  // walks these until one carries the material it needs: a fixed first match
+  // goes stale when the drawing changes (power ports took the GND trunk, and
+  // with it the junction dots, out of 43-rc-timing), and a stale fixture
+  // reads as a weak detector when it is only a used-up example.
+  function* projections(want) {
+    for (const f of files) {
+      let proj;
+      try {
+        resetIds();
+        const loaded = Circuit.fromJSON(JSON.parse(readFileSync(f.path, 'utf-8')));
+        proj = projectSchematic(loaded.parts, loaded.resolvedNets || []);
+      } catch { continue; /* another gate's problem */ }
+      if (want(proj)) yield { proj, id: f.id };
+    }
+  }
+
   function findProjection(want, what) {
     for (const f of files) {
       try {
@@ -852,8 +897,9 @@ describe('schematic geometry across the whole shipped corpus', () => {
 
   test('MUTATION: fattening a junction dot onto foreign copper turns class R red', () => {
     const { proj, id } = findProjection(
-      p => (p.junctions || []).length > 0 && segmentRefsOf(p).length > 4,
-      'a drawing with junction dots and copper');
+      p => (p.junctions || []).length > 0 && segmentRefsOf(p).some(v => v.netId !== p.junctions[0].netId
+        && Math.abs(v.a.x - v.b.x) < 0.75 && Math.abs(v.a.y - v.b.y) > 10),
+      'a drawing with junction dots and another net\'s vertical run');
     console.log(`  class R mutation fixture: ${id}`);
     assert.equal(fatJunctionsOf(proj).length, 0, 'fixture must be clean before mutation');
     // Move one dot to 2px off a foreign conductor: inside the drawn r=2.4 disc
@@ -862,11 +908,22 @@ describe('schematic geometry across the whole shipped corpus', () => {
     const dot = proj.junctions[0];
     const own = new Set(proj.wires.filter(w => (w.segments || []).some(
       ([a, b]) => Math.abs(a.x - dot.x) < 1 && Math.abs(a.y - dot.y) < 1)).map(w => w.netId));
-    const target = segmentRefsOf(proj).find(v => !own.has(v.netId) && Math.abs(v.a.x - v.b.x) < 0.75);
+    // A dot on a TRUNK or a detour-tree pin has no `segments` vertex there;
+    // its own net is the one it carries.
+    if (dot.netId) own.add(dot.netId);
+    // A real vertical run: a trunk whose pins share a row is a zero-length
+    // "vertical" that has no side for a dot to sit beside.
+    const target = segmentRefsOf(proj).find(v => !own.has(v.netId) && Math.abs(v.a.x - v.b.x) < 0.75
+      && Math.abs(v.a.y - v.b.y) > 10);
     assert.ok(target, `${id} has no foreign vertical conductor to move a dot beside`);
     const saved = { x: dot.x, y: dot.y };
     dot.x = target.a.x + 2;
-    dot.y = (Math.min(target.a.y, target.b.y) + Math.max(target.a.y, target.b.y)) / 2;
+    // Not at a spot where the target's own stub leaves it: a dot ON that
+    // stub reads as the target net's own junction, correctly.
+    const lo = Math.min(target.a.y, target.b.y), hi = Math.max(target.a.y, target.b.y);
+    const clearOfStubs = (y) => !segmentRefsOf(proj).some(v => v !== target && v.netId === target.netId
+      && Math.abs(v.a.y - v.b.y) < 0.75 && Math.abs(v.a.y - y) < 3);
+    dot.y = [0.5, 0.35, 0.65, 0.2, 0.8].map(f => lo + f * (hi - lo)).find(clearOfStubs) ?? (lo + hi) / 2;
     assert.ok(fatJunctionsOf(proj).length > 0,
       `a junction dot placed 2px from a foreign conductor in ${id} was NOT caught — class F only `
       + 'looks for an exact coincidence, and the dot is drawn three times wider than that');
@@ -939,21 +996,23 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
   test('MUTATION: widening a net label onto foreign copper turns class W red', () => {
-    const { proj, id } = findProjection(
-      p => (p.netLabels || []).length > 0 && (p.wires || []).length > 0,
-      'a drawing carrying both net labels and copper');
-    console.log(`  class W mutation fixture: ${id}`);
-    const before = labelTextOnForeignCopperOf(proj).length;
     // Lengthen one label's text until its box reaches a foreign conductor.
     // The text box is derived from the STRING, so this proves the class reads
     // the drawn text and not some stored rectangle.
-    let caught = false; let victim = null; let saved = null;
-    for (const l of proj.netLabels) {
-      victim = l; saved = l.text;
-      l.text = saved + 'X'.repeat(60);
-      if (labelTextOnForeignCopperOf(proj).length > before) { caught = true; break; }
-      l.text = saved; victim = null;
+    let caught = false; let victim = null; let saved = null; let proj = null; let id = null;
+    for (const cand of projections(p => (p.netLabels || []).length > 0 && (p.wires || []).length > 0)) {
+      ({ proj, id } = cand);
+      const before = labelTextOnForeignCopperOf(proj).length;
+      for (const l of proj.netLabels) {
+        victim = l; saved = l.text;
+        l.text = saved + 'X'.repeat(60);
+        if (labelTextOnForeignCopperOf(proj).length > before) { caught = true; break; }
+        l.text = saved; victim = null;
+      }
+      if (caught) { cand.before = before; var wBefore = before; break; }
     }
+    console.log(`  class W mutation fixture: ${id}`);
+    const before = wBefore;
     assert.ok(caught,
       `no label in ${id} could be widened onto a foreign conductor, so class W was never `
       + 'exercised and its ratchet means nothing');
@@ -979,18 +1038,19 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
   test('MUTATION: removing a junction dot from a real tee turns class G red', () => {
-    const { proj, id } = findProjection(
-      p => p.junctions.length > 0 && crossingsOf(p).sameNetTeeNoDot.length === 0,
-      'junction dots on a clean drawing');
-    console.log(`  class G mutation fixture: ${id}`);
     // Remove dots one at a time: not every dot sits on a T (the two extreme
     // pins of a trunk are corners), so the proof must find one that does.
-    let caught = false;
-    for (let i = 0; i < proj.junctions.length && !caught; i++) {
-      const [dropped] = proj.junctions.splice(i, 1);
-      caught = crossingsOf(proj).sameNetTeeNoDot.length > 0;
-      proj.junctions.splice(i, 0, dropped);
+    let caught = false; let proj = null; let id = null;
+    for (const cand of projections(p => p.junctions.length > 0 && crossingsOf(p).sameNetTeeNoDot.length === 0)) {
+      ({ proj, id } = cand);
+      for (let i = 0; i < proj.junctions.length && !caught; i++) {
+        const [dropped] = proj.junctions.splice(i, 1);
+        caught = crossingsOf(proj).sameNetTeeNoDot.length > 0;
+        proj.junctions.splice(i, 0, dropped);
+      }
+      if (caught) break;
     }
+    console.log(`  class G mutation fixture: ${id}`);
     assert.ok(caught,
       `removing any single junction dot from ${id} left class G silent — a branch with no dot `
       + 'reads as two wires passing over each other, and the detector must say so');

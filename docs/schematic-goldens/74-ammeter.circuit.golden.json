@@ -1,0 +1,127 @@
+{
+  "format": "bw-schematic-golden/1",
+  "source": {
+    "corpus": "lite-work/overlay/scratch-gui/examples",
+    "path": "74-ammeter/circuit.json",
+    "sha256": "3324b15f2abe3b41a8f35d2fc4266db497e8dc745e8149c684398eaf30f0dbfb"
+  },
+  "stratum": 4,
+  "why": "Named in the readability plan as the worst case: ZERO copper today, eight symbols in one column, every connection a label. Combines an I2C LCD with two pull-ups and an analog measurement loop (load rheostat + shunt into A0). Plain circuit.json (arduino_nano). Also the audit's class-S exemplar (pot wired as a rheostat, b lead unconnected).",
+  "sheet": {"x": 50, "y": 50, "width": 560, "height": 290},
+  "symbols": [
+    {
+      "id": "nano",
+      "kind": "arduino_nano",
+      "x": 260,
+      "y": 210,
+      "rot": 0,
+      "pinLayout": {
+        "left": ["5v",null, "a0",null, "gnd"],
+        "right": [null, "a4",null, "a5",null]
+      },
+      "pins": [
+        {"name": "5v", "x": 230, "y": 174},
+        {"name": "a0", "x": 230, "y": 210},
+        {"name": "gnd", "x": 230, "y": 246},
+        {"name": "a4", "x": 290, "y": 192},
+        {"name": "a5", "x": 290, "y": 228}
+      ]
+    },
+    {
+      "id": "load1",
+      "kind": "potentiometer",
+      "x": 110,
+      "y": 210,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 110, "y": 180},
+        {"name": "wiper", "x": 140, "y": 210}
+      ]
+    },
+    {
+      "id": "shunt1",
+      "kind": "resistor",
+      "x": 160,
+      "y": 270,
+      "rot": 90,
+      "textSide": "left",
+      "pins": [
+        {"name": "a", "x": 160, "y": 240},
+        {"name": "b", "x": 160, "y": 300}
+      ]
+    },
+    {
+      "id": "r_sda",
+      "kind": "resistor",
+      "x": 340,
+      "y": 120,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 340, "y": 90},
+        {"name": "b", "x": 340, "y": 150}
+      ]
+    },
+    {
+      "id": "r_scl",
+      "kind": "resistor",
+      "x": 410,
+      "y": 120,
+      "rot": 90,
+      "pins": [
+        {"name": "a", "x": 410, "y": 90},
+        {"name": "b", "x": 410, "y": 150}
+      ]
+    },
+    {
+      "id": "lcd1",
+      "kind": "char_lcd_i2c",
+      "x": 520,
+      "y": 210,
+      "rot": 0,
+      "pinLayout": {
+        "left": [null, "sda",null, "scl",null],
+        "right": ["vcc",null,null,null, "gnd"]
+      },
+      "pins": [
+        {"name": "sda", "x": 490, "y": 192},
+        {"name": "scl", "x": 490, "y": 228},
+        {"name": "vcc", "x": 550, "y": 174},
+        {"name": "gnd", "x": 550, "y": 246}
+      ]
+    }
+  ],
+  "omitted": [
+    {"id": "vcc1", "kind": "vcc", "reason": "drawn as power ports at the pins on its net"},
+    {"id": "gnd1", "kind": "gnd", "reason": "drawn as power ports at the pins on its net"}
+  ],
+  "wires": [
+    {"netId": "bb1:n-col-b14", "points": [[140, 210], [230, 210]]},
+    {"netId": "bb1:n-col-b14", "points": [[160, 240], [160, 210]]},
+    {"netId": "bb1:n-col-b6", "points": [[230, 174], [215, 174]]},
+    {"netId": "bb1:n-col-t6", "points": [[230, 246], [215, 246]]},
+    {"netId": "bb1:n-col-b10", "points": [[290, 192], [490, 192]]},
+    {"netId": "bb1:n-col-b9", "points": [[290, 228], [490, 228]]},
+    {"netId": "bb1:n-col-b10", "points": [[340, 150], [340, 192]]},
+    {"netId": "bb1:n-col-b9", "points": [[410, 150], [410, 228]]},
+    {"netId": "bb1:n-col-b6", "points": [[550, 174], [565, 174]]},
+    {"netId": "bb1:n-col-t6", "points": [[550, 246], [565, 246]]}
+  ],
+  "junctions": [
+    {"x": 160, "y": 210, "netId": "bb1:n-col-b14"},
+    {"x": 340, "y": 192, "netId": "bb1:n-col-b10"},
+    {"x": 410, "y": 228, "netId": "bb1:n-col-b9"}
+  ],
+  "powerPorts": [
+    {"kind": "vcc", "name": "5V", "x": 110, "y": 180, "rot": 0, "netId": "bb1:n-col-b6"},
+    {"kind": "gnd", "name": "GND", "x": 160, "y": 300, "rot": 0, "netId": "bb1:n-col-t6"},
+    {"kind": "vcc", "name": "5V", "x": 215, "y": 174, "rot": 0, "netId": "bb1:n-col-b6"},
+    {"kind": "gnd", "name": "GND", "x": 215, "y": 246, "rot": 0, "netId": "bb1:n-col-t6"},
+    {"kind": "vcc", "name": "5V", "x": 340, "y": 90, "rot": 0, "netId": "bb1:n-col-b6"},
+    {"kind": "vcc", "name": "5V", "x": 410, "y": 90, "rot": 0, "netId": "bb1:n-col-b6"},
+    {"kind": "vcc", "name": "5V", "x": 565, "y": 174, "rot": 0, "netId": "bb1:n-col-b6"},
+    {"kind": "gnd", "name": "GND", "x": 565, "y": 246, "rot": 0, "netId": "bb1:n-col-t6"}
+  ],
+  "netLabels": [],
+  "notes": "Left: the measured loop as one vertical string, 5V -> load rheostat (load1, wiper out to the right) -> node -> shunt -> GND; the node is tapped into A0 with a junction. load1's b lead is drawn by the app's pot art but is unconnected in the circuit, so it is left open (honest to the netlist; a human would normally tie wiper and b together). Right: SDA and SCL as two straight horizontal lines from A4/A5 to the LCD, each with its pull-up hanging vertically from a 5V port. DELIBERATE CROSSING: the SCL pull-up's leg crosses the SDA line (no dot). With both pull-ups above both lines this is topologically unavoidable and is how I2C pull-ups are routinely drawn; the alternatives (VCC port pointing down, or a jog around the LCD) read worse. Supplies as local ports everywhere (5V x5, GND x3)."
+}
