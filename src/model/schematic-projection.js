@@ -25,8 +25,10 @@ const MARGIN_Y = 55;
 const PIN_HALF = 30; // horizontal reach of a symbol's pins
 const PIN_PITCH = 18;
 const SYMBOL_GAP_Y = 30;
-const CROSS_COST = 60; // a detour may run this much longer to avoid one crossing
+const CROSS_COST = 400; // a detour may run this much longer to avoid one crossing
 const PAIR_MAX_CROSSINGS = 0;
+const TREE_MAX_PINS = 6; // collided nets this small are joined by detours, not labels
+const LEADER_END_CLEARANCE = 6;
 const PAIR_REACH = 2 * COL_W; // dense sheets: two-pin nets this close stay copper
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
@@ -516,6 +518,11 @@ export function projectSchematic(parts, nets) {
     // clear the body by leaving the row entirely. Same rule as the flip —
     // any direction that is not the pin's own must clear the body.
     const AROUND = [flipped, vectors.top, vectors.bottom];
+    // A leader's free end with foreign copper just beyond it reads as the
+    // leader running on into that wire.
+    const endNearForeign = (e, netId) => allConductors.some(o => o.netId !== netId &&
+      o.netId !== SYMBOL_NET && e.x >= o.x1 - LEADER_END_CLEARANCE && e.x <= o.x2 + LEADER_END_CLEARANCE &&
+      e.y >= o.y1 - LEADER_END_CLEARANCE && e.y <= o.y2 + LEADER_END_CLEARANCE);
     // Text over text is unreadable whichever net each belongs to. Pin names
     // made labels longer (ic2.1Y vs N04), and nothing had checked this:
     // 122 overlaps across 33 circuits appeared the moment names grew.
@@ -551,6 +558,7 @@ export function projectSchematic(parts, nets) {
           const a = {x: pin.x, y: pin.y};
           const b2 = {x: pin.x + vx * l, y: pin.y + vy * l};
           if (segmentTouchesForeignConductor(a, b2, r.netId)) continue;
+          if (endNearForeign(b2, r.netId)) continue;
           if (isFlip && crossesAnyBody(a, b2)) continue;
           const b = textBox(l, nudge, dir);
           if (boxTouchesForeignConductor(b.x1, b.y1, b.x2, b.y2, r.netId)) continue;
@@ -587,13 +595,17 @@ export function projectSchematic(parts, nets) {
     // nudges, text clear of copper AND bodies; only then allow a body.
     // Tiers: clear of everything; then may touch another label's text; only
     // last may cover a body (class X, gated at 0, outranks text-on-text).
-    for (const [bodyOk, labelOk] of [[false, false], [false, true], [true, true]]) {
+    // A leader end beside foreign copper (a look of connection) is given up
+    // first, then text-on-text; text over a body (class X, gated at 0) last.
+    for (const [endOk, bodyOk, labelOk] of [[false, false, false], [true, false, false],
+      [false, false, true], [true, false, true], [true, true, true]]) {
       for (const dir of [primary, ...AROUND]) {
         if (chosen) break;
-        for (const nudge of [...LABEL_NUDGES, -18, 18]) {
+        for (const nudge of [...LABEL_NUDGES, -18, 18, -27, 27]) {
           if (chosen) break;
-          for (const l of [...LEADER_LENGTHS, 26, 30, 36]) {
+          for (const l of [...LEADER_LENGTHS, 26, 30, 36, 44, 52]) {
             if (!leaderClear(dir, l)) continue;
+            if (!endOk && endNearForeign({x: pin.x + dir[0] * l, y: pin.y + dir[1] * l}, r.netId)) continue;
             const b = textBox(l, nudge, dir);
             if (boxTouchesForeignConductor(b.x1, b.y1, b.x2, b.y2, r.netId)) continue;
             if (!bodyOk && boxCrossesAnyBody(b)) continue;
@@ -906,6 +918,12 @@ export function projectSchematic(parts, nets) {
   };
   const collisionRoutedNets = [];
   const detouredRoutingNets = [];
+  // A wire passing just beyond a foreign label leader's free end reads as
+  // its continuation (76-multimeter: dp's detour 2px past COM0's leader).
+  const reservedSlots = [];
+  const nearSegment = (x, y, a, b, d) =>
+    x >= Math.min(a.x, b.x) - d && x <= Math.max(a.x, b.x) + d &&
+    y >= Math.min(a.y, b.y) - d && y <= Math.max(a.y, b.y) + d;
   const obstacleRoute = (start, end, netId) => {
     // Route geometry owns its points. Reusing pin objects here would shift
     // endpoints twice when projection bounds translate symbols and wires.
@@ -916,7 +934,9 @@ export function projectSchematic(parts, nets) {
       !boxes.some(box => segmentCrossesBody(a, b, box)) &&
       !segmentHitsForeignPin(a, b, netId) &&
       !segmentTouchesForeignConductor(a, b, netId) &&
-      !labelBoxes.some(bx => !bx.symText && bx.netId !== netId && segmentCrossesBody(a, b, bx));
+      !labelBoxes.some(bx => !bx.symText && bx.netId !== netId && segmentCrossesBody(a, b, bx)) &&
+      !netLabels.some(l => l.netId !== netId && nearSegment(l.x2, l.y2, a, b, LEADER_END_CLEARANCE)) &&
+      !reservedSlots.some(bx => bx.netId !== netId && segmentCrossesBody(a, b, bx));
     const xs = new Set([start.x, end.x]);
     const ys = new Set([start.y, end.y]);
     for (const box of boxes) {
@@ -964,6 +984,44 @@ export function projectSchematic(parts, nets) {
     return best;
   };
 
+  // A net whose trunk hits a body need not become labels: join its pins one
+  // detour at a time, nearest pin to the tree first (Prim). All or nothing --
+  // a net drawn half as copper and half as labels is class K. A leg may meet
+  // its own tree only at a pin; that pin then carries a junction dot.
+  const detourTree = (r) => {
+    const pins = r.pins;
+    const inTree = [pins[0]];
+    const rest = pins.slice(1);
+    const legs = [];
+    const degree = new Map(pins.map(p => [p, 0]));
+    const own = [];
+    const meetsOwn = (segs, from, to) => segs.some(([a, b]) => own.some(([c, d]) => {
+      const lo = (u, v, k) => Math.min(u[k], v[k]), hi = (u, v, k) => Math.max(u[k], v[k]);
+      const overlap = lo(a, b, 'x') <= hi(c, d, 'x') && lo(c, d, 'x') <= hi(a, b, 'x') &&
+        lo(a, b, 'y') <= hi(c, d, 'y') && lo(c, d, 'y') <= hi(a, b, 'y');
+      if (!overlap) return false;
+      // touching exactly at the shared pin is the intended joint
+      const at = (pt) => [a, b].some(q => q.x === pt.x && q.y === pt.y) && [c, d].some(q => q.x === pt.x && q.y === pt.y);
+      return !(at(from) || at(to));
+    }));
+    while (rest.length) {
+      let best = null;
+      for (const q of rest) for (const t of inTree) {
+        const dist = Math.abs(q.x - t.x) + Math.abs(q.y - t.y);
+        if (!best || dist < best.dist) best = {q, t, dist};
+      }
+      const segs = obstacleRoute(best.t, best.q, r.netId);
+      if (!segs || segs.crossings > 0 || meetsOwn(segs, best.t, best.q)) return null;
+      legs.push(segs);
+      own.push(...segs);
+      degree.set(best.t, degree.get(best.t) + 1);
+      degree.set(best.q, degree.get(best.q) + 1);
+      inTree.push(best.q);
+      rest.splice(rest.indexOf(best.q), 1);
+    }
+    return {legs, junctions: pins.filter(p => degree.get(p) >= 2)};
+  };
+
   // Second pass: spread the nets of each gap across its usable band.
   const BAND = COL_W - 2 * PIN_HALF - 24; // free space between column pin tips
   // Ports FIRST: a glyph reserves its box, and only routes committed AFTER
@@ -980,6 +1038,23 @@ export function projectSchematic(parts, nets) {
   // while the sheet is empty, and label only what is left.
   const copperPairs = new Set();
   if (labelledRouting) {
+    // Copper drawn first must leave room for the labels drawn after it: each
+    // pin of a net that will surely be labelled keeps its default slot
+    // (leader and text) free of other nets' detours. Without the reserve a
+    // detour took the slot beside com0 in 76-multimeter, and COM0 landed on
+    // COM1.
+    for (const r of routed) {
+      if (supplyKindOf(r.netId) || r.pins.length === 2) continue;
+      const w = TEXT_ADVANCE * LABEL_TEXT_SIZE * String(routeName.get(r.netId)).length;
+      for (const pin of r.pins) {
+        const reach = 13 + 3 + w;
+        const box = pin.side === 'left' ? {left: pin.x - reach, right: pin.x, top: pin.y - 7, bottom: pin.y + 4}
+          : pin.side === 'right' ? {left: pin.x, right: pin.x + reach, top: pin.y - 7, bottom: pin.y + 4}
+          : pin.side === 'top' ? {left: pin.x - w / 2 - 2, right: pin.x + w / 2 + 2, top: pin.y - 20, bottom: pin.y}
+          : {left: pin.x - w / 2 - 2, right: pin.x + w / 2 + 2, top: pin.y, bottom: pin.y + 24};
+        reservedSlots.push({netId: r.netId, ...box});
+      }
+    }
     for (const r of routed) {
       if (supplyKindOf(r.netId) || r.pins.length !== 2) continue;
       const [a, b] = r.pins;
@@ -993,6 +1068,7 @@ export function projectSchematic(parts, nets) {
       copperPairs.add(r.netId);
     }
   }
+  const deferred = [];
   for (const [routeIndex, r] of routed.entries()) {
     if (supplyKindOf(r.netId) || copperPairs.has(r.netId)) continue;
     if (labelledRouting) {
@@ -1018,19 +1094,7 @@ export function projectSchematic(parts, nets) {
     };
     const collisions = routeCollisions(route);
     if (collisions.length) {
-      if (r.pins.length === 2) {
-        const segments = obstacleRoute(r.pins[0], r.pins[1], r.netId);
-        if (segments) {
-          const detour = {netId: r.netId, segments};
-          wires.push(detour);
-          registerRoute(detour);
-          detouredRoutingNets.push(r.netId);
-          continue;
-        }
-      }
-      collisionRoutedNets.push({netId: r.netId, symbols: collisions});
-      const text = routeName.get(r.netId);
-      for (const pin of r.pins) labelPin(r, text, pin);
+      deferred.push({r, collisions});
       continue;
     }
     wires.push(route);
@@ -1038,6 +1102,38 @@ export function projectSchematic(parts, nets) {
     if (r.pins.length > 2) {
       for (const pin of r.pins) junctions.push({ x: trunkX, y: pin.y, netId: r.netId });
     }
+  }
+  // Collided nets go LAST: every clean trunk is then on the sheet, so a
+  // detour sees it and pays for crossing it, instead of a later trunk
+  // crossing the detour unseen.
+  for (const {r, collisions} of deferred) {
+    const tree = r.pins.length > 2 && r.pins.length <= TREE_MAX_PINS ? detourTree(r) : null;
+    if (tree) {
+      for (const leg of tree.legs) {
+        const detour = {netId: r.netId, segments: leg};
+        wires.push(detour);
+        registerRoute(detour);
+      }
+      for (const j of tree.junctions) junctions.push({x: j.x, y: j.y, netId: r.netId});
+      detouredRoutingNets.push(r.netId);
+      continue;
+    }
+    if (r.pins.length === 2) {
+      const segments = obstacleRoute(r.pins[0], r.pins[1], r.netId);
+      if (segments) {
+        const detour = {netId: r.netId, segments};
+        wires.push(detour);
+        registerRoute(detour);
+        detouredRoutingNets.push(r.netId);
+        continue;
+      }
+    }
+    collisionRoutedNets.push({netId: r.netId, symbols: collisions});
+  }
+  for (const {netId} of collisionRoutedNets) {
+    const r = routed.find(x => x.netId === netId);
+    const text = routeName.get(r.netId);
+    for (const pin of r.pins) labelPin(r, text, pin);
   }
 
   // Part names, placed LAST: once every conductor, leader, glyph and net

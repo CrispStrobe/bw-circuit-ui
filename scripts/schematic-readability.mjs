@@ -21,6 +21,8 @@
  *   crossings      proper X crossings between different nets' copper
  *   bends          corners in drawn copper
  *   textOnCopper   text box overlapping copper that is not its own leader
+ *   leaderEndNear  foreign copper within 6px of a label leader's free end,
+ *                  which reads as the leader continuing into that wire
  *   textOnText     two text boxes overlapping
  *   textOnBody     text box overlapping another symbol's body
  *   truncated      generic box whose kind name was cut to 9 characters
@@ -131,7 +133,7 @@ export function scoreSchematic(proj) {
   const m = {
     symbols: syms.length, nets: 0, labels: proj.netLabels.length,
     islands: 0, lonePower: 0, brokenPairs: 0, railLabels: 0, autoNames: 0,
-    crossings: 0, bends: 0, textOnCopper: 0, textOnText: 0, textOnBody: 0,
+    crossings: 0, bends: 0, textOnCopper: 0, leaderEndNear: 0, textOnText: 0, textOnBody: 0,
     truncated: 0, gndHigh: 0, vccLow: 0,
     area: proj.width * proj.height,
   };
@@ -205,9 +207,14 @@ export function scoreSchematic(proj) {
       box: textBox(l.x, l.y, l.text, 6.5, l.anchor),
     });
   }
+  for (const l of proj.netLabels) {
+    const near = (s) => l.x2 >= Math.min(s.a.x, s.b.x) - 6 && l.x2 <= Math.max(s.a.x, s.b.x) + 6 &&
+      l.y2 >= Math.min(s.a.y, s.b.y) - 6 && l.y2 <= Math.max(s.a.y, s.b.y) + 6;
+    if (segs.some(s => s.net !== l.netId && near(s))) m.leaderEndNear++;
+  }
   for (const t of texts) {
     if (t.inBody) continue;
-    if (segs.some(s => boxHit(t.box, segBox(s)))) { m.textOnCopper++; if (process.env.RDBG) console.error("TOC", JSON.stringify({kind: t.kind, own: t.own, text: t.text, net: t.net, hits: segs.filter(s => boxHit(t.box, segBox(s))).map(s => s.net)})); }
+    if (segs.some(s => boxHit(t.box, segBox(s)))) m.textOnCopper++;
     if (geo.some(g => g.s.id !== t.own && boxHit(t.box, g.body))) m.textOnBody++;
   }
   for (let i = 0; i < texts.length; i++) {
@@ -231,7 +238,7 @@ export function scoreSchematic(proj) {
 
 /** The defect total a ranking uses; area and raw counts are context, not defects. */
 export const DEFECT_KEYS = ['islands', 'lonePower', 'brokenPairs', 'railLabels', 'autoNames',
-  'crossings', 'textOnCopper', 'textOnText', 'textOnBody', 'truncated', 'gndHigh', 'vccLow'];
+  'crossings', 'textOnCopper', 'leaderEndNear', 'textOnText', 'textOnBody', 'truncated', 'gndHigh', 'vccLow'];
 
 function* circuitFiles(dir) {
   for (const name of readdirSync(dir)) {

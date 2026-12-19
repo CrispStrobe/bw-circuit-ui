@@ -10,7 +10,7 @@ keeps saying the drawings are bad, and they are, because a truthful drawing can
 still be a useless explanation. **No gate measures readability**, so every
 layout change so far was judged only by "did truth stay at 0".
 
-Examples, rendered from the brickwright corpus (`overlay/scratch-gui/examples`):
+Examples, rendered from the Crispwright (formerly brickwright) corpus (`overlay/scratch-gui/examples`):
 
 - `10-motor-speed/circuit.pico` — motor, flyback diode and driver transistor
   are one physical loop, drawn as three islands joined by the label `N04`.
@@ -26,7 +26,7 @@ Examples, rendered from the brickwright corpus (`overlay/scratch-gui/examples`):
 ## Measured baseline
 
 `scripts/schematic-readability.mjs` (new) counts nameable defects, so a change
-becomes a number. bw-circuit-ui `origin/master` e57ae507, brickwright examples
+becomes a number. bw-circuit-ui `origin/master` e57ae507, Crispwright examples
 at lite-work `origin/main`, 2,902 circuits:
 
 | metric | circuits | total | meaning |
@@ -95,7 +95,7 @@ second pass applied to its detectors.
 
 | | corpus | size | use |
 |---|---|---|---|
-| C1 | brickwright examples (+ sb3-creator) | 2,902 | O1 hard gate, O2 ratchet |
+| C1 | Crispwright examples (+ sb3-creator) | 2,902 | O1 hard gate, O2 ratchet |
 | C2 | **quality panel**: stratified sample with a reviewed golden reference each | ~40 | O3, O4, visual baselines |
 | C3 | foreign human-drawn files: KiCad demos, open-hardware `.kicad_sch`, LTspice examples | 100s | O3 at scale |
 | C4 | synthetic topologies with a known ideal shape (series chain of N, star of N, divider, bridge, ladder, H-bridge, pull-up bank) | generated | one property test per layout rule |
@@ -123,7 +123,7 @@ exactly what O3 needs:
 | EAGLE archive | 254 unique | needs an EAGLE importer; licences `NOASSERTION` |
 
 Its rules carry over unchanged: oracle input only; nothing from tier 2/3 is
-ever copied into this repo, brickwright or sb3-creator; measurements run on
+ever copied into this repo, Crispwright or sb3-creator; measurements run on
 the VPS and only counts and verdicts come back. One caveat: those corpora are
 mostly analog and SPICE-flavoured, unlike our MCU-star circuits. So they test
 signal-chain layout (O3 for strata 1 and 5), and C2 goldens still have to
@@ -147,7 +147,9 @@ Each stage must keep O1 at 0, move named O2 metrics down, and win O4 on the pane
    `D3`, `OUT`) and use `N04` only as a last resort. Show the full kind name
    under the part name instead of a cut caption. Place text with collision
    avoidance. Targets autoNames, truncated and textOnCopper.
-3. **Motif recognition** — series chains (nets of exactly two pins between
+3. **Copper before labels (3a, done) and motif recognition (3b)** — 3a:
+   short pairs in dense sheets and collided nets become detours instead of
+   labels (see the Ledger). 3b: series chains (nets of exactly two pins between
    two-terminal parts) become one straight string. Templates for LED+R,
    pull-up, divider, flyback diode across a load, and decoupling caps. Targets
    brokenPairs and islands.
@@ -245,6 +247,56 @@ are long enough to meet across a column gap (textOnText). Both live in the
 grid placement that stage 4 replaces. Truth (O1) unchanged: every class 0,
 Q2 at its ratchet.
 
+### Stage 3a, copper before labels
+
+Measured first: the 151 circuits that switch to all-label routing (more than
+18 nets; median only 18 parts) held **77% of brokenPairs and half the
+islands**. And in the other 2,396 circuits, 2,460 nets became labels because
+one straight trunk hit a body. Both are routing, not placement, so this went
+ahead of the motif templates (now 3b).
+
+| metric | stage 2 | stage 3a | |
+|---|---|---|---|
+| defect-free drawings | 831 | **1,014** | |
+| islands | 6,721 | 4,654 | |
+| brokenPairs | 3,246 | 2,736 | |
+| autoNames | 3,372 | 2,165 | fewer nets drawn as labels at all |
+| railLabels | 364 | 243 | |
+| lonePower | 127 | 93 | |
+| crossings | 4,001 | 3,958 | |
+| textOnCopper | 31 | 2 | |
+| leaderEndNear (new) | 131 | 30 | |
+| **textOnText** | 13 | **14** | **+1, a trade**: a label pushed one tier down by a reserved slot |
+
+What changed:
+- **Dense sheets keep short pairs as wires.** A two-pin net whose pins are
+  within 300 px is routed as a detour before any label is placed, and only if
+  the detour crosses nothing. Allowing crossings added 366 of them for 800
+  fewer broken pairs; refusing them keeps the pairs that read well.
+- **A collided net becomes a detour tree, not labels.** Up to 6 pins, joined
+  nearest-first by detours that cross nothing and meet their own tree only at
+  a pin (which gets a junction dot). All or nothing, so class K holds.
+- **Collided nets go last.** Every clean trunk is on the sheet first, so a
+  detour sees it and pays for crossing it. A crossing costs 400 px of extra
+  length (60 and 150 measured worse on every count).
+- **Labels of collided nets go after all copper**, and search further
+  (nudges ±27, leaders to 52 px) before they give anything up. Without the
+  longer search five 555 sheets put `THRESHOLD` on a trunk (class W).
+- **Leader ends stay clear.** A wire passing 2 px beyond a label leader's free
+  end reads as that leader continuing into it (`76-multimeter`: `dp`'s detour
+  past `COM0`). The scorer had no metric for it, so `leaderEndNear` is new:
+  131 on the stage-2 tree, **286** with the new detours before this rule, 30
+  after. Detours keep 6 px from foreign leader ends; labels avoid ending
+  beside foreign copper, giving that up first in their fallback tiers.
+- **Reserved label slots.** In a dense sheet, pins of nets that will surely
+  be labelled keep their default leader-and-text slot free of other nets'
+  detours. Without it `COM0` was pushed onto `COM1`.
+
+Truth (O1) unchanged: every class 0, Q2 at its ratchet. The panel goldens
+still pass 12/12. Placement is untouched, which is why the remaining
+drawings still show long loops (`disp-sevenseg`: seven resistors stacked in
+one column): that is stage 4.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
@@ -254,7 +306,7 @@ Q2 at its ratchet.
   entry giving its cause, in the same PR.
 - Panel goldens (C2) are reviewed as PNGs before any baseline update, with the
   O4 receipt linked from the PR.
-- bw-circuit-ui and brickwright both carry baselines; a stage that moves the
+- cw-circuit-ui (formerly bw-circuit-ui) and Crispwright both carry baselines; a stage that moves the
   drawing regenerates both, reviewed once.
 
 ## Reproduce

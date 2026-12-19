@@ -2,7 +2,7 @@
 //
 // The truth gates (schematic-geometry-corpus, the correspondence gates) say a
 // drawing is CORRECT. They cannot say it is READABLE, and the drawings were
-// not: 11 of 2,902 brickwright circuits scored zero legibility defects when
+// not: 11 of 2,902 Crispwright circuits scored zero legibility defects when
 // this gate was introduced. See docs/SCHEMATIC-READABILITY-PLAN.md.
 //
 // Totals only mean something against one corpus, so the ratchet names the

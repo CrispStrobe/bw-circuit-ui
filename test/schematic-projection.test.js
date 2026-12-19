@@ -171,8 +171,13 @@ test('dense digital circuits use labelled stubs instead of a trunk thicket', () 
   }
   const p = projectSchematic(parts, nets);
   assert.equal(p.labelledRouting, true);
-  assert.equal(p.wires.length, 0);
-  assert.ok(p.netLabels.length >= 40);
+  // No trunks. A two-pin net whose pins are close stays one plain detour
+  // wire (stage 3); every other net is labelled at both pins.
+  assert.ok(p.wires.every(w => w.segments && !w.trunk));
+  assert.ok(p.wires.length < 20);
+  const copper = new Set(p.wires.map(w => w.netId));
+  assert.equal(p.netLabels.length, 2 * (20 - copper.size));
+  for (const l of p.netLabels) assert.ok(!copper.has(l.netId), `${l.netId} is both copper and label`);
 });
 
 test('tall multi-pin packages never overlap vertically in a column', () => {
