@@ -128,5 +128,17 @@ export {
   decodeCircuitShareFragment,
 } from './model/design-report.js';
 
+// GPU-accelerated scope decimation, smart offset axes & solver-notes chip
+export {
+  MIN_AXIS_SIG_FIGS, MAX_AXIS_SIG_FIGS, DEFAULT_AXIS_SIG_FIGS,
+  createColumnBuffer,
+  decimateToPixelColumns,
+  appendColumnSamples,
+  formatSmartAxis,
+  summarizeSolverNotes,
+  buildColumnStripVertices,
+  createScopeTraceRenderer,
+} from './model/scope-gpu.js';
+
 // i18n
 export { t } from './i18n/strings.js';
