@@ -556,6 +556,26 @@ Measured and dropped (kept here so they are not tried again blind):
 - **Shifting a box so its pins share the hub's rows.** It fired almost
   nowhere (no free room in the column) and added 5 crossings.
 
+### Stage 4h, transistors on the hub's left are drawn mirrored
+
+| metric | stage 4g | stage 4h |
+|---|---|---|
+| defect-free drawings | 2,165 | **2,185** |
+| islands | 560 | 505 |
+| autoNames | 607 | 501 |
+| crossings | 468 | 480 (+12, a trade) |
+
+A part with fixed lead positions (transistor: base left; collector and
+emitter right) on the hub's left side is mirrored when the lead toward its
+parent is on the far side, as two-lead parts already were. The base then
+faces the hub, and the motor and diode on the collector sit beyond it, wired
+(`arduino-sk-p10-zoetrope`). The art is mirrored by `placedShape`, as for
+LEDs; the emitter arrow keeps its direction relative to the base.
+
+Also tried on the hub's right side, by whichever lead meets the parent:
+same 2,185, but crossings 494, and half of one column of transistors
+turned (`lab-transistor-two-diodes`, 1 → 9 crossings). Left side only.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).

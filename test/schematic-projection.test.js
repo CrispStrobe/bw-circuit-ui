@@ -243,9 +243,13 @@ test('transistors and potentiometers use the terminals drawn by their symbols', 
   ]);
   const q = p.symbols.find(s => s.id === 'q');
   const pot = p.symbols.find(s => s.id === 'pot');
+  // In the symbol's own frame: a part on the hub's left is drawn mirrored
+  // (stage 4h), which flips x and the side, never which lead is which.
+  const MIRROR = {left: 'right', right: 'left', top: 'top', bottom: 'bottom'};
   const local = (s, name) => {
     const pin = s.pins.find(x => x.name === name);
-    return {x: pin.x - s.x, y: pin.y - s.y, side: pin.side};
+    const x = pin.x - s.x;
+    return s.flipped ? {x: -x, y: pin.y - s.y, side: MIRROR[pin.side]} : {x, y: pin.y - s.y, side: pin.side};
   };
   assert.deepEqual(local(q, 'base'), {x: -30, y: 0, side: 'left'});
   assert.deepEqual(local(q, 'collector'), {x: 30, y: -12, side: 'right'});

@@ -433,6 +433,28 @@ export function projectSchematic(parts, nets) {
             const want = attach.get(p.id).side === 'right' ? 0 : 1; // index of the lead on the hub side
             if (facing >= 0 && facing !== want) flipped.add(p.id);
           }
+        } else {
+          // A part with fixed lead positions (a transistor's base left,
+          // collector and emitter right) turns the same way when the lead
+          // toward its parent is on the far side: on the hub's left a
+          // driver transistor's base faces the hub and its collector the
+          // motor and diode beyond it, instead of both leaving as labels
+          // (arduino-sk-p10-zoetrope).
+          // Only on the hub's left: on its right the part already faces it
+          // the textbook way, and turning by whichever lead meets the
+          // parent flipped half of a column of transistors (8 crossings in
+          // lab-transistor-two-diodes).
+          const anchors = shapeFor(p.kind, p.params ?? {})?.anchors;
+          if (anchors && attach.get(p.id).side === 'left') {
+            const from = parent.get(p.id) ?? h.id;
+            const facing = connectedTerms(p).find(name => {
+              const netId = findPinNet(nets, p.id, name);
+              return !isSupplyLike(netId) && (netPins.get(netId) ?? []).some(t => t.part === from);
+            });
+            const side = facing != null ? anchors[String(facing).toLowerCase()]?.side : null;
+            const want = attach.get(p.id).side === 'right' ? 'left' : 'right';
+            if ((side === 'left' || side === 'right') && side !== want) flipped.add(p.id);
+          }
         }
       }
       // Parts the hub never reaches (other sub-circuits, parts tied only by
