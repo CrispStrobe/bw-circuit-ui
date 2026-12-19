@@ -97,5 +97,20 @@ export { reseatOnto8086 } from './model/reseat.js';
 // sound blocks don't fight over the browser's audio thread.
 export { setSharedAudioContext } from './audio/buzzer-audio.js';
 
+// Energy canvas, spectrum analysis & engineering calculators
+export {
+  VOLTAGE_COLOR_LEGEND, DEFAULT_POWER_RATINGS_W,
+  voltageToLogColor, currentToDashSpec, computeEnergyLedger,
+} from './model/energy-view.js';
+export {
+  computeFft, analyzeSpectrum, evaluateWaveformExpr,
+} from './model/spectrum.js';
+export {
+  E24_VALUES, E96_VALUES, snapToESeries, stepESeries,
+  calcVoltageDivider, calcRcFilter, calcLcFilter,
+  calcOpAmpGain, calcLedResistor, calcBuckBoost,
+  stampCalculatorCircuit,
+} from './model/calculators.js';
+
 // i18n
 export { t } from './i18n/strings.js';
