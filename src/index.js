@@ -97,5 +97,48 @@ export { reseatOnto8086 } from './model/reseat.js';
 // sound blocks don't fight over the browser's audio thread.
 export { setSharedAudioContext } from './audio/buzzer-audio.js';
 
+// Energy canvas, spectrum analysis & engineering calculators
+export {
+  VOLTAGE_COLOR_LEGEND, DEFAULT_POWER_RATINGS_W,
+  voltageToLogColor, currentToDashSpec, computeEnergyLedger,
+} from './model/energy-view.js';
+export {
+  computeFft, analyzeSpectrum, evaluateWaveformExpr,
+} from './model/spectrum.js';
+export {
+  E24_VALUES, E96_VALUES, snapToESeries, stepESeries,
+  calcVoltageDivider, calcRcFilter, calcLcFilter,
+  calcOpAmpGain, calcLedResistor, calcBuckBoost,
+  stampCalculatorCircuit,
+} from './model/calculators.js';
+
+// Tolerance-band envelope shading & self-contained HTML design reports / sharing
+export {
+  DEFAULT_TOLERANCES,
+  buildCornerParameterSets,
+  computeToleranceEnvelope,
+  envelopeToSvgPoints,
+  envelopeToSvgPolygon,
+} from './model/tolerance-bands.js';
+export {
+  REPORT_SECTIONS, SHARE_FRAGMENT_VERSION, SHARE_FRAGMENT_PREFIX, DEFAULT_MAX_SHARE_BYTES,
+  escapeHtml, sanitizeSvg,
+  generateHtmlDesignReport,
+  encodeCircuitShareFragment,
+  decodeCircuitShareFragment,
+} from './model/design-report.js';
+
+// GPU-accelerated scope decimation, smart offset axes & solver-notes chip
+export {
+  MIN_AXIS_SIG_FIGS, MAX_AXIS_SIG_FIGS, DEFAULT_AXIS_SIG_FIGS,
+  createColumnBuffer,
+  decimateToPixelColumns,
+  appendColumnSamples,
+  formatSmartAxis,
+  summarizeSolverNotes,
+  buildColumnStripVertices,
+  createScopeTraceRenderer,
+} from './model/scope-gpu.js';
+
 // i18n
 export { t } from './i18n/strings.js';
