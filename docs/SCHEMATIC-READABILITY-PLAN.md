@@ -496,6 +496,39 @@ crossing is read by following a line; the same net as labels must be read
 by matching text across the sheet. Both count as defects here, one each for
 a crossing and one or more for labels, so the totals cannot settle it alone.
 
+### Stage 4f, label text measured with descenders; every box faces its partners
+
+| metric | stage 4e | stage 4f |
+|---|---|---|
+| defect-free drawings | 2,117 | **2,153** |
+| islands | 748 | 561 |
+| brokenPairs | 820 | 622 |
+| autoNames | 616 | 607 |
+| textOnText | 17 | **0** |
+| leaderEndNear | 12 | 21 (+9, a trade) |
+| crossings | 547 | 558 (+11, a trade) |
+| textOnCopper | 4 | 5 (+1, a trade) |
+
+- **Label boxes include descenders.** The projection measured net-label
+  text from cap height to baseline; the scorer (and the screen) from
+  0.75 em above to 0.2 em below. Labels 0.5 px apart by the first box
+  touched on screen: all 17 text-on-text overlaps were this. A planned
+  second pass that widens crowded gaps was built, measured and dropped:
+  with true boxes it never fired.
+- **Every generic box faces its partners**, not just the hub. After
+  placement each pin goes to the side whose column holds its partners,
+  each side sorted by the partners' heights, supply pins neutral (drawn as
+  ports, so their rail's other ends say nothing) and placed top (VCC) or
+  bottom (GND). A side holds at most its old count, so the box keeps its
+  height and nothing around it moves. First run counted supply pins'
+  partners: a DS3231's VCC and GND took the MCU-facing side and pushed SDA
+  and SCL away (20 drawings lost their clean state); with supply neutral,
+  1 drawing is worse and 37 better. Gains by sheet size were positive in
+  every band.
+- **Labels search further before covering a body** (nudges to ±72, leaders
+  to 104 px, only before the last tier): pc114's XOR outputs now all face
+  one gap and two labels fell onto a box (class X) without it.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).

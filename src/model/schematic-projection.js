@@ -308,9 +308,9 @@ export function projectSchematic(parts, nets) {
   // connects to, at that pin's height, and a branch's deeper parts continue
   // outward in line with their parent, so a chain reads straight.
   // Supply nets do not join a branch (they are drawn as ports).
+  const isSupplyLike = (netId) => (netPins.get(netId) ?? []).some(t =>
+    ['gnd', 'vcc'].includes(partById.get(t.part)?.kind) || /^(gnd|vcc|5v|3v3|vdd|vss)$/i.test(t.terminal));
   {
-    const isSupplyLike = (netId) => (netPins.get(netId) ?? []).some(t =>
-      ['gnd', 'vcc'].includes(partById.get(t.part)?.kind) || /^(gnd|vcc|5v|3v3|vdd|vss)$/i.test(t.terminal));
     const placeable = electrical.filter(p => !PORT_KINDS.has(p.kind));
     const neighbours = (id) => {
       const out = new Set();
@@ -447,6 +447,53 @@ export function projectSchematic(parts, nets) {
       for (const [id, col] of newCol) layoutCol.set(id, col);
       for (const [id, y] of newY) yOf.set(id, y);
     }
+  }
+
+  // Every other generic box gets its pin sides from where its partners
+  // were placed: a pin faces the column its partner sits in, and each side
+  // runs top to bottom in the partners' order. In terminal order a seven-
+  // segment display's a..d sat left and e..g right while every resistor
+  // they drive sat to its right: 11 crossings in a sheet that needs none.
+  // The box keeps its height (each side holds at most its old count), so
+  // nothing placed around it moves.
+  for (const p of electrical) {
+    if (pinSides.has(p.id) || !layoutCol.has(p.id) || PORT_KINDS.has(p.kind)) continue;
+    if (shapeFor(p.kind, p.params ?? {})) continue;
+    const terms = connectedTerms(p);
+    if (terms.length < 3) continue;
+    const cap = Math.ceil(terms.length / 2);
+    const col = layoutCol.get(p.id), y0 = yOf.get(p.id) ?? 0;
+    const info = terms.map((name, i) => {
+      const netId = findPinNet(nets, p.id, name);
+      const supply = netId && isSupplyLike(netId);
+      let pull = 0, ys = [];
+      // A supply pin is drawn as a port glyph: where the other ends of its
+      // rail sit says nothing about which side it should face.
+      if (!supply) for (const t of netPins.get(netId) ?? []) {
+        if (t.part === p.id || !layoutCol.has(t.part)) continue;
+        const dc = layoutCol.get(t.part) - col;
+        pull += Math.sign(dc);
+        ys.push(yOf.get(t.part) ?? y0);
+      }
+      const y = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : y0;
+      return {name, i, supply, pull, y};
+    });
+    if (info.every(t => t.pull === 0)) continue; // nothing to face: keep terminal order
+    const L = [], R = [];
+    // strongest preferences first, so overflow pushes the weakest across
+    for (const t of [...info].sort((a, b) => a.supply - b.supply || Math.abs(b.pull) - Math.abs(a.pull) || a.i - b.i)) {
+      let side = t.pull < 0 ? L : t.pull > 0 ? R : (L.length <= R.length ? L : R);
+      if (side.length >= cap) side = side === L ? R : L;
+      side.push(t);
+    }
+    const supplyRank = (t) => !t.supply ? 1 : /^(gnd\d*|vss|neg|minus|-)$/i.test(t.name) ? 2 : 0;
+    const sortSide = (side) => side.sort((a, b) => supplyRank(a) - supplyRank(b) || a.y - b.y || a.i - b.i);
+    sortSide(L); sortSide(R);
+    const m = new Map();
+    L.forEach((t, index) => m.set(t.name, {side: 'left', index}));
+    R.forEach((t, index) => m.set(t.name, {side: 'right', index}));
+    m.perSide = Math.max(1, L.length, R.length);
+    pinSides.set(p.id, m);
   }
 
   // Symbols with pin geometry: 2-pin parts run left→right; more pins split
@@ -795,9 +842,12 @@ export function projectSchematic(parts, nets) {
       const tx = pin.x + vx * (len + 3) + (vy === 0 ? 0 : nudge);
       const ty = pin.y + vy * (len + 3) + (vy === 0 ? 2.5 + nudge : (vy < 0 ? -2 : 7));
       const w = TEXT_ADVANCE * LABEL_TEXT_SIZE * String(text).length;
-      const h = 0.7 * LABEL_TEXT_SIZE;
+      // Ascenders to 0.75em above the baseline, descenders (g, y, p) to
+      // 0.2em below it. With cap height only and no descent, ROW5 and
+      // dis2.COL7 sat 0.5 px apart by this box and touched on screen
+      // (17 text-on-text overlaps, all of this kind).
       const x1 = va === 'end' ? tx - w : va === 'middle' ? tx - w / 2 : tx;
-      return {x: tx, y: ty, x1, x2: x1 + w, y1: ty - h, y2: ty};
+      return {x: tx, y: ty, x1, x2: x1 + w, y1: ty - 0.75 * LABEL_TEXT_SIZE, y2: ty + 0.2 * LABEL_TEXT_SIZE};
     };
     // Primary direction first and unchanged, so every drawing that already
     // had a clear position renders byte-identically; the flip is reached only
@@ -854,9 +904,13 @@ export function projectSchematic(parts, nets) {
       [false, false, true], [true, false, true], [true, true, true]]) {
       for (const dir of [primary, ...AROUND]) {
         if (chosen) break;
-        for (const nudge of [...LABEL_NUDGES, -18, 18, -27, 27, -36, 36, -45, 45]) {
+        // The far reach (nudge past ±45, leader past 74) only before the
+        // last tier gives up a body: pc114's XOR outputs all face one gap
+        // since boxes face their partners (stage 4f).
+        const far = bodyOk ? [] : [-54, 54, -63, 63, -72, 72];
+        for (const nudge of [...LABEL_NUDGES, -18, 18, -27, 27, -36, 36, -45, 45, ...far]) {
           if (chosen) break;
-          for (const l of [...LEADER_LENGTHS, 26, 30, 36, 44, 52, 62, 74]) {
+          for (const l of [...LEADER_LENGTHS, 26, 30, 36, 44, 52, 62, 74, ...(bodyOk ? [] : [88, 104])]) {
             if (!leaderClear(dir, l)) continue;
             if (!endOk && endNearForeign({x: pin.x + dir[0] * l, y: pin.y + dir[1] * l}, r.netId)) continue;
             const b = textBox(l, nudge, dir);
