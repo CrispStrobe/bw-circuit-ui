@@ -5,10 +5,12 @@
  * regenerated on every change, exactly like the reference simulators'
  * auto-generated schematic.
  *
- * Layout: rank-based. Sources (batteries, supplies, posts) anchor the left;
- * everything else ranks by net-graph distance from a source. Parts become
+ * Layout: hub and spokes. The most-connected part sits in the middle; each
+ * part hangs on the side and at the height of the hub pin it reaches, deeper
+ * parts continue outward in line with their parent. Circuits with no hub
+ * fall back to ranks by net-graph distance from a source. Parts become
  * columns of standard symbols; nets route as orthogonal trunk-and-stub wires
- * with junction dots. It will not win beauty contests against a hand-drawn
+ * with junction dots, detours where a trunk is blocked, labels last. It will not win beauty contests against a hand-drawn
  * schematic — neither does any auto-generated one — but every connection is
  * faithful and every part is identifiable.
  *
@@ -29,6 +31,12 @@ const CROSS_COST = 400; // a detour may run this much longer to avoid one crossi
 const PAIR_MAX_CROSSINGS = 0;
 const TREE_MAX_PINS = 6; // collided nets this small are joined by detours, not labels
 const LEADER_END_CLEARANCE = 6;
+// The hub is the most-connected part. Thresholds measured at 6/3, 4/2, 4/1,
+// 3/1 and 2/1: every step down improved the corpus, so any part with a
+// neighbour can anchor the layout and the rank grid is only the fallback.
+const HUB_MIN_PINS = 2;
+const HUB_MIN_NEIGHBOURS = 1;
+const FLIPPABLE = new Set(['resistor', 'ldr', 'ntc', 'capacitor', 'inductor', 'fuse', 'button', 'switch', 'crystal']);
 const PAIR_REACH = 2 * COL_W; // dense sheets: two-pin nets this close stay copper
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
@@ -141,6 +149,8 @@ export function projectSchematic(parts, nets) {
   };
   const rowOf = new Map();
   const layoutCol = new Map();
+  const flipped = new Set(); // two-terminal parts drawn right-to-left
+  let hubPlaced = false;
   // A graph rank can contain dozens of parallel LEDs, bus devices or display
   // segments. One unbounded rank column produced 390×3356 schematics which
   // looked empty at fit scale and were impractical to pan. Preserve rank
@@ -197,6 +207,124 @@ export function projectSchematic(parts, nets) {
       const half = halfHeight(p);
       yOf.set(p.id, cursor + half);
       cursor += half * 2 + SYMBOL_GAP_Y;
+    }
+  }
+
+  // ── Placement by topology: hub and spokes ────────────────────────────────
+  // Most shipped circuits are one MCU (or one big IC) with peripherals hung
+  // off its pins. The rank grid above cannot spread that star: every
+  // peripheral is one hop from the source, so they all land in one or two
+  // columns and their wires cross the sheet. Here the hub sits in the
+  // middle; each peripheral branch goes on the side of the hub pin it
+  // connects to, at that pin's height, and a branch's deeper parts continue
+  // outward in line with their parent, so a chain reads straight.
+  // Supply nets do not join a branch (they are drawn as ports).
+  {
+    const isSupplyLike = (netId) => (netPins.get(netId) ?? []).some(t =>
+      ['gnd', 'vcc'].includes(partById.get(t.part)?.kind) || /^(gnd|vcc|5v|3v3|vdd|vss)$/i.test(t.terminal));
+    const placeable = electrical.filter(p => !PORT_KINDS.has(p.kind));
+    const neighbours = (id) => {
+      const out = new Set();
+      for (const netId of partNets.get(id) ?? []) {
+        if (isSupplyLike(netId)) continue;
+        for (const t of netPins.get(netId) ?? []) {
+          if (t.part !== id && !PORT_KINDS.has(partById.get(t.part)?.kind)) out.add(t.part);
+        }
+      }
+      return out;
+    };
+    let hub = null;
+    for (const p of placeable) {
+      const n = connectedTerms(p).length;
+      if (n < HUB_MIN_PINS || neighbours(p.id).size < HUB_MIN_NEIGHBOURS) continue;
+      // Ties go to a source, then to the lower id: a battery loop is drawn
+      // the textbook way, source on the left and the chain to its right.
+      const src = SOURCE_KINDS.has(p.kind) || p.kind === 'battery';
+      if (!hub || n > hub.n || (n === hub.n && (src && !hub.src || (src === hub.src && p.id < hub.p.id)))) hub = {p, n, src};
+    }
+    if (hub) {
+      hubPlaced = true;
+      const h = hub.p;
+      const terms = connectedTerms(h);
+      const perSide = Math.ceil(terms.length / 2);
+      const hubY = MARGIN_Y + halfHeight(h);
+      const pinOf = new Map(); // net -> {side, y} of the hub's first pin on it
+      terms.forEach((name, i) => {
+        const netId = findPinNet(nets, h.id, name);
+        if (!netId || pinOf.has(netId)) return;
+        const side = terms.length <= 2 ? (i === 0 ? 'left' : 'right') : (i < perSide ? 'left' : 'right');
+        const offset = terms.length <= 2 ? 0 : (i % perSide) - (perSide - 1) / 2;
+        // A source hub keeps the textbook convention: source on the left,
+        // everything to its right. Measured cost against no source rule:
+        // 8 fewer defect-free drawings, 14 more crossings (ledger, stage 4).
+        pinOf.set(netId, {side: hub.src ? 'right' : side, y: hubY + offset * PIN_PITCH});
+      });
+      // Depth from the hub, and for each part the hub pin it hangs from and
+      // the parent it continues.
+      const depth = new Map([[h.id, 0]]);
+      const attach = new Map();
+      const parent = new Map();
+      const queue = [];
+      for (const [netId, pin] of [...pinOf.entries()].sort((a, b) => a[1].y - b[1].y)) {
+        if (isSupplyLike(netId)) continue;
+        for (const t of netPins.get(netId) ?? []) {
+          const q = partById.get(t.part);
+          if (!q || q.id === h.id || PORT_KINDS.has(q.kind) || depth.has(q.id)) continue;
+          depth.set(q.id, 1); attach.set(q.id, pin); queue.push(q.id);
+        }
+      }
+      while (queue.length) {
+        const id = queue.shift();
+        for (const n of [...neighbours(id)].sort()) {
+          if (depth.has(n)) continue;
+          depth.set(n, depth.get(id) + 1); attach.set(n, attach.get(id)); parent.set(n, id);
+          queue.push(n);
+        }
+      }
+      const reached = placeable.filter(p => depth.has(p.id) && p.id !== h.id);
+      const maxDepth = side => Math.max(0, ...reached.filter(p => attach.get(p.id).side === side).map(p => depth.get(p.id)));
+      const hubCol = maxDepth('left');
+      const colOf = (p) => hubCol + (attach.get(p.id).side === 'left' ? -1 : 1) * depth.get(p.id);
+      const newCol = new Map([[h.id, hubCol]]);
+      const newY = new Map([[h.id, hubY]]);
+      const cursor = new Map(); // column -> next free top y
+      cursor.set(hubCol, hubY + halfHeight(h) + SYMBOL_GAP_Y);
+      const place = (p, col, target) => {
+        const half = halfHeight(p);
+        const y = Math.max(target, (cursor.get(col) ?? MARGIN_Y) + half);
+        newCol.set(p.id, col); newY.set(p.id, y);
+        cursor.set(col, y + half + SYMBOL_GAP_Y);
+      };
+      const order = [...reached].sort((a, b) => depth.get(a.id) - depth.get(b.id) ||
+        attach.get(a.id).y - attach.get(b.id).y || a.id.localeCompare(b.id));
+      for (const p of order) {
+        const target = parent.has(p.id) ? newY.get(parent.get(p.id)) : attach.get(p.id).y;
+        place(p, colOf(p), target);
+        // A non-polar two-terminal part turns its hub-facing lead toward the
+        // hub, so the chain reads straight instead of looping round itself.
+        if (FLIPPABLE.has(p.kind)) {
+          const ts = connectedTerms(p);
+          if (ts.length === 2) {
+            const from = parent.get(p.id) ?? h.id;
+            const facing = ts.findIndex(name => (netPins.get(findPinNet(nets, p.id, name)) ?? []).some(t => t.part === from));
+            const want = attach.get(p.id).side === 'right' ? 0 : 1; // index of the lead on the hub side
+            if (facing >= 0 && facing !== want) flipped.add(p.id);
+          }
+        }
+      }
+      // Parts the hub never reaches (other sub-circuits, parts tied only by
+      // supply): the rank grid's own order, in columns right of everything.
+      const rest = placeable.filter(p => !newCol.has(p.id));
+      if (rest.length) {
+        const base = Math.max(...newCol.values()) + 1;
+        const restCols = [...new Set(rest.map(p => layoutCol.get(p.id)))].sort((a, b) => a - b);
+        for (const p of rest.sort((a, b) => rowOf.get(a.id) - rowOf.get(b.id))) {
+          place(p, base + restCols.indexOf(layoutCol.get(p.id)), MARGIN_Y);
+        }
+      }
+      layoutCol.clear(); yOf.clear();
+      for (const [id, col] of newCol) layoutCol.set(id, col);
+      for (const [id, y] of newY) yOf.set(id, y);
     }
   }
 
@@ -288,7 +416,7 @@ export function projectSchematic(parts, nets) {
       }
       let side, offset;
       if (terms.length <= 2) {
-        side = i === 0 ? 'left' : 'right';
+        side = (i === 0) !== flipped.has(p.id) ? 'left' : 'right';
         offset = 0;
       } else {
         side = i < perSide ? 'left' : 'right';
@@ -317,7 +445,7 @@ export function projectSchematic(parts, nets) {
     symbols.push({
       id: p.id, kind: p.kind, label: p.declName || p.id,
       params: p.params ?? {}, col, row, x, y, pins,
-      pinsPerSide: perSide, generic,
+      pinsPerSide: perSide, generic, ...(flipped.has(p.id) ? {flipped: true} : {}),
       pinNameSize: generic ? pinNameSize(pins) : PIN_NAME_SIZE,
     });
   }
@@ -412,7 +540,12 @@ export function projectSchematic(parts, nets) {
   // Supply nets are ports, not trunks, so they do not make a drawing dense.
   const trunked = routed.filter(r => !isSupplyNet(r.netId));
   const pinCount = trunked.reduce((n, r) => n + r.pins.length, 0);
-  const labelledRouting = trunked.length > 18 || pinCount > 52;
+  const dense = trunked.length > 18 || pinCount > 52;
+  // A dense sheet placed around a hub keeps its copper where copper is
+  // clean: a trunk that would cross another net is labelled instead
+  // (strictTrunks), rather than labelling every net up front.
+  const strictTrunks = dense && hubPlaced;
+  const labelledRouting = dense && !strictTrunks;
   const netName = (r, index) => {
     const kind = supplyKindOf(r.netId);
     if (kind === 'gnd') return 'GND';
@@ -1024,6 +1157,44 @@ export function projectSchematic(parts, nets) {
 
   // Second pass: spread the nets of each gap across its usable band.
   const BAND = COL_W - 2 * PIN_HALF - 24; // free space between column pin tips
+  // Slot ORDER inside a gap decides whether its trunks cross each other's
+  // stubs. Net-id order is arbitrary; a fan of resistors into an MCU drew
+  // 6 crossings in a gap that has an order with none. Try a few orders and
+  // keep the one whose stubs cross the fewest trunks (first wins ties, so
+  // a gap already crossing-free keeps its order).
+  {
+    const routedById = new Map(routed.map(r => [r.netId, r]));
+    const span = (r) => [Math.min(...r.pins.map(p => p.y)), Math.max(...r.pins.map(p => p.y))];
+    for (const [gap, mates] of gapUse) {
+      if (mates.length < 2 || mates.length > 24) continue;
+      const gapCenter = MARGIN_X + gap * COL_W - COL_W / 2;
+      const cost = (order) => {
+        const step = Math.min(18, BAND / order.length);
+        const xs = order.map((_, i) => gapCenter + (i - (order.length - 1) / 2) * step);
+        let n = 0;
+        order.forEach((a, i) => order.forEach((b, j) => {
+          if (i === j) return;
+          const [lo, hi] = span(routedById.get(b));
+          for (const pin of routedById.get(a).pins) {
+            if (pin.y <= lo || pin.y >= hi) continue;
+            if (xs[j] > Math.min(pin.x, xs[i]) && xs[j] < Math.max(pin.x, xs[i])) n++;
+          }
+        }));
+        return n;
+      };
+      const key = (f) => [...mates].sort((a, b) => f(routedById.get(a)) - f(routedById.get(b)) || a.localeCompare(b));
+      const lo = (r) => span(r)[0], hi = (r) => span(r)[1];
+      const leftY = (r) => Math.min(...r.pins.filter(p => p.x < gapCenter).map(p => p.y), Infinity);
+      const candidates = [mates, key(lo), key(r => -lo(r)), key(hi), key(r => -hi(r)),
+        key(r => lo(r) + hi(r)), key(r => -(lo(r) + hi(r))), key(leftY), key(r => -leftY(r))];
+      let best = mates, bestCost = cost(mates);
+      for (const c of candidates.slice(1)) {
+        const k = cost(c);
+        if (k < bestCost) { best = c; bestCost = k; }
+      }
+      if (best !== mates) gapUse.set(gap, best);
+    }
+  }
   // Ports FIRST: a glyph reserves its box, and only routes committed AFTER
   // the reservation can see it. Placed in net order alongside the routes,
   // 137 ports across 65 circuits had a foreign wire through their glyph.
@@ -1093,6 +1264,10 @@ export function projectSchematic(parts, nets) {
       stubs: points,
     };
     const collisions = routeCollisions(route);
+    if (strictTrunks && !collisions.length) {
+      const segs = [[{x: trunkX, y: minY}, {x: trunkX, y: maxY}], ...points];
+      if (segs.some(([a, b]) => crossCount(a, b, r.netId) > 0)) collisions.push('__crossing__');
+    }
     if (collisions.length) {
       deferred.push({r, collisions});
       continue;
@@ -1120,7 +1295,7 @@ export function projectSchematic(parts, nets) {
     }
     if (r.pins.length === 2) {
       const segments = obstacleRoute(r.pins[0], r.pins[1], r.netId);
-      if (segments) {
+      if (segments && !(strictTrunks && segments.crossings > 0)) {
         const detour = {netId: r.netId, segments};
         wires.push(detour);
         registerRoute(detour);

@@ -61,7 +61,10 @@ test('stubs never cross a foreign symbol body', () => {
   const proj = projectSchematic(c.parts, c.board.getNets());
   const HALF_W = 30, HALF_H = 26;
   for (const w of proj.wires) {
-    for (const [p1, p2] of w.stubs) {
+    // Detours (stage 3a) carry `segments` instead of trunk + stubs; their
+    // horizontal runs obey the same rule.
+    const runs = w.stubs ?? w.segments.filter(([a, b]) => a.y === b.y);
+    for (const [p1, p2] of runs) {
       const y = p1.y;
       const x1 = Math.min(p1.x, p2.x), x2 = Math.max(p1.x, p2.x);
       for (const s of proj.symbols) {

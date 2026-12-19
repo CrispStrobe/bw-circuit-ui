@@ -170,14 +170,27 @@ test('dense digital circuits use labelled stubs instead of a trunk thicket', () 
     ]});
   }
   const p = projectSchematic(parts, nets);
-  assert.equal(p.labelledRouting, true);
-  // No trunks. A two-pin net whose pins are close stays one plain detour
-  // wire (stage 3); every other net is labelled at both pins.
-  assert.ok(p.wires.every(w => w.segments && !w.trunk));
-  assert.ok(p.wires.length < 20);
+  // Stage 4: the 20-pin part is a hub, each chip hangs at its pin, and a
+  // dense hub sheet keeps a wire only where it crosses nothing (no thicket);
+  // anything else is labelled. Every net is drawn one way, never both.
+  assert.equal(p.labelledRouting, false);
+  const segs = p.wires.flatMap(w => (w.segments ?? [[{x: w.trunk.x, y: w.trunk.y1}, {x: w.trunk.x, y: w.trunk.y2}], ...w.stubs])
+    .map(([a, b]) => ({net: w.netId, a, b})));
+  const crosses = (s, t) => {
+    const h = s.a.y === s.b.y ? s : t, v = s.a.y === s.b.y ? t : s;
+    if (h.a.y !== h.b.y || v.a.x !== v.b.x) return false;
+    return v.a.x > Math.min(h.a.x, h.b.x) && v.a.x < Math.max(h.a.x, h.b.x) &&
+      h.a.y > Math.min(v.a.y, v.b.y) && h.a.y < Math.max(v.a.y, v.b.y);
+  };
+  for (const s of segs) for (const t of segs) {
+    if (s.net !== t.net) assert.ok(!crosses(s, t), `${s.net} crosses ${t.net}`);
+  }
   const copper = new Set(p.wires.map(w => w.netId));
-  assert.equal(p.netLabels.length, 2 * (20 - copper.size));
-  for (const l of p.netLabels) assert.ok(!copper.has(l.netId), `${l.netId} is both copper and label`);
+  const labelled = new Set(p.netLabels.map(l => l.netId));
+  for (let i = 0; i < 20; i++) {
+    const id = `bus${i}`;
+    assert.ok(copper.has(id) !== labelled.has(id), `${id} drawn exactly one way`);
+  }
 });
 
 test('tall multi-pin packages never overlap vertically in a column', () => {
@@ -192,10 +205,16 @@ test('tall multi-pin packages never overlap vertically in a column', () => {
   }
   parts.push({id: 'sink', kind: 'mcu', terminals: nets.map(n => n.id)});
   const p = projectSchematic(parts, nets);
+  // `sink` is a hub (stage 4), so the chips may sit on either side of it;
+  // the rule is about chips sharing a column.
   const chips = p.symbols.filter(s => s.id.startsWith('ic')).sort((a, b) => a.y - b.y);
-  for (let i = 1; i < chips.length; i++) {
-    const a = chips[i - 1], b = chips[i];
-    assert.ok(b.y - a.y >= 190, `${a.id} and ${b.id} are vertically separated`);
+  const columns = Map.groupBy(chips, s => s.x);
+  assert.ok([...columns.values()].some(c => c.length > 1), 'the fixture stacks chips in one column');
+  for (const col of columns.values()) {
+    for (let i = 1; i < col.length; i++) {
+      const a = col[i - 1], b = col[i];
+      assert.ok(b.y - a.y >= 190, `${a.id} and ${b.id} are vertically separated`);
+    }
   }
 });
 

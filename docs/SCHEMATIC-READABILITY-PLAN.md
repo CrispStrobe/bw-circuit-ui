@@ -153,7 +153,7 @@ Each stage must keep O1 at 0, move named O2 metrics down, and win O4 on the pane
    two-terminal parts) become one straight string. Templates for LED+R,
    pull-up, divider, flyback diode across a load, and decoupling caps. Targets
    brokenPairs and islands.
-4. **Placement by topology** — hub-and-spoke for MCU-centric circuits: each
+4. **Placement by topology (done for hubs; see Ledger)** — hub-and-spoke for MCU-centric circuits: each
    peripheral string sits on the side and in the order of the MCU pin it
    connects to, which removes most crossings by construction. Layered
    left-to-right for signal chains with no hub. Supply at the top, ground at
@@ -296,6 +296,56 @@ Truth (O1) unchanged: every class 0, Q2 at its ratchet. The panel goldens
 still pass 12/12. Placement is untouched, which is why the remaining
 drawings still show long loops (`disp-sevenseg`: seven resistors stacked in
 one column): that is stage 4.
+
+### Stage 4, placement around a hub
+
+| metric | stage 3a | stage 4 | |
+|---|---|---|---|
+| defect-free drawings | 1,014 | **1,793** | of 2,547 |
+| crossings | 3,958 | 461 | |
+| islands | 4,654 | 1,644 | |
+| brokenPairs | 2,736 | 1,136 | |
+| autoNames | 2,165 | 1,033 | |
+| railLabels | 243 | 240 | |
+| lonePower | 93 | 86 | |
+| leaderEndNear | 30 | 29 | |
+| textOnText | 14 | 7 | |
+| textOnCopper | 2 | 2 | |
+
+No metric rose. What changed:
+- **Hub and spokes.** The most-connected part sits in the middle. Every
+  other part reached from it is placed by BFS depth: depth 1 beside the hub
+  pin it connects to, at that pin's height; deeper parts one column further
+  out, in line with their parent. Parts the hub does not reach keep the rank
+  grid's order in columns to the right. Thresholds measured at 6/3, 4/2,
+  4/1, 3/1 and 2/1 (pins/neighbours); every step down improved the corpus
+  (defect-free 1,236 → 1,801), so the rank grid is now only the fallback.
+- **Non-polar two-terminal parts turn** (resistor, capacitor, inductor,
+  fuse, switch, button, crystal, ldr, ntc) so the lead facing the hub points
+  at it. A resistor fan into an MCU no longer loops round itself. Polar parts
+  never turn: an LED drawn backwards would be false. The symbol carries
+  `flipped`; `golden-check` reads it as a 180° turn.
+- **Slot order inside a gap** is chosen from nine orders by counting
+  stub-over-trunk crossings (crossings 1,832 → 1,212 at the time). It applies
+  to every sheet, hub or not.
+- **Dense hub sheets keep clean copper.** A dense sheet (more than 18 nets)
+  placed around a hub no longer labels every net. A trunk or detour is kept
+  only if it crosses nothing; anything else is labelled. Islands 3,247 →
+  2,195 for no added crossings.
+- **Sources keep the textbook convention.** When the hub is a source (a
+  battery loop), the source wins ties and everything goes to its right.
+  Measured cost against no source rule: 8 fewer defect-free drawings, 14
+  more crossings. Kept, because the measure cannot see the convention and a
+  reader can; the projection test asserts it.
+- **Tried and dropped: one side per sub-circuit.** Putting a whole
+  sub-circuit on the side with more of its hub pins (a display behind seven
+  resistors) cost 63 crossings and 6 text overlaps. The real fix is to
+  reorder the hub's own pins, which moves pin geometry that the goldens pin,
+  so that is left for a separate step.
+
+Truth (O1) unchanged: every class 0, Q2 at its ratchet. Goldens 12/12. The
+readability ratchet test was not registered in any npm script, so CI never
+ran it; `test-registration` caught that and it is now in `npm test`.
 
 ## Gate policy
 

@@ -137,7 +137,12 @@ export function localPins(projSym, gSym) {
     place(R, 'right');
     return out;
   }
-  return projSym.pins.map(p => ({ name: p.name, side: p.side, x: p.x - projSym.x, y: p.y - projSym.y }));
+  // A placement-flipped two-terminal part (stage 4) is the same part turned
+  // 180 degrees; the golden's model is the unflipped pinout.
+  const m = projSym.flipped ? -1 : 1;
+  const unflip = { left: 'right', right: 'left' };
+  return projSym.pins.map(p => ({ name: p.name, side: projSym.flipped ? (unflip[p.side] ?? p.side) : p.side,
+    x: m * (p.x - projSym.x), y: p.y - projSym.y }));
 }
 
 /** Half height of a generic box, as schematic-svg.js computes it. */
