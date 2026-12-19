@@ -17,7 +17,7 @@
  * @module
  */
 
-import { shapeFor, artReachesPins, artCopper, portGlyph } from './schematic-symbols.js';
+import { shapeFor, artReachesPins, artCopper, portGlyph, mirrorShape, placedShape } from './schematic-symbols.js';
 import { dist } from './exact-hypot.js';
 
 const COL_W = 150;
@@ -36,7 +36,10 @@ const LEADER_END_CLEARANCE = 6;
 // neighbour can anchor the layout and the rank grid is only the fallback.
 const HUB_MIN_PINS = 2;
 const HUB_MIN_NEIGHBOURS = 1;
-const FLIPPABLE = new Set(['resistor', 'ldr', 'ntc', 'capacitor', 'inductor', 'fuse', 'button', 'switch', 'crystal']);
+// Two-terminal kinds the placement may turn end for end. Polar ones are drawn
+// MIRRORED (placedShape), so the bar stays on the cathode lead.
+const FLIPPABLE = new Set(['resistor', 'ldr', 'ntc', 'capacitor', 'inductor', 'fuse', 'button', 'switch', 'crystal',
+  'led', 'diode', 'zener', 'polarized_cap', 'buzzer', 'piezo', 'dc_motor']);
 const PAIR_REACH = 2 * COL_W; // dense sheets: two-pin nets this close stay copper
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
@@ -412,7 +415,7 @@ export function projectSchematic(parts, nets) {
     // above. It used to be written twice; two copies of a rule are two rules.
     const terms = connectedTerms(p);
     const perSide = Math.ceil(terms.length / 2);
-    const art = shapeFor(p.kind, p.params ?? {});
+    const art = flipped.has(p.id) ? mirrorShape(shapeFor(p.kind, p.params ?? {})) : shapeFor(p.kind, p.params ?? {});
     const layOut = (useAnchors) => terms.map((name, i) => {
       const anchor = useAnchors ? art?.anchors?.[String(name).toLowerCase()] : null;
       if (anchor) {
@@ -498,7 +501,7 @@ export function projectSchematic(parts, nets) {
   // (symText): dodging a name cost 773 islands and 743 broken pairs, a wire
   // lost to save a word. Names move off copper after routing instead.
   for (const sym of symbols) {
-    const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
+    const art = sym.generic ? null : placedShape(sym);
     let nameY = -24;
     if (!art) {
       const perSide = Math.max(1, sym.pinsPerSide || Math.ceil((sym.pins || []).length / 2));
@@ -789,7 +792,7 @@ export function projectSchematic(parts, nets) {
     }
   };
   const bodyBounds = (s) => {
-    const art = s.generic ? null : shapeFor(s.kind, s.params);
+    const art = s.generic ? null : placedShape(s);
     if (art) return {left: s.x - 25, right: s.x + 25, top: s.y - 22, bottom: s.y + 22};
     const halfH = Math.max(20, ((Math.max(1, s.pinsPerSide) - 1) * PIN_PITCH) / 2 + 16);
     return {left: s.x - 26, right: s.x + 26, top: s.y - halfH, bottom: s.y + halfH};
@@ -928,7 +931,7 @@ export function projectSchematic(parts, nets) {
   // nothing and is therefore foreign to everyone.
   const SYMBOL_NET = '\u0000symbol';
   const symbolLeads = (s) => {
-    const art = s.generic ? null : shapeFor(s.kind, s.params);
+    const art = s.generic ? null : placedShape(s);
     const box = bodyBounds(s);
     const out = [];
     const consider = (a, b) => {
@@ -1344,7 +1347,7 @@ export function projectSchematic(parts, nets) {
     const hit = (bx, list) => list.some(o => bx.x1 < o.x2 && o.x1 < bx.x2 && bx.y1 < o.y2 && o.y1 < bx.y2);
     const placed = [];
     for (const sym of symbols) {
-      const art = sym.generic ? null : shapeFor(sym.kind, sym.params || {});
+      const art = sym.generic ? null : placedShape(sym);
       const halfH = art ? 14 : Math.max(20, ((Math.max(1, sym.pinsPerSide || 1) - 1) * PIN_PITCH) / 2 + 16);
       const defaultY = art ? -24 : Math.min(-24, -halfH - 6);
       const w = TEXT_ADVANCE * 9 * String(sym.label || '').length;

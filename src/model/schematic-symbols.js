@@ -530,3 +530,59 @@ export function kindCaption(kind) {
   const size = +Math.max(3.5, Math.min(fit(one), fit(two))).toFixed(2);
   return [{ text: one, size, dy: 7 }, { text: two, size, dy: 7 + size + 0.5 }];
 }
+
+// ── Mirrored placement ──────────────────────────────────────────────────────
+// The projection may turn a two-terminal part end for end so the lead that
+// faces its neighbour points at it (stage 4). A symmetric part looks the same
+// either way; a POLAR one does not, so the artwork itself is mirrored about
+// x = 0: an LED drawn cathode-left still has its bar on the cathode lead.
+
+const PATH_ARGS = { M: 2, L: 2, T: 2, Q: 4, C: 6, S: 4, A: 7, H: 1, V: 1, Z: 0 };
+
+/** An absolute-command SVG path, mirrored about x = 0. */
+export function mirrorPath (d) {
+  const t = String(d).trim().split(/[\s,]+/).filter(Boolean);
+  const out = [];
+  let i = 0;
+  let cmd = null;
+  while (i < t.length) {
+    if (/^[A-Za-z]$/.test(t[i])) {
+      cmd = t[i++];
+      if (cmd !== cmd.toUpperCase()) throw new Error(`mirrorPath: relative command ${cmd} in "${d}"`);
+      if (!(cmd in PATH_ARGS)) throw new Error(`mirrorPath: unsupported command ${cmd} in "${d}"`);
+      out.push(cmd);
+      if (cmd === 'Z') continue;
+    }
+    const n = PATH_ARGS[cmd];
+    const a = t.slice(i, i + n).map(Number);
+    i += n;
+    if (cmd === 'A') { a[2] = -a[2]; a[4] = a[4] ? 0 : 1; a[5] = -a[5]; }
+    else if (cmd === 'H') a[0] = -a[0];
+    else if (cmd !== 'V') for (let k = 0; k < a.length; k += 2) a[k] = -a[k];
+    out.push(...a.map(v => (Object.is(v, -0) ? 0 : v)));
+  }
+  return out.join(' ');
+}
+
+const SIDE_MIRROR = { left: 'right', right: 'left' };
+
+/** A shape mirrored about x = 0; texts move but read the right way round. */
+export function mirrorShape (art) {
+  if (!art) return art;
+  const flipX = (x) => (x === 0 ? 0 : -x);
+  const out = { ...art };
+  out.paths = (art.paths || []).map(p => typeof p === 'string' ? mirrorPath(p) : { ...p, d: mirrorPath(p.d) });
+  if (art.circles) out.circles = art.circles.map(c => ({ ...c, cx: flipX(c.cx) }));
+  if (art.texts) out.texts = art.texts.map(t => ({ ...t, x: flipX(t.x) }));
+  if (art.anchors) {
+    out.anchors = Object.fromEntries(Object.entries(art.anchors)
+      .map(([k, a]) => [k, { ...a, x: flipX(a.x), side: SIDE_MIRROR[a.side] ?? a.side }]));
+  }
+  return out;
+}
+
+/** The artwork a PLACED symbol draws: its kind's shape, mirrored if flipped. */
+export function placedShape (sym) {
+  const art = shapeFor(sym.kind, sym.params || {});
+  return sym.flipped ? mirrorShape(art) : art;
+}

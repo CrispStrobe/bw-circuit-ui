@@ -119,7 +119,7 @@ import { analyse, discover, wireThroughForeignPinOf, crossingsOf, foreignContact
   orphanPinsOf, orphanLeadsOf, fatJunctionsOf, symbolContactOf,
   pinNetDisagreementOf, offPageOf, pinNameCollisionsOf,
   labelTextOnForeignCopperOf, textRunsOf, TEXT_MODEL,
-  labelTextOnBodyOf } from '../scripts/schematic-audit.mjs';
+  labelTextOnBodyOf, polarityReversedOf } from '../scripts/schematic-audit.mjs';
 import { Circuit, resetIds } from '../src/model/circuit.js';
 import { projectSchematic } from '../src/model/schematic-projection.js';
 import { corpusRoots } from './corpus-root.mjs';
@@ -544,6 +544,27 @@ describe('schematic geometry across the whole shipped corpus', () => {
   });
 
 
+  test('Y: no polar part is drawn backwards', () => {
+    const y = report('Y polar part drawn backwards', r => r.polarityReversed);
+    assert.deepEqual(y.map(r => r.id), [],
+      `${y.length} circuit(s) draw ${totalOf(r => r.polarityReversed)} polar pin(s) on the wrong end `
+      + 'of their art: an LED\'s anode wire meets the bar. Turned parts must be drawn mirrored '
+      + '(placedShape) and carry `flipped`.');
+  });
+
+  test('MUTATION: a turned LED that loses its mirror flag turns class Y red', () => {
+    const { proj, id } = findProjection(p => p.symbols.some(s => s.kind === 'led' && s.flipped),
+      'an LED the placement turned end for end');
+    console.log(`  class Y mutation fixture: ${id}`);
+    assert.equal(polarityReversedOf(proj).length, 0, 'fixture must be clean before mutation');
+    const led = proj.symbols.find(s => s.kind === 'led' && s.flipped);
+    delete led.flipped;                // pins stay where they are, the art now points the other way
+    assert.ok(polarityReversedOf(proj).length > 0,
+      `an LED drawn unmirrored over swapped pins in ${id} was NOT caught`);
+    led.flipped = true;
+    assert.equal(polarityReversedOf(proj).length, 0, 'restored');
+  });
+
   test('X: the label placer never escapes a wire by landing on a chip', () => {
     const x = report('X net label TEXT over a symbol body', r => r.labelTextOnBody);
     const byKind = new Map();
@@ -873,8 +894,9 @@ describe('schematic geometry across the whole shipped corpus', () => {
 
   test('MUTATION: fattening a junction dot onto foreign copper turns class R red', () => {
     const { proj, id } = findProjection(
-      p => (p.junctions || []).length > 0 && segmentRefsOf(p).length > 4,
-      'a drawing with junction dots and copper');
+      p => (p.junctions || []).length > 0 && segmentRefsOf(p).some(v => v.netId !== p.junctions[0].netId
+        && Math.abs(v.a.x - v.b.x) < 0.75 && Math.abs(v.a.y - v.b.y) > 10),
+      'a drawing with junction dots and another net\'s vertical run');
     console.log(`  class R mutation fixture: ${id}`);
     assert.equal(fatJunctionsOf(proj).length, 0, 'fixture must be clean before mutation');
     // Move one dot to 2px off a foreign conductor: inside the drawn r=2.4 disc
@@ -883,11 +905,22 @@ describe('schematic geometry across the whole shipped corpus', () => {
     const dot = proj.junctions[0];
     const own = new Set(proj.wires.filter(w => (w.segments || []).some(
       ([a, b]) => Math.abs(a.x - dot.x) < 1 && Math.abs(a.y - dot.y) < 1)).map(w => w.netId));
-    const target = segmentRefsOf(proj).find(v => !own.has(v.netId) && Math.abs(v.a.x - v.b.x) < 0.75);
+    // A dot on a TRUNK or a detour-tree pin has no `segments` vertex there;
+    // its own net is the one it carries.
+    if (dot.netId) own.add(dot.netId);
+    // A real vertical run: a trunk whose pins share a row is a zero-length
+    // "vertical" that has no side for a dot to sit beside.
+    const target = segmentRefsOf(proj).find(v => !own.has(v.netId) && Math.abs(v.a.x - v.b.x) < 0.75
+      && Math.abs(v.a.y - v.b.y) > 10);
     assert.ok(target, `${id} has no foreign vertical conductor to move a dot beside`);
     const saved = { x: dot.x, y: dot.y };
     dot.x = target.a.x + 2;
-    dot.y = (Math.min(target.a.y, target.b.y) + Math.max(target.a.y, target.b.y)) / 2;
+    // Not at a spot where the target's own stub leaves it: a dot ON that
+    // stub reads as the target net's own junction, correctly.
+    const lo = Math.min(target.a.y, target.b.y), hi = Math.max(target.a.y, target.b.y);
+    const clearOfStubs = (y) => !segmentRefsOf(proj).some(v => v !== target && v.netId === target.netId
+      && Math.abs(v.a.y - v.b.y) < 0.75 && Math.abs(v.a.y - y) < 3);
+    dot.y = [0.5, 0.35, 0.65, 0.2, 0.8].map(f => lo + f * (hi - lo)).find(clearOfStubs) ?? (lo + hi) / 2;
     assert.ok(fatJunctionsOf(proj).length > 0,
       `a junction dot placed 2px from a foreign conductor in ${id} was NOT caught — class F only `
       + 'looks for an exact coincidence, and the dot is drawn three times wider than that');

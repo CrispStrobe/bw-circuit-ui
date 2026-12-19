@@ -9,7 +9,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { projectSchematic } from '../model/schematic-projection.js';
-import { shapeFor, portGlyph, portShowsText, kindCaption } from '../model/schematic-symbols.js';
+import { shapeFor, placedShape, portGlyph, portShowsText, kindCaption } from '../model/schematic-symbols.js';
 import { classifyWheel } from '../interaction/transform.js';
 import { renderSchematicSvg } from '../model/schematic-svg.js';
 import { downloadText, downloadBlob } from '../model/exporters/download.js';
@@ -37,7 +37,7 @@ function Symbol({ s }) {
   // `s.generic`: the projection ruled this kind's artwork does not reach
   // this instance's pins, so the labelled box — which draws a lead to every
   // pin by construction — is the honest symbol. See artReachesPins.
-  const art = s.generic ? null : shapeFor(kind, params || {});
+  const art = s.generic ? null : placedShape(s);
   if (art) {
     const val = art.value === 'ohms' ? (params.ohms != null ? fmtOhms(params.ohms) : '')
       : art.value === 'farads' ? (params.farads != null ? fmtFarads(params.farads) : '')

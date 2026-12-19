@@ -15,7 +15,7 @@
 import { wireEndpoint, isBoardEndpoint } from './wire-endpoints.js';
 
 import { projectSchematic } from './schematic-projection.js';
-import { shapeFor, portGlyph, portShowsText, kindCaption } from './schematic-symbols.js';
+import { shapeFor, placedShape, portGlyph, portShowsText, kindCaption } from './schematic-symbols.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -156,7 +156,7 @@ export function renderSchematicSvg({ parts = [], wires = [], nets = null }, opts
   for (const s of p.symbols || []) {
     // `s.generic` is the projection's ruling that this kind's artwork does
     // not reach this instance's pins; see artReachesPins.
-    const art = s.generic ? null : shapeFor(s.kind, s.params || {});
+    const art = s.generic ? null : placedShape(s);
     let labelY = -24;
     const bits = [];
     if (art) {

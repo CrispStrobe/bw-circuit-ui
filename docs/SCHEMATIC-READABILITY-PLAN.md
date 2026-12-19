@@ -388,6 +388,44 @@ with two nets running vertically over a shared span. After hub placement
 the segment it moved there was a trunk, whose ref is synthesised, so the
 mutation moved nothing. It now picks a stored segment.
 
+### Stage 4c, polar parts turn too, and a polarity class
+
+| metric | stage 4b | stage 4c | |
+|---|---|---|---|
+| defect-free drawings | 1,970 | **2,027** | |
+| islands | 1,131 | 1,007 | |
+| brokenPairs | 1,126 | 1,051 | |
+| autoNames | 1,022 | 819 | |
+| railLabels | 240 | 212 | |
+| crossings | 514 | 426 | |
+| lonePower | 59 | 50 | |
+| leaderEndNear | 31 | 18 | |
+| textOnCopper | 2 | 1 | |
+| bends | 19,830 | 15,705 | (reported only) |
+| **textOnText** | 8 | **10** | **+2, a trade** |
+
+LEDs, diodes, zeners, electrolytics, buzzers, piezos and motors may now turn
+end for end like resistors. A polar one is drawn **mirrored**: the symbol
+carries `flipped`, and `placedShape(sym)` (schematic-symbols.js) mirrors its
+paths, circles, text positions and anchors about x = 0. Both renderers draw
+through it; circuitikz needs nothing, it already draws `to[led]` from
+`pins[0]` (the anode) to `pins[1]`. An active-low LED (cathode to the MCU)
+is now one straight run instead of a loop.
+
+**New truth class Y: a polar part drawn backwards.** Turning a polar part
+made a defect possible that no class could see: an anode pin on the bar end
+is on copper (Q), on the right net (T), and every wire still meets it.
+Y reads the positive end from the symbol table as written and applies
+`flipped` itself; the audit mirrors strokes with its own code, not the fix's
+`mirrorShape`. Corpus: 0. Mutation: a turned LED that loses its flag is red.
+Unit tests: every table path mirrors back to itself, the mirrored LED's bar
+moves to the other lead, and both renderers call `placedShape`.
+
+Two mutation proofs lost their material to the new layout and now search
+for it: class R needed another net's real vertical run (the first fixture's
+"vertical" was a zero-length trunk, two pins on one row) and the dot's own
+net taken from the junction, not from `segments`.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).
