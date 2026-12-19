@@ -207,7 +207,7 @@ export function scoreSchematic(proj) {
   }
   for (const t of texts) {
     if (t.inBody) continue;
-    if (segs.some(s => boxHit(t.box, segBox(s)))) m.textOnCopper++;
+    if (segs.some(s => boxHit(t.box, segBox(s)))) { m.textOnCopper++; if (process.env.RDBG) console.error("TOC", JSON.stringify({kind: t.kind, own: t.own, text: t.text, net: t.net, hits: segs.filter(s => boxHit(t.box, segBox(s))).map(s => s.net)})); }
     if (geo.some(g => g.s.id !== t.own && boxHit(t.box, g.body))) m.textOnBody++;
   }
   for (let i = 0; i < texts.length; i++) {

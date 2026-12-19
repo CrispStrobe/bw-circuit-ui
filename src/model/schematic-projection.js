@@ -25,6 +25,9 @@ const MARGIN_Y = 55;
 const PIN_HALF = 30; // horizontal reach of a symbol's pins
 const PIN_PITCH = 18;
 const SYMBOL_GAP_Y = 30;
+const CROSS_COST = 60; // a detour may run this much longer to avoid one crossing
+const PAIR_MAX_CROSSINGS = 0;
+const PAIR_REACH = 2 * COL_W; // dense sheets: two-pin nets this close stay copper
 
 const SOURCE_KINDS = new Set(['vsource', 'isource', 'vcc']);
 // Supply and ground posts are drawn the conventional way: as a power PORT at
@@ -739,9 +742,11 @@ export function projectSchematic(parts, nets) {
     }
     return false;
   };
+  const allConductors = [];
   const registerConductor = (a, b, netId) => {
     const seg = {netId, x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x),
       y1: Math.min(a.y, b.y), y2: Math.max(a.y, b.y)};
+    allConductors.push(seg);
     if (Math.abs(a.y - b.y) < 0.5) {
       push(hByY, seg.y1, seg);
       push(hByEndX, seg.x1, seg); push(hByEndX, seg.x2, seg);
@@ -855,6 +860,23 @@ export function projectSchematic(parts, nets) {
     return false;
   };
 
+  // Proper X crossings of foreign copper: legal (no junction is drawn), but
+  // each one is a place a reader must check, so a detour pays for it.
+  const crossCount = (a, b, netId) => {
+    const horizontal = Math.abs(a.y - b.y) < 0.5;
+    const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y);
+    const hi = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y);
+    const fixed = horizontal ? a.y : a.x;
+    let n = 0;
+    for (const o of allConductors) {
+      if (o.netId === netId || o.netId === SYMBOL_NET) continue;
+      if (horizontal ? o.x1 !== o.x2 : o.y1 !== o.y2) continue; // must be perpendicular
+      const perp = horizontal ? o.x1 : o.y1;
+      const olo = horizontal ? o.y1 : o.x1, ohi = horizontal ? o.y2 : o.x2;
+      if (perp > lo && perp < hi && fixed > olo && fixed < ohi) n++;
+    }
+    return n;
+  };
   const segmentCrossesBody = (a, b, box) => {
     if (a.y === b.y) {
       return a.y > box.top && a.y < box.bottom &&
@@ -935,8 +957,9 @@ export function projectSchematic(parts, nets) {
       ]);
       if (!segments.every(clear)) continue;
       const length = segments.reduce((n, [a, b]) => n + Math.abs(a.x - b.x) + Math.abs(a.y - b.y), 0);
-      const cost = length + Math.max(0, segments.length - 1) * 12;
-      if (cost < bestCost) { best = segments; bestCost = cost; }
+      const crossings = segments.reduce((n, [a, b]) => n + crossCount(a, b, netId), 0);
+      const cost = length + Math.max(0, segments.length - 1) * 12 + crossings * CROSS_COST;
+      if (cost < bestCost) { best = segments; bestCost = cost; best.crossings = crossings; }
     }
     return best;
   };
@@ -952,8 +975,26 @@ export function projectSchematic(parts, nets) {
     const text = routeName.get(r.netId);
     for (const pin of r.pins) labelPin(r, text, pin, port);
   }
+  // A dense sheet labels its nets, but a two-pin net between neighbours is
+  // still one short wire, and a wire needs no reading. Route those FIRST,
+  // while the sheet is empty, and label only what is left.
+  const copperPairs = new Set();
+  if (labelledRouting) {
+    for (const r of routed) {
+      if (supplyKindOf(r.netId) || r.pins.length !== 2) continue;
+      const [a, b] = r.pins;
+      if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > PAIR_REACH) continue;
+      const segments = obstacleRoute(a, b, r.netId);
+      if (!segments || segments.crossings > PAIR_MAX_CROSSINGS) continue;
+      const detour = {netId: r.netId, segments};
+      wires.push(detour);
+      registerRoute(detour);
+      detouredRoutingNets.push(r.netId);
+      copperPairs.add(r.netId);
+    }
+  }
   for (const [routeIndex, r] of routed.entries()) {
-    if (supplyKindOf(r.netId)) continue;
+    if (supplyKindOf(r.netId) || copperPairs.has(r.netId)) continue;
     if (labelledRouting) {
       const text = routeName.get(r.netId);
       for (const pin of r.pins) labelPin(r, text, pin);
