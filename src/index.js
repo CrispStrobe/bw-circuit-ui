@@ -112,5 +112,21 @@ export {
   stampCalculatorCircuit,
 } from './model/calculators.js';
 
+// Tolerance-band envelope shading & self-contained HTML design reports / sharing
+export {
+  DEFAULT_TOLERANCES,
+  buildCornerParameterSets,
+  computeToleranceEnvelope,
+  envelopeToSvgPoints,
+  envelopeToSvgPolygon,
+} from './model/tolerance-bands.js';
+export {
+  REPORT_SECTIONS, SHARE_FRAGMENT_VERSION, SHARE_FRAGMENT_PREFIX, DEFAULT_MAX_SHARE_BYTES,
+  escapeHtml, sanitizeSvg,
+  generateHtmlDesignReport,
+  encodeCircuitShareFragment,
+  decodeCircuitShareFragment,
+} from './model/design-report.js';
+
 // i18n
 export { t } from './i18n/strings.js';
