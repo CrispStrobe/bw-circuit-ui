@@ -485,8 +485,15 @@ export function projectSchematic(parts, nets) {
     if (shapeFor(p.kind, p.params ?? {})) continue;
     const terms = connectedTerms(p);
     if (terms.length < 3) continue;
-    const cap = Math.ceil(terms.length / 2);
     const col = layoutCol.get(p.id), y0 = yOf.get(p.id) ?? 0;
+    // A side holds half the pins, unless the column has room for the box
+    // to grow to all of them: an 8x8 matrix left of its MCU, every pin
+    // wired to it, put its rows on the far side as six labels
+    // (blinkenrocket-pendant).
+    const halfFor = (perSide) => Math.max(20, ((perSide - 1) * PIN_PITCH) / 2 + 16);
+    const roomFor = (perSide) => !electrical.some(o => o.id !== p.id && layoutCol.get(o.id) === col &&
+      yOf.has(o.id) && Math.abs(yOf.get(o.id) - y0) < halfHeight(o) + halfFor(perSide) + SYMBOL_GAP_Y);
+    const cap = roomFor(terms.length) ? terms.length : Math.ceil(terms.length / 2);
     const info = terms.map((name, i) => {
       const netId = findPinNet(nets, p.id, name);
       const supply = netId && isSupplyLike(netId);

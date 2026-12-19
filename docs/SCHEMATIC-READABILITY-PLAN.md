@@ -576,6 +576,21 @@ Also tried on the hub's right side, by whichever lead meets the parent:
 same 2,185, but crossings 494, and half of one column of transistors
 turned (`lab-transistor-two-diodes`, 1 → 9 crossings). Left side only.
 
+### Stage 4i, a box may put every pin on the side it faces
+
+| metric | stage 4h | stage 4i |
+|---|---|---|
+| defect-free drawings | 2,185 | **2,217** |
+| brokenPairs | 554 | 438 |
+| crossings | 480 | 464 |
+
+A side held at most half a box's pins, so its height never changed. When
+no other part in the box's column is in the way, it may now hold all of
+them. `blinkenrocket-pendant`'s 8×8 matrix, every pin wired to the MCU on
+its right, put its rows on the far side as six labels (`D30`–`D35`); now
+all sixteen pins run to the MCU as one crossing-free staircase. 32 drawings
+became clean, none got worse, and the largest sheet did not grow.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).

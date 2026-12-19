@@ -3,10 +3,10 @@
   "totals": {
     "islands": 505,
     "lonePower": 39,
-    "brokenPairs": 554,
+    "brokenPairs": 438,
     "railLabels": 172,
     "autoNames": 501,
-    "crossings": 480,
+    "crossings": 464,
     "textOnCopper": 5,
     "leaderEndNear": 14,
     "textOnText": 0,
@@ -14,7 +14,7 @@
     "truncated": 0,
     "gndHigh": 0,
     "vccLow": 0,
-    "defectFree": 2185,
+    "defectFree": 2217,
     "circuits": 2547
   }
 }
