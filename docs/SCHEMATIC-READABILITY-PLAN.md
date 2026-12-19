@@ -529,6 +529,33 @@ a crossing and one or more for labels, so the totals cannot settle it alone.
   to 104 px, only before the last tier): pc114's XOR outputs now all face
   one gap and two labels fell onto a box (class X) without it.
 
+### Stage 4g, a box beside the hub runs in the hub's pin order
+
+| metric | stage 4f | stage 4g |
+|---|---|---|
+| defect-free drawings | 2,153 | **2,165** |
+| brokenPairs | 622 | 554 |
+| crossings | 558 | 468 |
+| leaderEndNear | 21 | 14 |
+| islands | 561 | 560 |
+
+- **Partner height is the hub's pin row**, not the hub's centre, when the
+  partner is the hub. Every pin of a box wired to an MCU sat at the same
+  partner height before, so the side kept terminal order; now it follows
+  the MCU's rows. 12 drawings became clean, none got worse.
+
+Measured and dropped (kept here so they are not tried again blind):
+- **Placing a part above the hub's top row.** An I2C pull-up pair below a
+  two-wire bus always crosses once; above the bus, the SDA pull-up would
+  not. Allowing any part above: defect-free 2,153 → 1,983. Only to dodge a
+  hub-row crossing, at 60 or 300 px of cost: 2,047 or 2,117. The crossing
+  cost alone, without going above: 2,152, nothing gained. The I2C sheets
+  (`49-lcd-hello`, `55-oled-hello`, `i2c-scanner`, `eeprom-start-counter`,
+  `disp-lcd`, `disp-mono-lcd`, `disp-oled`) keep their one crossing; they are 76 of the 125 drawings whose
+  only defect is crossings.
+- **Shifting a box so its pins share the hub's rows.** It fired almost
+  nowhere (no free room in the column) and added 5 crossings.
+
 ## Gate policy
 
 - O1 stays a hard 0 (unchanged).

@@ -170,6 +170,7 @@ export function projectSchematic(parts, nets) {
   const layoutCol = new Map();
   const flipped = new Set(); // two-terminal parts drawn right-to-left
   let hubPlaced = false;
+  const hubPinY = new Map(); // netId -> {y, hub}: the hub's pin row on that net
   // A graph rank can contain dozens of parallel LEDs, bus devices or display
   // segments. One unbounded rank column produced 390×3356 schematics which
   // looked empty at fit scale and were impractical to pan. Preserve rank
@@ -352,6 +353,7 @@ export function projectSchematic(parts, nets) {
         // everything to its right. Measured cost against no source rule:
         // 8 fewer defect-free drawings, 14 more crossings (ledger, stage 4).
         pinOf.set(netId, {side: hub.src ? 'right' : side, y: hubY + offset * PIN_PITCH});
+        hubPinY.set(netId, {y: hubY + offset * PIN_PITCH, hub: h.id});
       });
       // Depth from the hub, and for each part the hub pin it hangs from and
       // the parent it continues.
@@ -473,7 +475,10 @@ export function projectSchematic(parts, nets) {
         if (t.part === p.id || !layoutCol.has(t.part)) continue;
         const dc = layoutCol.get(t.part) - col;
         pull += Math.sign(dc);
-        ys.push(yOf.get(t.part) ?? y0);
+        // The hub's own pin row, not its centre: a box beside an MCU then
+        // runs in the MCU's pin order (crossings 558 -> 468, stage 4g).
+        const hp = hubPinY.get(netId);
+        ys.push(hp && hp.hub === t.part ? hp.y : (yOf.get(t.part) ?? y0));
       }
       const y = ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : y0;
       return {name, i, supply, pull, y};
